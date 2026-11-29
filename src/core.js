@@ -1857,7 +1857,7 @@
   //          descanso {dur} · series {series, descanso, pasos:[{t:'tiempo'|'tap'|'pausa', s?, txt?}]} · crono {}
   //  Solo hay timer donde Gabi escribe un tiempo de estructura. Isometrías y tempos se ignoran.
   // =====================================================================
-  var TM_TIEMPO = /(\d+)[ \t]*'[ \t]*(?:(\d{1,2})[ \t]*(?:"|''|”|″)?)?|(\d+)[ \t]*(?:"|''|”|″)/;
+  var TM_TIEMPO = /(\d+)[ \t]*'[ \t]*(?:(\d{1,2})[ \t]*(?:"|''|”|″))?|(\d+)[ \t]*(?:"|''|”|″)/;   // v0.36 · los segundos solo con comilla: «4' 18/15 CAL» es 4', no 4'18"
   /** Primer tiempo del texto, en segundos. Rangos «2/3'» → 2'; «90"/2'» → 90". */
   function tmSeg(s) {
     s = String(s || '');
@@ -1909,10 +1909,12 @@
   function detectarTimer(texto, etiqueta) {
     var cab = String(etiqueta || '').toUpperCase().replace(/^[A-Z](\.\d)?\s*·\s*/, '').trim();
     cab = cab.replace(/[′’‘´`]/g, "'").replace(/[″“”]/g, '"');
-    var lineas = ((cab && /\d\s*('|")|SETS?|NO TIME/.test(cab) ? cab + '\n' : '') + String(texto || '').toUpperCase().replace(/[′’‘´`]/g, "'").replace(/[″“”]/g, '"')).split('\n').map(function (l) { return l.replace(/\s+/g, ' ').trim(); });
+    var tu = String(texto || '').toUpperCase().replace(/[′’‘´`]/g, "'").replace(/[″“”]/g, '"');
+    // v0.36 · si la etiqueta ya viene escrita en el texto («METCON: TIME CAP/AMRAP 15'») no se antepone otra vez: salía el tiempo doble (30')
+    var lineas = ((cab && /\d\s*('|")|SETS?|NO TIME/.test(cab) && tu.replace(/\s+/g, ' ').indexOf(cab.replace(/\s+/g, ' ')) < 0 ? cab + '\n' : '') + tu).split('\n').map(function (l) { return l.replace(/\s+/g, ' ').trim(); });
     var g = [], total = null, notas = [], hayCuenta = false, forTime = false, restNeeded = false, repetir = 1, saltar = false;
     var setsCtx = null; // { series, pasos:[], tap:[] } mientras se leen ejercicios bajo «N SETS»
-    var capRonda = null;
+    var capRonda = null, rondasDe = null;   // rondasDe: «6 ROUNDS OF: AMRAP 2'»
     lineas.forEach(function (l) { var m = l.match(/TIME ?CAP PER ROUND\s*(.+)/); if (m) capRonda = tmSeg(m[1]); });
     function cerrarTap() { if (setsCtx && setsCtx.tap.length) { setsCtx.pasos.push({ t: 'tap', txt: setsCtx.tap.join(' · ') }); setsCtx.tap = []; } }
     function cerrarSets(descanso) {
@@ -1935,7 +1937,7 @@
       if (rp) { repetir = Number(rp[1]); total = tmSeg(rp[2]); continue; }
       if (/REST NEEDED/.test(l)) { restNeeded = true; setsCtx = null; continue; }
       // ON / OFF
-      if ((m = l.match(/((?:\d+\s*(?:'|")\s*\+?\s*)+)\s*ON\s*X?\s*(\d+\s*(?:'|")(?:\s*\d+\s*")?)\s*OFF(?:\s*X?\s*(\d+)\s*(?:SETS?|ROUNDS?))?/))) {
+      if ((m = l.match(/((?:\d+\s*(?:'|")\s*\+?\s*)+)\s*ON\s*[X/]?\s*(\d+\s*(?:'|")(?:\s*\d+\s*")?)\s*OFF(?:\s*X?\s*(\d+)\s*(?:SETS?|ROUNDS?))?/))) {
         var on = 0; m[1].replace(/(\d+)\s*('|")/g, function (_, n, u) { on += Number(n) * (u === "'" ? 60 : 1); return _; });
         var rondas = m[3] ? Number(m[3]) : (setsCtx ? setsCtx.series : tmNum((lineas[i + 1] || '').match(/^\d+\s*SETS?/) ? lineas[i + 1] : ''));
         if (!rondas) { var mins = 0; for (var q = i + 1; q < lineas.length && !/^ADAPTACI/.test(lineas[q]); q++) if (/^\d+\s*'\s*:/.test(lineas[q])) mins++; rondas = mins || null; }
@@ -1963,6 +1965,9 @@
       // EVERY T (X N)
       if ((m = l.match(/\bEVERY\s+(.+)/)) && tmSeg(m[1]) != null) {
         var cadaE = tmSeg(m[1]), n = null, dePie = false;
+        // v0.36 · «AMRAP 16'» + «EVERY 4' 18/15 CAL» (sin X N): no son más tramos, son paradas dentro del AMRAP → avisos cada 4'
+        var uc = g[g.length - 1];
+        if (uc && uc.k === 'cuenta' && cadaE < uc.dur && !/X\s*\d/.test(m[1]) && !(lineas[i + 1] || '').match(/^\d+\s*(?:SETS?|ROUNDS?)\b\s*$/) && tmSeriesDebajo(lineas, i + 1) == null) { uc.cada = cadaE; continue; }
         var x = m[1].match(/X\s*(\d+)(?:\s*\/\s*\d+)?\s*(?:SETS?|ROUNDS?|RONDAS?)?/);
         if (x) n = Number(x[1]);
         else {
@@ -1977,7 +1982,13 @@
         g.push(gr); hayCuenta = true; setsCtx = null; continue;
       }
       // AMRAP T / TIME CAP T (sin «PER ROUND»)
+      var mrd = l.match(/\b(\d+)\s*ROUNDS?\s+OF\b/); if (mrd) rondasDe = Number(mrd[1]);
       if ((m = l.match(/\b(AMRAP|TIME ?CAP)\s*:?\s*(\d+\s*(?:'|")(?:\s*\d+\s*")?)/)) && !/PER ROUND/.test(l)) {
+        if (rondasDe > 1 && m[1] === 'AMRAP') {   // v0.36 · «6 ROUNDS OF: AMRAP 2' … REST 20" PER AMRAP»: 6 ventanas de 2' con 20" entre ellas
+          var offAm = 0; for (var qa = i + 1; qa < lineas.length; qa++) { var ra = lineas[qa].match(/^REST\s+(.+?)\s+PER\s+AMRAP/); if (ra) { offAm = tmSeg(ra[1]) || 0; break; } }
+          g.push({ k: 'onoff', on: tmSeg(m[2]), off: offAm, rondas: rondasDe, etiqueta: 'AMRAP' });
+          rondasDe = null; hayCuenta = true; setsCtx = null; continue;
+        }
         g.push({ k: 'cuenta', dur: tmSeg(m[2]), etiqueta: m[1] === 'AMRAP' ? 'AMRAP' : 'TIME CAP' });
         hayCuenta = true; setsCtx = null; continue;
       }

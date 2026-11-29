@@ -27,6 +27,7 @@
     return h + '</div></div>';
   }
   function tmLeerEditor(r) {
+    if (!r || !r.edit) return;
     var q = function (sel) { var e = $scrim.querySelector(sel); return e ? e.value : ''; };
     var dur = function (id) { return (parseInt(q('[data-d="' + id + '-m"]'), 10) || 0) * 60 + (parseInt(q('[data-d="' + id + '-s"]'), 10) || 0); };
     var num = function (id) { var v = parseInt(q('[data-n="' + id + '"]'), 10); return v > 0 ? v : null; };
@@ -42,6 +43,7 @@
   function tmAbrirEditor(i) {
     var r = TM.reg[i]; if (!r) return;
     r.edit = tmCopia(r.propio || r.det);
+    TM.ed = r;   // el editor guarda su propia referencia: render() vacía TM.reg (recarga al volver de >5 min parado) y el índice dejaría de valer
     tmPintarEditor(r, i);
   }
   function tmPintarEditor(r, i) {
@@ -73,11 +75,11 @@
       var pre = rep > 1 ? 'Set ' + (k + 1) + '/' + rep + ' · ' : '';
       if (g.k === 'intervalo') for (var r = 1; r <= (g.rondas || 0); r++)
         out.push({ k: 'work', dur: g.cada, tit: pre + (g.etiqueta || 'EVERY'), sub: 'Ronda ' + r + '/' + g.rondas, est: g.estaciones ? g.estaciones[(r - 1) % g.estaciones.length] : '', cap: g.cap });
-      if (g.k === 'cuenta') out.push({ k: 'work', dur: g.dur, tit: pre + g.etiqueta, sub: tmFmt(g.dur) });
+      if (g.k === 'cuenta') out.push({ k: 'work', dur: g.dur, tit: pre + g.etiqueta, sub: tmFmt(g.dur), marc: g.cada || 0 });   // marc: «EVERY 4'» dentro de un AMRAP = parada cada 4'
       if (g.k === 'descanso') out.push({ k: 'rest', dur: g.dur, tit: pre + 'Descanso', sub: '' });
       if (g.k === 'onoff') for (var o = 1; o <= (g.rondas || 0); o++) {
         out.push({ k: 'work', dur: g.on, tit: pre + (g.etiqueta === 'AMRAP' ? 'AMRAP' : 'ON'), sub: 'Ronda ' + o + '/' + g.rondas });
-        out.push({ k: 'rest', dur: g.off, tit: pre + 'OFF', sub: 'Ronda ' + o + '/' + g.rondas });
+        if (!(g.etiqueta === 'AMRAP' && o === g.rondas)) out.push({ k: 'rest', dur: g.off, tit: pre + 'OFF', sub: 'Ronda ' + o + '/' + g.rondas });   // tras el último AMRAP no hay descanso
       }
       if (g.k === 'series') for (var s = 1; s <= g.series; s++) {
         g.pasos.forEach(function (p) {
@@ -119,7 +121,7 @@
   function tmAudio() { var R = TM.run; try { if (R && R.ac && R.ac.state === 'suspended') R.ac.resume(); } catch (e) {} }
 
   function tmEmpezar(i) {
-    var r = TM.reg[i]; if (!r) return;
+    var r = TM.ed || TM.reg[i]; if (!r || !r.edit) { toast('Vuelve a abrir el timer.'); return; }
     tmLeerEditor(r);
     if (r.edit.grupos.some(function (g) { return (g.k === 'intervalo' || g.k === 'onoff') && !g.rondas; })) { toast('Pon cuántas rondas son.'); return; }
     guardar(tmClave(r), r.edit); r.propio = r.edit;
@@ -179,6 +181,10 @@
       var sc = Math.ceil(p.cap - t);
       if (sc !== R.ultSeg) { R.ultSeg = sc; if (sc <= 3 && sc >= 1) tmBeep(880, 120); }
       if (t >= p.cap) { R.capFin = true; R.i = R.pasos.length; return tmFinal(p.cap); }
+    }
+    if (p.marc && p.k === 'work') {   // parada cada «marc» s dentro del AMRAP: pitido y vibración al cruzarla (también tras volver del segundo plano)
+      var km = Math.floor(t / p.marc);
+      if (km >= 1 && km * p.marc < p.dur && R.marcK !== R.i + ':' + km) { R.marcK = R.i + ':' + km; tmBeep(660, 500); tmVibrar([250, 100, 250]); }
     }
     if (p.k === 'work' || p.k === 'rest') {
       var seg = Math.ceil(p.dur - t);
@@ -265,6 +271,10 @@
       (p ? '<div class="rl-rd">' + tmLed(rd ? (rd.n < 10 ? '0' : '') + rd.n : '  ', 'verde') + '<span>' + (rd ? 'de ' + rd.de : '&nbsp;') + '</span></div>' : '') +
       '<div class="rl-t" role="timer" aria-live="off" aria-label="' + tmFmt(seg) + '">' + tmReloj(seg, color) + '</div></div>';
   }
+  function tmTextoParada(p, t) {
+    var k = Math.floor(t / p.marc) + 1, prox = k * p.marc;
+    return prox < p.dur ? 'Parada a los ' + tmFmt(prox) + ' (cada ' + tmFmt(p.marc) + ')' : 'Sin más paradas';
+  }
   function tmPintar(soloTiempo) {
     var R = TM.run, el = document.getElementById('reloj'); if (!R || !el) return;
     var p = R.pasos[R.i], t = tmTranscurrido(), sig = R.pasos[R.i + 1];
@@ -274,6 +284,7 @@
     if (soloTiempo && el.querySelector('.rl-t')) {
       if (R.ultPint !== seg) { R.ultPint = seg; el.querySelector('.rl-t').innerHTML = tmReloj(seg, color); }
       var b = el.querySelector('.rl-bar i'); if (b) b.style.width = (prog * 100) + '%';
+      var mk = el.querySelector('.rl-mk'); if (mk) mk.textContent = tmTextoParada(p, t);
       return;
     }
     R.ultPint = seg;
@@ -298,6 +309,7 @@
       (p.sub && !/^(Ronda|Serie) \d+\/\d+$/.test(p.sub) ? '<div class="rl-sub">' + esc(p.sub) + '</div>' : '') +
       (p.est ? '<div class="rl-est">' + esc(p.est) + '</div>' : '') +
       (p.cap ? '<div class="rl-sub">Time cap a los ' + tmFmt(p.cap) + '</div>' : '') +
+      (p.marc ? '<div class="rl-sub rl-mk">' + esc(tmTextoParada(p, t)) + '</div>' : '') +
       '<div class="rl-sig">' + (sig ? 'Después: ' + esc(sig.tit) + (sig.dur ? ' · ' + tmFmt(sig.dur) : '') : 'Último tramo') + '</div></div>' + tmWodHtml(R, p) +
       '<div class="rl-btns">' +
       (p.k === 'tap' ? '<button class="btn btn-primary rl-big" type="button" data-rl="hecho">Hecho ✓</button>' : '') +
@@ -310,11 +322,17 @@
   // ---------- la ronda actual con sus movimientos y kilos; la siguiente, en gris ----------
   var TM_CAB = /^(METCON|AMRAP|EMOM|E\d+MOM|EM\d+\s*[MN]\b|EVERY|TIME\s*CAP|FOR\s*TIME|REST|DESCANSA|INTO|THEN|ODD|EVEN|\*|SET\s*\d|SETS?\b|RONDAS?\b|VENTANA|PARTNER|SI NO)/;
   function tmMovimientos(texto) {
-    var out = [], fin = false;
+    var out = [], fin = false, esq = '';
     String(texto || '').split('\n').forEach(function (raw) {
-      var l = raw.trim(), n = norm(l); if (fin || !l) return;
-      if (/^ADAPTACION|^INT:|^SCL:|^RX:/.test(n)) { fin = true; return; }
-      if (/^\d+\s*(SETS?|ROUNDS?|RONDAS?)\b/.test(n) || /^\d+\s*['"′″]\s*(ON|OFF|REST)/.test(n) || TM_CAB.test(n)) return;
+      var l = raw.trim(), n = norm(l); if (fin) return;
+      if (!l) { esq = ''; return; }
+      if (/^ADAPTACION|^INT:|^SCL:|^RX:|^EXPLICACION|^NOTA\b/.test(n)) { fin = true; return; }   // lo que sigue es explicación o adaptación, no movimientos
+      if (/^\d+\s*(SETS?|ROUNDS?|RONDAS?)\b/.test(n) || /^\d+\s*['"′″]\s*(ON|OFF|REST)/.test(n) || TM_CAB.test(n) || /^MAX ROUNDS? OF\b/.test(n)) return;
+      // «21/15/9» solo en su línea: vale para los ejercicios que siguen hasta la línea en blanco
+      if (/^\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?){2,}(?:\s*\.\.)?$/.test(l)) { esq = l; return; }
+      var ult = out.length ? out[out.length - 1] : '';
+      if (ult && (ult.split('(').length > ult.split(')').length) && !/^\d/.test(l)) { out[out.length - 1] += ' ' + l; return; }   // «(IDA Y» / «VUELTA 1)»
+      if (esq && !/^\d/.test(l) && !/^[A-Z]\)/.test(n)) { out.push(esq + ' ' + l); return; }
       if (/^\d/.test(l) || /^(MAX|CAL)/.test(n)) out.push(l); else if (out.length && !/:$/.test(l)) out[out.length - 1] += ' ' + l;
     });
     return out;
@@ -355,15 +373,15 @@
   document.addEventListener('click', function (e) {
     var t = e.target, b;
     if ((b = t.closest('[data-tm]'))) { tmAbrirEditor(+b.dataset.tm); return; }
-    if ((b = t.closest('[data-tm-quitar]'))) { var r1 = TM.reg[+($scrim.querySelector('[data-tm-go]') || {}).dataset.tmGo]; if (!r1) return; tmLeerEditor(r1); r1.edit.grupos.splice(+b.dataset.tmQuitar, 1); tmPintarEditor(r1, TM.reg.indexOf(r1)); return; }
+    if ((b = t.closest('[data-tm-quitar]'))) { var r1 = TM.ed; if (!r1 || !r1.edit) return; tmLeerEditor(r1); r1.edit.grupos.splice(+b.dataset.tmQuitar, 1); tmPintarEditor(r1, TM.reg.indexOf(r1)); return; }
     if ((b = t.closest('[data-tm-add]'))) {
-      var r2 = TM.reg[+$scrim.querySelector('[data-tm-go]').dataset.tmGo]; tmLeerEditor(r2);
+      var r2 = TM.ed; if (!r2 || !r2.edit) return; tmLeerEditor(r2);
       var k = b.dataset.tmAdd;
       r2.edit.grupos.push(k === 'intervalo' ? { k: 'intervalo', cada: 60, rondas: 5, etiqueta: 'EVERY' } : k === 'cuenta' ? { k: 'cuenta', dur: 600, etiqueta: 'CUENTA ATRÁS' } :
         k === 'onoff' ? { k: 'onoff', rondas: 8, on: 20, off: 10, etiqueta: 'ON/OFF' } : k === 'crono' ? { k: 'crono', etiqueta: 'FOR TIME', cap: 0 } : { k: 'descanso', dur: 60 });
       tmPintarEditor(r2, TM.reg.indexOf(r2)); return;
     }
-    if ((b = t.closest('[data-tm-reset]'))) { var r3 = TM.reg[+b.dataset.tmReset]; r3.edit = tmCopia(r3.det); try { localStorage.removeItem(tmClave(r3)); } catch (x) {} r3.propio = null; tmPintarEditor(r3, +b.dataset.tmReset); return; }
+    if ((b = t.closest('[data-tm-reset]'))) { var r3 = TM.ed || TM.reg[+b.dataset.tmReset]; if (!r3) return; r3.edit = tmCopia(r3.det); try { localStorage.removeItem(tmClave(r3)); } catch (x) {} r3.propio = null; TM.ed = r3; tmPintarEditor(r3, TM.reg.indexOf(r3)); return; }
     if ((b = t.closest('[data-tm-go]'))) { tmEmpezar(+b.dataset.tmGo); return; }
     if ((b = t.closest('[data-tm-tipos]'))) { abrirTimerLibre(); return; }
     if ((b = t.closest('[data-tm-libre]'))) { tmLibre(b.dataset.tmLibre); return; }
@@ -521,7 +539,7 @@
     var r = { libre: true, tipo: id, det: det, texto: '', etq: '', iso: (S.data && S.data.hoy) || '', n: '', titulo: 'Timer libre · ' + x.nom, version: '', metcon: false };
     var g = leer(tmClave(r)); if (g && g.grupos) r.propio = g;
     var i = TM.reg.push(r) - 1;
-    r.edit = tmCopia(r.propio || det);
+    r.edit = tmCopia(r.propio || det); TM.ed = r;
     tmPintarEditor(r, i);
   }
 
