@@ -691,6 +691,7 @@ function generarExtras_(lunes, opts) {
   cola.forEach(function (x) { if (anadir(x.o, candDe(x.o)) && x.al) x.al(); });
   if (MBM) try { mbRellenar_(MBE); } catch (eRe) { Logger.log('Microbloques · relleno: ' + eRe); }   // v0.32 · 100 % de las metas semanales y la parte del mes
   try { ajustarNuevos_(nuevos, lunes, log); } catch (eAj) { Logger.log('ajustarNuevos: ' + eAj); }   // v0.28
+  var FBR = null; try { FBR = fuerzaBaseSemana_({ lunes: lunes, ctx: ctx, colocar: colocar, candDe: candDe, nuevos: nuevos, log: log, sim: sim, permitidos: permitidos, OP: OP, MBE: MBE, plan: planGenL(), EXC: EXC }); } catch (eFb) { Logger.log('Fuerza base: ' + eFb); }   // v0.37 · progresión cíclica de fuerza base (22_fuerza_base.gs)
   try {   // v0.29 · ensayo de Murph con chaleco y test de WODs del taper
     var yaV29 = {}; planGenL().forEach(function (r) { var d = celdaIso_(r.FECHA); if (d >= lunes && d <= sumarDias(lunes, 6) && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && /(^|\|)(MU1|CT1)(\||$)/.test(r['CÓDIGOS'] || '')) yaV29[codigosDe_(r['CÓDIGOS'])[0]] = 1; });
     murphBloquesSemana_(lunes).concat(taperBloques_(lunes)).forEach(function (b) {
@@ -715,9 +716,10 @@ function generarExtras_(lunes, opts) {
   previa.yaCuenta = planGenL().filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && norm(r.ORIGEN) !== 'FABRIK' && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && !esAuto(r); })
     .map(function (r) { return { titulo: r['TÍTULO'], dia: diaDe_(celdaIso_(r.FECHA)), turno: r.TURNO, estado: r.ESTADO }; });
   previa.dias = diasSel || semanaIsos;
+  previa.fuerzaBase = FBR ? { activas: FBR.activas, nuevas: FBR.nuevas.map(function (x) { return { codigo: x.codigo, ejercicio: x.ejercicio, semanas: x.semanas, motivo: x.motivo }; }), sustituidas: FBR.sustituidas } : null;
   previa.microbloques = MBM ? { s: MBE.mb.SM.s, semanas: MBE.mb.SM.n, ocultos: MBE.mb.ocultos.map(function (r) { return r['TÍTULO']; }) } : null;
   if (sim) return previa;
-  nuevos.forEach(function (o) { delete o._prio; delete o._fabrikZ2; delete o._condicional; delete o._mb; });
+  nuevos.forEach(function (o) { delete o._prio; delete o._fabrikZ2; delete o._condicional; delete o._mb; delete o._fbc; });
   if (sinR04) ponerConfig_('r04_' + lunes, sinR04, '2.ª P integrada: motivo por el que no se programó esa semana');
   if (EXC) ponerConfig_('excepcion_' + lunes, EXC, 'Semana sin requisito semanal: motivo');
   asegurarColumna_(HOJAS.PLAN, 'REFUERZO_ID'); asegurarColumna_(HOJAS.SEMANAS, 'BALANCE ESTÍMULOS'); asegurarColumna_(HOJAS.PLAN, 'ALTERNATIVAS');

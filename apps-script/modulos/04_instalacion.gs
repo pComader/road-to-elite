@@ -62,6 +62,7 @@ function configurarSin_() {
   try { suenoHoja_(); logc_('OK · v0.36 · pestaña «APP · SUEÑO» lista · pool de carencias: ' + poolSincronizar_().length + ' filas nuevas en «MOTOR · POOL CARENCIAS»'); } catch (e) { logc_('AVISO · v0.36 sueño/pool: ' + e); }
   try { logc_('OK · Uso y tareas lentas: ' + prepararUsoSalud_()); } catch (e) { logc_('AVISO · Uso y tareas lentas: ' + e); }
   try { MEMO = null; logc_('OK · % por bloque e IA: ' + prepararPct_()); } catch (e) { logc_('AVISO · % por bloque e IA: ' + e); }   // v0.36
+  try { MEMO = null; logc_('OK · Fuerza base (v0.37): ' + prepararFuerzaBase_()); } catch (e) { logc_('AVISO · Fuerza base: ' + e); }
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoMensual') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('usoMensual').timeBased().onMonthDay(1).atHour(3).nearMinute(10).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
   logc_('OK · Estímulos sembrados: ' + sembrarEstimulos_() + ' (0 = ya estaban)');
