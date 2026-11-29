@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.37.0',
+  VERSION: '0.37.1',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -8460,8 +8460,17 @@ function mbDow_(iso) { return (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7
 /** Mañana disponible por regla: 'si', 'z2' (sábado, solo Z2 ≤35′) o '' (sin mañana). */
 function mbManana_(iso, cfg) {
   var dow = mbDow_(iso);
+  // v0.37.1 · si la semana trae sus dobles (APP · SEMANAS › «DOBLES (mañanas libres)»), mandan sobre la regla fija (Pablo 29/11: mar, jue, vie y dom)
+  var dob = mbDoblesSemana_(lunesDe_(iso), cfg);
+  if (dob) return dob.indexOf(['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'][dow]) >= 0 ? 'si' : '';
   if (iso > cfg.corteAM) return 'si';
   return dow === 1 || dow === 2 || dow === 4 ? 'si' : dow === 5 ? 'z2' : '';
+}
+/** Dobles de la semana normalizados ('MAR JUE VIE DOM') o '' si la semana no los fija. Caché en cfg. */
+function mbDoblesSemana_(lunes, cfg) {
+  cfg = cfg || {}; cfg._dob = cfg._dob || {};
+  if (!(lunes in cfg._dob)) { var v = ''; try { v = norm(String((filaSemana_(lunes) || {})['DOBLES (mañanas libres)'] || '')).replace(/MIÉ|MIÉRCOLES|MIERCOLES/g, 'MIE').replace(/SÁB|SÁBADO|SABADO/g, 'SAB'); } catch (e) {} cfg._dob[lunes] = /LUN|MAR|MIE|JUE|VIE|SAB|DOM/.test(v) ? v : ''; }
+  return cfg._dob[lunes];
 }
 function mbEsMetcon_(r) { var t = norm((r['TÍTULO'] || '') + ' ' + (r.BLOQUE || '')); return /METCON|\bWOD\b|ACONDICIONAMIENTO|CONDITIONING/.test(t) || /^\s*METCON\s*:/.test(norm(String(r.CONTENIDO || '').slice(0, 40))); }
 /** Un componente (dosis tipo del catálogo CAT, o la de reserva si el catálogo no trae contenido). */
