@@ -305,7 +305,7 @@
   /** v0.14 · Reestructurar: la semana adaptada por defecto y la original para el selector «Original | Adaptada». */
   function construirDatos(sem) {
     var d = construirDatos0(sem);
-    d.activacion = (sem && sem.activacion) || {}; d.feedbackAyer = (sem && sem.feedbackAyer) || [];   // v0.29 · activación 6–8′ por turno · feedback de los extras de ayer
+    d.activacion = (sem && sem.activacion) || {}; d.feedbackAyer = (sem && sem.feedbackAyer) || []; d.inicio = (sem && sem.inicio) || null;   // v0.29 · activación 6–8′ por turno · feedback de los extras de ayer
     return d;
   }
   function construirDatos0(sem) {
@@ -731,6 +731,7 @@
     var html = togRe + '<div class="day-title"><h1>' + NOMBRE_DIA[x.nombre] + ' ' + diaMes(x.iso) + '</h1>' +
       (x.bloques.length ? '<button class="share-btn" type="button" data-compartir="' + idx + '" aria-label="Compartir el día">⤴ Compartir</button>' +
         '<button class="share-btn ses-go" type="button" data-sesion="' + idx + '" aria-label="Modo sesión">▶ Sesión</button>' +
+        (d.inicio && d.inicio.cambiados && d.inicio.cambiados[x.iso] ? '<button class="share-btn" type="button" data-dia-aprobar="' + x.iso + '" aria-label="Aprobar día: actualiza INICIO y la nutrición de este día">✔ Aprobar día</button>' : '') +
         (x.iso <= d.hoy && hayPorRegistrar(d, x) ? '<button class="share-btn" type="button" data-todo-hecho="' + x.iso + '" aria-label="Marcar todo el día como hecho">✓ Todo hecho</button>' : '') : '') +
       (x.rpe ? '<div class="rpe-pill" style="--c:' + rpeColor(x.rpe) + '"><b>' + esc(x.rpe) + '</b><span>' + (x.rpe === 'Z2' ? 'Recovery' : /≈/.test(x.rpe) ? 'RPE estimado' : 'RPE del metcon') + '</span></div>' :
         x.doble ? '<div class="rpe-pill" style="--c:var(--accent)"><b>×2</b><span>Sesión doble</span></div>' : '') + '</div>';
@@ -2117,6 +2118,11 @@
     if ((b = t.closest('[data-ir-cal]'))) { S._evObj = null; abrirCalendario(); return; }
     if ((b = t.closest('[data-gabi-leido]'))) { b.disabled = true; var gid = b.dataset.gabiLeido; api({ action: 'aviso_gabi_leido', id: gid === '*' ? '' : gid, todos: gid === '*' }).then(ok).then(function (r) { S._gabi = r.avisos || []; if (S.vista === 'ajustes') S._abrir = 's-gabi'; render(); toast('Leído · queda en Menú › Avisos de Gabi'); }).catch(falloApi(b)); return; }
     if ((b = t.closest('[data-sesion]'))) { abrirSesion(+b.dataset.sesion); return; }
+    if ((b = t.closest('[data-dia-aprobar]'))) {   // v0.35 · recalcula solo la fila de INICIO de ese día (y su nutrición)
+      b.disabled = true;
+      api({ action: 'dia_aprobar', iso: b.dataset.diaAprobar, ver: S.data.semana }).then(ok).then(function (r) { aplicarSemana(r.semana); render(); toast('Día aprobado: INICIO y nutrición de ese día actualizados'); }).catch(falloApi(b));
+      return;
+    }
     if ((b = t.closest('[data-todo-hecho]'))) {
       if (!confirmar(b, '¿Todo hecho? Toca otra vez')) return;
       b.disabled = true;

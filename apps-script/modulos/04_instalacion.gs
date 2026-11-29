@@ -38,6 +38,9 @@ function configurarSin_() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (['videosMartes', 'copiarVideosGabi'].indexOf(t.getHandlerFunction()) >= 0) borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('videosMartes').timeBased().onWeekDay(ScriptApp.WeekDay.TUESDAY).atHour(6).nearMinute(0).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
   reintentar_(function () { return ScriptApp.newTrigger('backupJueves').timeBased().onWeekDay(ScriptApp.WeekDay.THURSDAY).atHour(BACKUP_HORA_).nearMinute(5).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
+  // v0.35 · feedback semanal con Gemini (domingo 21:30, antes del cierre de las 22:15) → INICIO y Motor › INFORMES
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'feedbackSemanalDomingo') borrarDisp_(t); });
+  reintentar_(function () { return ScriptApp.newTrigger('feedbackSemanalDomingo').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(21).nearMinute(30).inTimezone(CONFIG.ZONA).create(); }, 'disparador feedbackSemanalDomingo');
   try { logc_('OK · Unificación: ' + unificar_()); } catch (e) { logc_('AVISO · Unificación (no se ha borrado nada): ' + e); }
   prepararHojas();
   try { logc_('OK · Base de datos de WODs: ' + prepararBd_()); } catch (e) { logc_('AVISO · Base de datos de WODs: ' + e); }
