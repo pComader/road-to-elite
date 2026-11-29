@@ -85,13 +85,16 @@ function accion_(a, body, user) {
       case 'semana':     return json_({ ok: true, semana: semanaCacheada_(body.semana) });
       case 'registrar':  var rgo = guardarRegistro_(body.registro || {}); try { gabiTrasRegistro_(rgo); } catch (eG) { Logger.log('Sync Gabi · registro: ' + eG); } return json_({ ok: true, registro: rgo });
       case 'registro_borrar': borrarRegistro_(body.registro || {}); return json_({ ok: true });
-      case 'marcas':     return json_({ ok: true, marcas: listar_(HOJAS.MARCAS) });
+      case 'marcas':     var mkL = listar_(HOJAS.MARCAS); return json_({ ok: true, marcas: mkL, vigentes: marcasVigentes_(mkL), pctBloque: listaPctBloque_() });   // v0.36 · RM vigente = el más reciente
+      case 'pct_bloque': return json_({ ok: true, pctBloque: guardarPctBloque_({ clave: body.clave, fecha: body.fecha, bloque: body.bloque, movimiento: String(body.movimiento || '') }) });
+      case 'pct_ia':     return json_({ ok: true, propuestas: pctIaApi_(body) });
+      case 'pct_decision': return json_({ ok: true, pctBloque: pctDecisionApi_(body) });
       case 'marca':      var mko = limpiarMarca_(body.marca || {}), mkDup = marcaRepetida_(mko, listar_(HOJAS.MARCAS));
                        if (!mkDup) { anadirFila_(HOJAS.MARCAS, mko); try { MEMO = null; gabiTrasMarca_(mko); } catch (eG) { Logger.log('Sync Gabi · marca: ' + eG); } }
-                       MEMO = null; return json_({ ok: true, duplicada: mkDup, marcas: listar_(HOJAS.MARCAS) });
+                       MEMO = null; rmDe_.memo = null; var mkN = listar_(HOJAS.MARCAS); return json_({ ok: true, duplicada: mkDup, marcas: mkN, vigentes: marcasVigentes_(mkN) });
       case 'avisos_gabi': return json_(Object.assign({ ok: true }, avisosGabiApi_()));
       case 'aviso_gabi_leido': avisoGabiLeido_(body.id, !!body.todos); return json_(Object.assign({ ok: true }, avisosGabiApi_()));
-      case 'marca_borrar': borrarFila_(HOJAS.MARCAS, body.fila, body.coincide || {}); return json_({ ok: true, marcas: listar_(HOJAS.MARCAS) });
+      case 'marca_borrar': borrarFila_(HOJAS.MARCAS, body.fila, body.coincide || {}); MEMO = null; rmDe_.memo = null; var mkB = listar_(HOJAS.MARCAS); return json_({ ok: true, marcas: mkB, vigentes: marcasVigentes_(mkB) });
       case 'descuentos': return json_({ ok: true, descuentos: listar_(HOJAS.DESCUENTOS) });
       case 'descuento':  anadirFila_(HOJAS.DESCUENTOS, permitidas_(body.descuento || {}, ['MARCA', 'DESCRIPCIÓN', 'CÓDIGO', 'ENLACE', 'INICIO', 'FIN', 'ESTADO', 'NOTAS'])); return json_({ ok: true, descuentos: listar_(HOJAS.DESCUENTOS) });
       case 'descuento_borrar': borrarFila_(HOJAS.DESCUENTOS, body.fila, body.coincide || {}); return json_({ ok: true, descuentos: listar_(HOJAS.DESCUENTOS) });
@@ -431,8 +434,13 @@ function limpiarMarca_(m) {
 /** ¿Ya existe esa marca (mismo movimiento, tipo, valor y día)? Evita duplicados por doble toque, reintentos o cola sin conexión. */
 function marcaRepetida_(o, filas) {
   var k = function (mov, tipo, val, f) { return marcaNombre_(mov) + '|' + norm(tipo).replace(/\s/g, '') + '|' + String(val).replace(',', '.').replace(/^(\d+)\.0+$/, '$1') + '|' + celdaIso_(f); };
-  var kn = k(o.MOVIMIENTO, o.TIPO, o.VALOR, o.FECHA);
-  return filas.some(function (r) { return r.MOVIMIENTO && r.VALOR && k(r.MOVIMIENTO, r.TIPO, r.VALOR, r.FECHA) === kn; });
+  // v0.36 · solo es repetida si coincide con la ÚLTIMA fila de ese movimiento, tipo y día: volver a poner un valor anterior del mismo día
+  //   (100 → 101 → otra vez 100) sí se guarda, porque a igualdad de fecha manda la última fila (RM vigente = el más reciente)
+  var kn = k(o.MOVIMIENTO, o.TIPO, o.VALOR, o.FECHA), kd = kn.replace(/\|[^|]*\|[^|]*$/, '') + '|' + celdaIso_(o.FECHA);
+  var mismas = filas.filter(function (r) { return r.MOVIMIENTO && r.VALOR && k(r.MOVIMIENTO, r.TIPO, 0, r.FECHA).replace(/\|0\|/, '|') === kd; });
+  if (!mismas.length) return false;
+  var ult = mismas.reduce(function (a, b) { return (Number(b._fila) || 0) > (Number(a._fila) || 0) ? b : a; });
+  return k(ult.MOVIMIENTO, ult.TIPO, ult.VALOR, ult.FECHA) === kn;
 }
 
 function hoyIso_() { return Utilities.formatDate(new Date(), CONFIG.ZONA, 'yyyy-MM-dd'); }
