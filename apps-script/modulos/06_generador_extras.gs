@@ -454,6 +454,7 @@ function generarExtras_(lunes, opts) {
     listar_(HOJAS.PENDIENTES).forEach(function (r) { if (pendLiberar[r.ID] && (r.ESTADO === 'Propuesto' || (opts.reabrir && r.ESTADO === 'Reprogramado'))) actualizarFila_(HOJAS.PENDIENTES, r._fila, { ESTADO: 'Pendiente', 'SEMANA DESTINO': '' }); });
   });
   MEMO = null;
+  var planGen = null, planGenL = function () { return planGen || (planGen = listar_(HOJAS.PLAN)); };   // v0.36 · el PLAN no se escribe hasta el final: una sola lectura en vez de una por pendiente/código
   var OP = null; try { OP = opSemana_(lunes); if (OP.cfg.existe) opSincronizarMetas_(OP); } catch (eOp) { Logger.log('Modo operación: ' + eOp); OP = null; }   // v0.27
   var ctx = contextoSemana_(lunes, null, sim ? esAuto : null), nuevos = [], sinHueco = [], log = [], anadidos = {};
   ctx.permitidos = permitidos; ctx.op = OP;
@@ -555,7 +556,7 @@ function generarExtras_(lunes, opts) {
   // v0.32 · programación por MICROBLOQUES (fijo + rotación S1–S4) desde APP · CONFIG › microbloques_desde; en la operación (salvo la previa) manda el generador clásico
   var MBM = false; try { MBM = usaMicrobloques_(lunes, OP, EXC); if (MBM && !sim) migrarMicrobloques_(); } catch (eMb) { Logger.log('Microbloques: ' + eMb); MBM = false; }
   var yaSem = {};   // v0.18 · al completar solo unos días, lo que ya está programado en el resto de la semana cuenta
-  if (permitidos) listar_(HOJAS.PLAN).forEach(function (r) { var dd = celdaIso_(r.FECHA); if (dd >= lunes && dd <= fin && !permitidos[dd] && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && norm(r.ORIGEN) === 'CARRERA') codigosDe_(r['CÓDIGOS']).forEach(function (k) { yaSem[k] = (yaSem[k] || 0) + 1; }); });
+  if (permitidos) planGenL().forEach(function (r) { var dd = celdaIso_(r.FECHA); if (dd >= lunes && dd <= fin && !permitidos[dd] && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && norm(r.ORIGEN) === 'CARRERA') codigosDe_(r['CÓDIGOS']).forEach(function (k) { yaSem[k] = (yaSem[k] || 0) + 1; }); });
   descansoZ2.forEach(function (d) {
     var o = deCatalogo('W03', { 'TÍTULO': 'Z2 · recuperación (día de descanso)', MIN: 30, CONTENIDO: '25–30′ en Z2 muy suave: bici, remo, ski o trote ligero · RPE 2 · respiración por la nariz. Nada de series ni de cambios de ritmo.',
       'POR QUÉ (cursiva)': 'Lo pediste para tu día de descanso: flujo sanguíneo y recuperación activa sin sumar fatiga.' });
@@ -585,8 +586,8 @@ function generarExtras_(lunes, opts) {
     cola.push({ o: o, al: function () { if (!sim) actualizarFila_(HOJAS.REFUERZOS, r._fila, { ESTADO: 'Programado', 'CÓDIGO': c || '' }); } });
   });
   var pausaP = pausaCodigos_();
-  pendientesAbiertos_().filter(function (p) { return !EXC && p.ESTADO === 'Pendiente' && celdaIso_(p['FECHA ORIGINAL']) < lunes && !z2Usados[p.ID] && !/EN PAUSA/.test(p.NOTAS || '') && !(pausaP.length && codigosDe_((listar_(HOJAS.PLAN).filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {})['CÓDIGOS']).some(function (c) { return pausaP.indexOf(c) >= 0; })); }).forEach(function (p) {
-    var orig = listar_(HOJAS.PLAN).filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {};
+  pendientesAbiertos_().filter(function (p) { return !EXC && p.ESTADO === 'Pendiente' && celdaIso_(p['FECHA ORIGINAL']) < lunes && !z2Usados[p.ID] && !/EN PAUSA/.test(p.NOTAS || '') && !(pausaP.length && codigosDe_((planGenL().filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {})['CÓDIGOS']).some(function (c) { return pausaP.indexOf(c) >= 0; })); }).forEach(function (p) {
+    var orig = planGenL().filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {};
     var z2m = p._Z2 ? Math.max(10, Math.round((parseFloat(p._MIN) || 40) * 0.25)) : 0;
     if (!z2m && p._MAS25) { p._MIN = Math.round((parseFloat(p._MIN || orig.MIN) || 30) * 1.25); p._CONTENIDO = '+25 % DE VOLUMEN (lo pediste al dejarlo pendiente): ' + p._MIN + '′ en total, misma intensidad.\n\n' + (p._CONTENIDO || orig.CONTENIDO || ''); }
     var o = { ORIGEN: orig.ORIGEN && norm(orig.ORIGEN) !== 'FABRIK' ? orig.ORIGEN : 'EXTRA', 'TÍTULO': (z2m ? 'Z2 extra +25 % · ' : 'Pendiente · ') + (p.BLOQUE || orig['TÍTULO'] || ''),
@@ -606,7 +607,7 @@ function generarExtras_(lunes, opts) {
     if (cConC.length > 1 && /ROTA/i.test(m.NOTAS || '')) c = cConC[Math.round(Date.parse(lunes) / 6048e5) % cConC.length];   // v0.30 · rota entre los estímulos del grupo
     for (var k = 0; k < falta && c; k++) {
       var o = deCatalogo(c);
-      if (c === 'R04') { var pr01 = nuevos.concat(listar_(HOJAS.PLAN)).filter(function (r) { var d = celdaIso_(r.FECHA); return /R01/.test(r['CÓDIGOS']) && d >= lunes && d <= sumarDias(lunes, 6); })[0];
+      if (c === 'R04') { var pr01 = nuevos.concat(planGenL()).filter(function (r) { var d = celdaIso_(r.FECHA); return /R01/.test(r['CÓDIGOS']) && d >= lunes && d <= sumarDias(lunes, 6); })[0];
         o = bloqueIntegrado_(o, lunes, pr01 ? ((norm(pr01['TÍTULO']).match(/\bP([1-4])\b/) || [])[0] || '') : ''); }
       if (c === 'R04') o._condicional = !(OP && OP.dosP);   // v0.27 · modo operación (previa, vuelta y regla residual): la 2.ª P es obligatoria, bien colocada
       dosisPorAmbito_(o, 'Semana'); o._prio = 'semana'; cola.push({ o: o });
@@ -638,7 +639,7 @@ function generarExtras_(lunes, opts) {
     var meta = parseFloat(String(m.META).replace(',', '.')) || 0, cods = codigosDe_(m['CÓDIGOS']);
     if (!meta) return;
     var tiene = function (r) { return codigosDe_(r['CÓDIGOS']).some(function (c) { return cods.indexOf(c) >= 0; }); };
-    var enPlan = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && !(sim && esAuto(r)) && tiene(r); });
+    var enPlan = planGenL().filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && !(sim && esAuto(r)) && tiene(r); });
     var hay = enPlan.concat(nuevos).filter(tiene).reduce(function (a, r) { return a + saltosDe_(r); }, 0) + cola.filter(function (x) { return tiene(x.o); }).reduce(function (a, x) { return a + saltosDe_(x.o); }, 0);
     var falta = Math.ceil(meta - hay);
     if (falta <= 0) return;
@@ -691,7 +692,7 @@ function generarExtras_(lunes, opts) {
   if (MBM) try { mbRellenar_(MBE); } catch (eRe) { Logger.log('Microbloques · relleno: ' + eRe); }   // v0.32 · 100 % de las metas semanales y la parte del mes
   try { ajustarNuevos_(nuevos, lunes, log); } catch (eAj) { Logger.log('ajustarNuevos: ' + eAj); }   // v0.28
   try {   // v0.29 · ensayo de Murph con chaleco y test de WODs del taper
-    var yaV29 = {}; listar_(HOJAS.PLAN).forEach(function (r) { var d = celdaIso_(r.FECHA); if (d >= lunes && d <= sumarDias(lunes, 6) && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && /(^|\|)(MU1|CT1)(\||$)/.test(r['CÓDIGOS'] || '')) yaV29[codigosDe_(r['CÓDIGOS'])[0]] = 1; });
+    var yaV29 = {}; planGenL().forEach(function (r) { var d = celdaIso_(r.FECHA); if (d >= lunes && d <= sumarDias(lunes, 6) && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && /(^|\|)(MU1|CT1)(\||$)/.test(r['CÓDIGOS'] || '')) yaV29[codigosDe_(r['CÓDIGOS'])[0]] = 1; });
     murphBloquesSemana_(lunes).concat(taperBloques_(lunes)).forEach(function (b) {
       var c = codigosDe_(b['CÓDIGOS'])[0]; if (yaV29[c]) return; var iso = celdaIso_(b.FECHA);
       nuevos.push(Object.assign({ ID: nuevoId_(), 'DÍA': diaDe_(iso), ORDEN: 8, BLOQUE: b['TÍTULO'], INTENSIDAD: '🔴 Intenso', ESTADO: 'BORRADOR', GENERADO: sello, ACTUALIZADO: ahora_() }, b, { 'DÍA': diaDe_(iso) }));
@@ -711,7 +712,7 @@ function generarExtras_(lunes, opts) {
     endurance: colocados.filter(function (o) { return esEndurance(candDe(o)); }).map(function (o) { return o['TÍTULO'] + ' → ' + o['DÍA'] + ' ' + o.TURNO; }),
     refuerzos: refs.map(function (r) { return r.TEXTO; }), pendientes: cola.length >= 0 ? nuevos.filter(function (o) { return o.PENDIENTE_ID; }).map(function (o) { return o['TÍTULO']; }) : [],
     sinHueco: sinHueco, sinR04: sinR04, excepcion: EXC, bloques: colocados.map(function (o) { return { titulo: o['TÍTULO'], dia: o['DÍA'], turno: o.TURNO, min: o.MIN, codigos: o['CÓDIGOS'], prio: o._prio || 'carrera' }; }), pctMes: pct, resumen: resumen };
-  previa.yaCuenta = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && norm(r.ORIGEN) !== 'FABRIK' && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && !esAuto(r); })
+  previa.yaCuenta = planGenL().filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && norm(r.ORIGEN) !== 'FABRIK' && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && !esAuto(r); })
     .map(function (r) { return { titulo: r['TÍTULO'], dia: diaDe_(celdaIso_(r.FECHA)), turno: r.TURNO, estado: r.ESTADO }; });
   previa.dias = diasSel || semanaIsos;
   previa.microbloques = MBM ? { s: MBE.mb.SM.s, semanas: MBE.mb.SM.n, ocultos: MBE.mb.ocultos.map(function (r) { return r['TÍTULO']; }) } : null;

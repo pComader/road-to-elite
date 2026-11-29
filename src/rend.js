@@ -68,19 +68,34 @@
   function guardarFeedbackAyer(btn) {
     var F = S.fbAy || {}, L = (S.data.feedbackAyer || []).filter(function (e) { return F[e.id] && (F[e.id].res || F[e.id].txt); });
     if (!L.length) { toast('Marca al menos un resultado'); return; }
-    btn.disabled = true; btn.textContent = 'Guardando…';
-    L.reduce(function (p, e) { var v = F[e.id]; return p.then(function () { return api({ action: 'feedback_extra', id: e.id, fecha: e.fecha, resultado: v.res || '', rpe: v.rpe || '', feedback: v.txt || '' }).then(ok); }); }, Promise.resolve())
-      .then(function () { var ids = L.map(function (e) { return e.id; }); S.data.feedbackAyer = S.data.feedbackAyer.filter(function (e) { return ids.indexOf(e.id) < 0; }); S.fbAy = {}; render(); toast('Gracias · la próxima dosis se ajusta con esto'); })
+    btn.disabled = true; btn.textContent = 'Guardando…'; var sugPool = null;
+    L.reduce(function (p, e) { var v = F[e.id]; return p.then(function () { return api({ action: 'feedback_extra', id: e.id, fecha: e.fecha, resultado: v.res || '', rpe: v.rpe || '', feedback: v.txt || '' }).then(ok).then(function (r) { if (r.pool) sugPool = r.pool; }); }); }, Promise.resolve())
+      .then(function () { var ids = L.map(function (e) { return e.id; }); S.data.feedbackAyer = S.data.feedbackAyer.filter(function (e) { return ids.indexOf(e.id) < 0; }); S.fbAy = {}; render(); toast(sugPool ? 'Del pool para «' + sugPool.carencia + '»: prueba ' + sugPool.movimiento : 'Gracias · la próxima dosis se ajusta con esto'); })
       .catch(falloApi(btn));
   }
 
 
+  /** v0.36 · DN-27-30 · panel de 10 indicadores de resultado: valor, tendencia y, si faltan datos, cómo medirlo. */
+  function htmlPanel10(P, editable) {
+    var fl = { mejora: '↑ mejora', empeora: '↓ empeora', igual: '= igual' };
+    return '<section class="card"><h2>Panel de resultados · 10 indicadores</h2><div class="panel10">' + (P || []).map(function (i) {
+      var u = i.ultimo;
+      return '<div class="p10-i' + (u ? '' : ' vacio') + '"><b>' + esc(i.nombre) + '</b>' +
+        (u ? '<span class="p10-v">' + esc(u.txt || u.v) + (i.unidad ? ' <small>' + esc(i.unidad) + '</small>' : '') + '</span><span class="hint">' + esc(u.fecha ? fechaCorta(u.fecha) : '') + (i.mejor ? ' · mejor ' + esc(i.mejor.txt || i.mejor.v) : '') + '</span>' +
+          (i.tendencia ? '<span class="tend ' + esc(i.tendencia) + '">' + (fl[i.tendencia] || '') + '</span>' : '<span class="hint">sin tendencia aún (hace falta otro dato)</span>')
+          : '<span class="p10-v">sin dato</span><span class="how">Cómo medirlo: ' + esc(i.medir || '') + '</span>') +
+        (i.nota ? '<span class="hint">' + esc(i.nota) + '</span>' : '') +
+        (editable && i.manual ? '<div class="rend-f"><input class="inp" data-rv="' + esc(i.clave) + '" placeholder="Nuevo (' + esc(i.unidad || '') + ')"><button class="btn sm" type="button" data-rg="' + esc(i.clave) + '">Guardar</button></div>' : '') + '</div>';
+    }).join('') + '</div></section>';
+  }
   function renderRendimiento() {
     var R = S.rend, html = cabeceraVista('Rendimiento', 'Menú');
     var vuelta = function () { document.getElementById('atras').onclick = function () { abrirAjustes(); }; };
     if (!R) { $app.innerHTML = html + '<div class="hint">Cargando…</div>'; vuelta(); api({ action: 'rendimiento' }).then(ok).then(function (r) { S.rend = r; if (S.vista === 'rendimiento') render(); }).catch(function (e) { toast(mensajeError(e.message)); }); return; }
     var fl = { mejora: '↑', empeora: '↓', igual: '=' };
-    html += '<section class="card"><h2>Indicadores</h2>' + (R.indicadores || []).map(function (i) {
+    html += htmlPanel10(R.panel, true);
+    var enPanel = {}; (R.panel || []).forEach(function (i) { enPanel[i.clave] = 1; });
+    html += '<section class="card"><h2>Otros indicadores</h2>' + (R.indicadores || []).filter(function (i) { return !enPanel[i.clave]; }).map(function (i) {
       return '<div class="rend-i"><div><b>' + esc(i.nombre) + '</b>' + (i.ultimo ? ' · ' + esc(i.ultimo.txt || i.ultimo.v) + ' <span class="hint">' + esc(i.ultimo.fecha ? diaMes(i.ultimo.fecha) : '') + '</span>' : ' <span class="hint">sin datos</span>') +
         (i.tendencia ? ' <span class="tend ' + esc(i.tendencia) + '">' + (fl[i.tendencia] || '') + '</span>' : '') + (i.mejor ? ' <span class="hint">· mejor ' + esc(i.mejor.txt || i.mejor.v) + '</span>' : '') + '</div>' +
         (i.alerta ? '<div class="warn">⚠ ' + esc(i.alerta) + '</div>' : '') +
@@ -121,7 +136,9 @@
     if (!R) { $app.innerHTML = html + '<div class="hint">Cargando…</div>'; document.getElementById('atras').onclick = function () { abrirAjustes(); }; api({ action: 'resumen_lunes', lunes: S.data.semana }).then(ok).then(function (r) { S.res = r.resumen || {}; if (S.vista === 'resumen') render(); }).catch(function (e) { toast(mensajeError(e.message)); }); return; }
     var lis = function (l) { return (l || []).length ? '<ul>' + l.map(function (t) { return '<li>' + esc(typeof t === 'string' ? t : (t.nombre ? t.nombre + ' · ' + (t.txt || '') + (t.tendencia ? ' (' + t.tendencia + ')' : '') : JSON.stringify(t))) + '</li>'; }).join('') + '</ul>' : '<div class="hint">—</div>'; };
     var c = R.cumplimiento || {};
-    html += '<section class="card"><h2>Semana pasada</h2>' + (c.pct != null ? '<div class="big">' + esc(c.pct) + ' %</div><div class="hint">' + esc((c.hechos || 0) + ' de ' + (c.total || 0) + ' bloques') + '</div>' : '') + '</section>' +
+    var su = R.sueno;
+    html += (su ? '<section class="card"><h2>Sueño ≥8 h</h2><div class="big">' + esc(su.n) + ' / 7</div><div class="hint">' + esc(su.texto || 'noches de la semana pasada con ≥8 h (' + (su.registradas || 0) + ' registradas)') + '</div></section>' : '') + htmlPanel10(R.panel, false) +
+      '<section class="card"><h2>Semana pasada</h2>' + (c.pct != null ? '<div class="big">' + esc(c.pct) + ' %</div><div class="hint">' + esc((c.hechos || 0) + ' de ' + (c.total || 0) + ' bloques') + '</div>' : '') + '</section>' +
       '<section class="card"><h2>Decisiones de esta semana</h2>' + lis(R.decisiones) + '</section>' +
       '<section class="card"><h2>Rendimiento</h2>' + lis(R.rendimiento) + '</section>' +
       ((R.reglas || []).length ? '<section class="card"><h2>Reglas a revisar este mes</h2>' + lis(R.reglas.map(function (r) { return r.texto || r; })) + '<div class="hint">Actívalas o desactívalas en Aprendizaje.</div></section>' : '') +

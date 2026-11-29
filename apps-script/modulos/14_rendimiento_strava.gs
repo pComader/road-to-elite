@@ -177,6 +177,7 @@ function rendimiento_() {
     out.indicadores.push({ clave: ind.clave, nombre: ind.nombre, unidad: ind.unidad, mejorEs: ind.mejorEs, ultimo: ultimo, anterior: anterior, mejor: mejor,
       tendencia: tend, serie: serie.slice(-40), exp8: exp[ind.clave] || 0, alerta: alerta });
   });
+  try { out.panel = panel10_(out); } catch (e) { out.panel = []; Logger.log('Rendimiento · panel: ' + e); }   // v0.36 · DN-27-30
   try { out.metconsRef = metconsReferencia_(); } catch (e) { Logger.log('Rendimiento · metcons: ' + e); }
   try { out.murph = murphInfo_(); } catch (e) { Logger.log('Rendimiento · murph: ' + e); }
   try { out.residuo = residuo_(); } catch (e) { Logger.log('Rendimiento · residuo: ' + e); }

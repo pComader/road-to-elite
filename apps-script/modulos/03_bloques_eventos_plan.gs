@@ -635,7 +635,7 @@ function fusionarBloques_(ids, opts) {
   var lunes = lunesDe_(celdaIso_(filas[0].FECHA));
   if (filas.some(function (r) { return lunesDe_(celdaIso_(r.FECHA)) !== lunes; })) throw new Error('otra_semana');
   var G = guiaMotor_(), P = filas.map(function (r) { return analizarParaFusion_(r, G); });
-  var fase = { nombre: 'Sin fase' }; try { fase = faseDe_(celdaIso_(filas[0].FECHA), estructura_(fabrik_())); } catch (e) {}
+  var fase = { nombre: 'Sin fase' }; try { fase = faseDe_(celdaIso_(filas[0].FECHA), estructuraEjec_()); } catch (e) {}
   var F = norm(fase.nombre), fFuerza = /FUERZA|INTENSIF|STRENG|MAXIM|POTENCIA|PEAK|REALIZ/.test(F), fVol = /ACUMUL|VOLUMEN|BASE|HIPERTROF|TRANSFORM|CAPACIDAD/.test(F), fDesc = /DESCARGA|DELOAD|TAPER/.test(F);
   var met = P.filter(function (p) { return p.metcon; }), resto = P.filter(function (p) { return !p.metcon; }), avisos = [], lineas = [];
   if (met.length > 1) throw new Error('dos_metcons');
@@ -737,10 +737,10 @@ function estimulosLista_(lunes) {
   }).sort(ordenEstimulos_);   // v0.31.3 · por bloque y nombre del ejercicio, no por código
 }
 /** Familia de un bloque: la de sus códigos (prioridad de la meta) o, si no, su carga. */
-function familiaDe_(codigos, lista) { var cs = codigosDe_(codigos); var e = lista.filter(function (x) { return cs.indexOf(x.c) >= 0; })[0]; return e ? e.familia : ''; }
+function familiaPorLista_(codigos, lista) { var cs = codigosDe_(codigos); var e = lista.filter(function (x) { return cs.indexOf(x.c) >= 0; })[0]; return e ? e.familia : ''; }
 /** Ordena el catálogo para cambiar un bloque: misma familia, luego misma carga, luego lo que más falta. */
 function candidatosCambio_(r, lista) {
-  var fam = familiaDe_(r['CÓDIGOS'], lista), car = String(r.CARGA || '') || (lista.filter(function (x) { return codigosDe_(r['CÓDIGOS']).indexOf(x.c) >= 0; })[0] || {}).carga || '';
+  var fam = familiaPorLista_(r['CÓDIGOS'], lista), car = String(r.CARGA || '') || (lista.filter(function (x) { return codigosDe_(r['CÓDIGOS']).indexOf(x.c) >= 0; })[0] || {}).carga || '';
   var VAC = /^(P[0-9]+|CALIDAD|FATIGA|EN|DE|Y|ESPECIFICA|INTEGRACION|ACCESORIOS|COMPETICION)$/;
   var gr = function (f) { return norm(String(f)).split(/[^A-Z0-9]+/).filter(function (w) { return w.length > 2 && !VAC.test(w); }); };
   return lista.map(function (x) { var gf = gr(fam), p = (x.familia && x.familia === fam ? 100 : gr(x.familia).some(function (w) { return gf.indexOf(w) >= 0; }) ? 60 : 0) + (car && x.carga && norm(x.carga).split(/[ ,]+/).some(function (k) { return k && norm(car).indexOf(k) >= 0; }) ? 20 : 0) + Math.min(10, x.falta * 5);
@@ -978,3 +978,7 @@ function ordenEstimulos_(a, b) {
   return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es');
 }
 function etiquetaEstimulo_(x) { return (x.bloque || 'Otros') + ' · ' + String(x.nombre || x.c).slice(0, 60) + (x.falta > 0 ? ' (falta ' + x.falta + ')' : ''); }
+
+/** v0.36 · estructura de Fabrik leída una sola vez por ejecución (abrir Fabrik y leer todas sus hojas es lo más lento del generador). */
+var EST_EJEC_ = null;
+function estructuraEjec_() { return EST_EJEC_ || (EST_EJEC_ = estructura_(fabrik_())); }

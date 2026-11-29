@@ -59,6 +59,7 @@ function configurarSin_() {
   try { logc_('OK · LESIONES · ADAPTACIONES: ' + prepararLesiones_() + ' propuestas nuevas (apruébalas en Road to Elite · Motor)'); } catch (e) { logc_('AVISO · Lesiones: ' + e); }
   try { logc_('OK · Motor: ' + prepararMotor_()); } catch (e) { logc_('AVISO · Motor: ' + e); }
   // v0.35 · uso de la app: pestañas «USO · APP» y «SALUD · LENTOS» en el Motor + usoMensual() el día 1 de cada mes a las 03:10 (orden del menú → APP · CONFIG › menu_orden)
+  try { suenoHoja_(); logc_('OK · v0.36 · pestaña «APP · SUEÑO» lista · pool de carencias: ' + poolSincronizar_().length + ' filas nuevas en «MOTOR · POOL CARENCIAS»'); } catch (e) { logc_('AVISO · v0.36 sueño/pool: ' + e); }
   try { logc_('OK · Uso y tareas lentas: ' + prepararUsoSalud_()); } catch (e) { logc_('AVISO · Uso y tareas lentas: ' + e); }
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoMensual') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('usoMensual').timeBased().onMonthDay(1).atHour(3).nearMinute(10).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
