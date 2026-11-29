@@ -168,13 +168,16 @@
     var lista = '<div class="part-lbl">Historial</div>' +
       (nombres.length ? '<div class="pr-list">' + nombres.map(function (n) {
         var g = grupos[n];
-        return '<details class="pr"><summary><b>' + esc(cap(n)) + '</b>' + sparkline(g.lista) + '<span class="pr-best">' + esc(fmtMarca(g.mejor)) + '</span></summary>' +
-          '<div class="pr-hist">' + g.lista.map(function (x) {
-            return '<div class="pr-row"><span>' + (x.fecha ? fechaCorta(x.fecha) : '—') + '</span><b>' + esc(fmtMarca(x)) + '</b>' + (x.notas ? '<span class="hint">' + esc(x.notas) + '</span>' : '') +
+        // v0.36 · BIBLIA §1: manda la marca MÁS RECIENTE (g.vigente: la primera, ya vienen ordenadas); la mejor se enseña aparte si es otra
+        var vig = g.lista[0], otra = g.mejor && g.mejor !== vig && valorNum(g.mejor) !== valorNum(vig);
+        return '<details class="pr"><summary><b>' + esc(cap(n)) + '</b>' + sparkline(g.lista) + '<span class="pr-best" title="Vigente: la más reciente">' + esc(fmtMarca(vig)) +
+          (otra ? ' <small class="hint">· mejor ' + esc(fmtMarca(g.mejor)) + '</small>' : '') + '</span></summary>' +
+          '<div class="pr-hist">' + g.lista.map(function (x, i) {
+            return '<div class="pr-row' + (i === 0 ? ' vig' : '') + '"><span>' + (x.fecha ? fechaCorta(x.fecha) : '—') + '</span><b>' + esc(fmtMarca(x)) + '</b>' + (i === 0 ? '<span class="tag">vigente</span>' : '') + (x.notas ? '<span class="hint">' + esc(x.notas) + '</span>' : '') +
               '<button type="button" class="x" data-borrar-marca="' + esc(JSON.stringify({ fila: x.fila, c: x.raw })) + '" aria-label="Borrar">×</button></div>';
           }).join('') + '</div></details>';
       }).join('') + '</div>' : '<div class="hint">Cargando marcas…</div>');
-    var registrar = '<div class="part-lbl">Repeticiones máximas (1RM, kg)</div><div class="hint">Con tus 1RM, los porcentajes de Fabrik se convierten en kilos. Al guardar un 1RM nuevo queda en tu historial.</div>' +
+    var registrar = '<div class="part-lbl">Repeticiones máximas (1RM, kg)</div><div class="hint">Con tus 1RM, los porcentajes de Fabrik se convierten en kilos. Manda el último que guardes (aunque sea menor); el historial se conserva.</div>' +
       '<form id="marcasf"><div class="marks">' + LEVANTAMIENTOS.map(function (l) {
         var id = 'rm-' + l.replace(/\s/g, '');
         return '<label for="' + id + '">' + cap(l) + '<input id="' + id + '" data-lev="' + l + '" type="number" inputmode="decimal" min="0" step="0.5" value="' + (m[l] || '') + '" placeholder="kg"></label>';
@@ -203,14 +206,14 @@
       ev.preventDefault();
       // v0.33.2 · solo se guarda un 1RM MAYOR que el vigente: uno igual o menor no sube nada (antes quedaba una fila inútil en MARCAS y en la app de Gabi
       //   y el mensaje decía «guardado» aunque el 1RM siguiera siendo el mayor). Para corregir un valor mal puesto: borra esa marca en el historial.
-      var actuales = (S.user && S.user.marcas) || {}, cambios = [], menores = [];
+      // v0.36 · regla de Pablo (BIBLIA §1): el RM vigente es el MÁS RECIENTE, así que un 1RM menor también se guarda y pasa a mandar (antes se rechazaba).
+      var actuales = (S.user && S.user.marcas) || {}, cambios = [];
       f.querySelectorAll('input[data-lev]').forEach(function (inp) {
         var n = parseFloat(String(inp.value).replace(',', '.')), ant = actuales[inp.dataset.lev];
         if (!(n > 0) || n === ant) return;
-        if (ant > 0 && n < ant) { menores.push(cap(inp.dataset.lev) + ' (' + String(ant).replace('.', ',') + ' kg)'); return; }
         cambios.push({ MOVIMIENTO: inp.dataset.lev, TIPO: '1RM', VALOR: String(n), UNIDAD: 'kg', FECHA: aTxt(S.data.hoy), NOTAS: 'Puesto en la app' });
       });
-      if (!cambios.length) { toast(menores.length ? 'Ya tienes más en ' + menores.join(', ') + '. Para corregir uno mal puesto, bórralo en el historial.' : 'No hay cambios.'); return; }
+      if (!cambios.length) { toast('No hay cambios.'); return; }
       var btn = document.getElementById('gm'); btn.disabled = true; btn.textContent = 'Guardando…';
       cambios.reduce(function (p, m) { return p.then(function () { return guardarMarcaApi(m); }); }, Promise.resolve())
         .then(function () { toast('1RM guardados'); S._abrir = 's-marcas'; render(); })

@@ -352,15 +352,11 @@ function parseDeseo_(txt, G) {
   if (D.formato === 'AMRAP' && D.min) D.formato = D.min <= 10 ? 'AMRAP_C' : D.min <= 20 ? 'AMRAP' : 'AMRAP_L';
   return D;
 }
-/** Marca más alta (kg) de APP · MARCAS cuyo movimiento contiene «nombre». */
+/** v0.36 · RM VIGENTE (kg) de APP · MARCAS: la marca más reciente del movimiento, no la más alta (BIBLIA §1). Ver 21_marcas_pct.gs. */
 function rmDe_(nombre) {
-  var q = norm(nombre).trim(); if (!q) return 0;
-  var memo = rmDe_.memo; if (!memo) { try { memo = listar_(HOJAS.MARCAS); } catch (e) { memo = []; } rmDe_.memo = memo; }
-  return memo.reduce(function (mx, r) {
-    var v = parseFloat(String(r.VALOR || '').replace(',', '.'));
-    if (!v || norm(r.MOVIMIENTO).indexOf(q) < 0 || /LB/.test(norm(r.UNIDAD)) || /TIEMPO|REPS|SEG|MIN|CAL|DISTANCIA/.test(norm(r.UNIDAD) + ' ' + norm(r.TIPO)) || /^[35]RM$/.test(norm(r.TIPO).trim()) || /^K?M$/.test(norm(r.UNIDAD).trim())) return mx;   // v0.33.2 · un 3RM/5RM o una distancia no son un 1RM
-    return Math.max(mx, v);
-  }, 0);
+  if (!norm(nombre).trim()) return 0;
+  var memo = rmDe_.memo; if (!memo) { var f = []; try { f = listar_(HOJAS.MARCAS); } catch (e) {} memo = rmDe_.memo = marcasVigentes_(f); }
+  return rmVigente_(nombre, memo);
 }
 function redondea25_(x) { return Math.round(x / 2.5) * 2.5; }
 function cargaTxt_(m, pc, dbMat) {

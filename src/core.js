@@ -108,17 +108,19 @@
   var RE_DERIVADO = /\b(POWER\s+SNATCH|POWER\s+CLEAN|SNATCH|CLEAN)\s+(?:HIGH\s+)?(?:DEADLIFT|DL|PULL|BALANCE|SHRUG|SEGMENT)/;
   var RE_BASE = /(?:SOBRE|RESPECTO\s+(?:A|AL|DE)|CONSIDERANDO|BASANDOTE\s+EN|BASANDOSE\s+EN|BASADO\s+EN|EN\s+BASE\s+A(?:L)?|DE\s+TU|SE\s+COGEN?\s+DE(?:L)?|SE\s+CALCULAN?\s+(?:SOBRE|DE(?:L)?))\s+(.+)/;
 
-  /** Marcas del atleta en kilos: sus 1RM + la mejor marca en kilos de cada movimiento de «Mis marcas». */
+  /** Marcas del atleta en kilos: el RM VIGENTE (la marca más reciente, v0.36) de cada movimiento de «Mis marcas» + los 1RM. */
   function marcasKilos() {
     var m = {}, rm = (S.user && S.user.marcas) || {};
-    Object.keys(rm).forEach(function (k) { if (rm[k] > 0) m[norm(k).replace(/\s+/g, ' ').trim()] = Number(rm[k]); });
-    ((S.data && S.data.misMarcas) || []).forEach(function (x) {
+    (S.misMarcas || (S.data && S.data.misMarcas) || []).forEach(function (x) {   // ya vienen de la más reciente a la más antigua
       if (x.tipo !== 'Kilos' || x.rep) return;
-      var v = parseFloat(String(x.valor).replace(',', '.')), k = norm(x.marca).replace(/\s+/g, ' ').trim();
-      if (v > 0 && !(m[k] >= v)) m[k] = v;
+      var v = parseFloat(String(x.valor).replace(',', '.')), k = nomMarca(x.marca);
+      if (v > 0 && !(k in m)) m[k] = v;
     });
+    Object.keys(rm).forEach(function (k) { var n = nomMarca(k); if (rm[k] > 0 && !(n in m)) m[n] = Number(rm[k]); });
     return m;
   }
+  /** Fecha del RM vigente de un movimiento (para el título del %). */
+  function fechaRm(mov) { var x = (S.misMarcas || []).filter(function (y) { return y.tipo === 'Kilos' && !y.rep && nomMarca(y.marca) === mov; })[0]; return x ? x.fecha : ''; }
   function reNombre(nom) { return new RegExp('(?:^|[^A-Z])' + nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+') + '(?![A-Z])'); }
 
   /** El movimiento que aparece en un texto (o null): marcas propias (la más larga primero), derivados, abreviaturas y los básicos. */
@@ -148,22 +150,51 @@
     return null;
   }
   /** Movimiento base de una línea. Prioridad: frase en la línea › frase en la parte › movimiento de la línea › de la parte › del bloque. */
+  /** Movimiento base de una línea. Prioridad: elegido en el bloque (v0.36) › frase en la línea › complejo de la línea › frase en la parte › movimiento de la línea ›
+   *  complejo de la parte › movimiento de la parte › complejo del bloque › movimiento del bloque. */
   function baseLinea(lineaTxt, ctx, marcas) {
-    var mov = baseExplicita(lineaTxt, marcas) || ctx.baseParte || movimientoEn(lineaTxt, marcas) || ctx.parte || ctx.bloque || null;
-    if (ctx.desdePower && mov === 'SNATCH') mov = 'POWER SNATCH';
+    var mov = ctx.forzado || baseExplicita(lineaTxt, marcas) || limitante(lineaTxt, marcas) || ctx.baseParte || movimientoEn(lineaTxt, marcas) || ctx.limParte || ctx.parte || ctx.limBloque || ctx.bloque || null;
+    if (ctx.desdePower && mov === 'SNATCH' && !ctx.forzado) mov = 'POWER SNATCH';
     return mov;
   }
+  // ---------- v0.36 · complejos: el % va sobre el movimiento LIMITANTE (el de RM más bajo), como hacen los coaches ----------
+  /** Movimientos de un complejo «A + B (+ C)» (o [] si no lo es). */
+  function movsComplejo(texto, marcas) {
+    var seg = enIngles(texto).split('+'), out = [];
+    if (seg.length < 2) return out;
+    seg.forEach(function (x) { var m = movimientoEn(x, marcas); if (m && out.indexOf(m) < 0) out.push(m); });
+    return out.length >= 2 ? out : [];
+  }
+  /** En un complejo, el movimiento con marca de RM más bajo; null si no es un complejo o ninguno tiene marca. */
+  function limitante(texto, marcas) {
+    marcas = marcas || marcasKilos();
+    var l = movsComplejo(texto, marcas).filter(function (m) { return marcas[m] > 0; });
+    if (!l.length) return null;
+    return l.reduce(function (a, b) { return marcas[b] < marcas[a] ? b : a; });
+  }
+  /** Primer complejo de una parte (etiqueta o líneas sin cifras de %). */
+  function limiteDeParte(p, marcas) {
+    var lin = [p.etiqueta || ''].concat(String(p.texto || '').split('\n').filter(function (l) { return !/\d\s*%/.test(l); }));
+    for (var i = 0; i < lin.length; i++) { var m = limitante(lin[i], marcas); if (m) return m; }
+    return null;
+  }
+  var RE_PCT = /(\d+(?:[.,]\d+)?(?:\s*%?\s*\/\s*\d+(?:[.,]\d+)?)*)\s*%/g;
+  /** v0.36 · los % de Gabi en naranja; al lado, en rojo, el % que propone la IA (ctx.ia = { delta, aceptada, visible }). Fabrik manda: el texto no cambia, solo se añade. */
   function conKilos(lineaHtml, lineaTxt, ctx) {
     if (!/\d\s*%/.test(lineaTxt)) return lineaHtml;
-    var marcas = ctx.marcas || marcasKilos(), mov = baseLinea(lineaTxt, ctx, marcas), rm = mov && marcas[mov];
-    if (!rm) return lineaHtml;
-    return lineaHtml.replace(/(\d+(?:[.,]\d+)?(?:\s*%?\s*\/\s*\d+(?:[.,]\d+)?)*)\s*%/g, function (todo, nums) {
+    var marcas = ctx.marcas || marcasKilos(), mov = baseLinea(lineaTxt, ctx, marcas), rm = mov && marcas[mov], ia = ctx.ia && ctx.ia.delta && ctx.ia.visible ? ctx.ia : null;
+    return lineaHtml.replace(RE_PCT, function (todo, nums) {
       var vals = nums.replace(/%/g, '').split('/').map(function (x) { return parseFloat(x.replace(',', '.')); });
       if (vals.some(function (x) { return !(x > 0 && x <= 150); })) return todo;
-      var kg = vals.map(function (x) { return Math.round(rm * x / 100 * 2) / 2; });
-      return todo + '<span class="kg" title="' + esc(cap(mov)) + ' ' + rm + ' kg">' + (enLb() ? kg.map(aLb).join('/') + ' lb' : kg.join('/') + ' kg') + '</span>';
+      var g = '<span class="pct-g' + (ia && ia.aceptada ? ' pct-off' : '') + '" title="% de Gabi (Fabrik)">' + todo + '</span>';
+      var vIa = ia ? vals.map(function (x) { return Math.max(0, Math.round((x + ia.delta) * 2) / 2); }) : null;
+      var r = ia ? '<span class="pct-ia" title="% que propone la IA (' + (ia.delta > 0 ? '+' : '') + fmtPct(ia.delta) + ' %)">' + vIa.map(fmtPct).join('/') + '%</span>' : '';
+      if (!rm) return g + r;
+      var usa = ia && ia.aceptada ? vIa : vals, kg = usa.map(function (x) { return Math.round(rm * x / 100 * 2) / 2; });
+      return g + r + '<span class="kg' + (ia && ia.aceptada ? ' kg-ia' : '') + '" title="' + esc(cap(mov)) + ' ' + rm + ' kg">' + (enLb() ? kg.map(aLb).join('/') + ' lb' : kg.join('/') + ' kg') + '</span>';
     });
   }
+  function fmtPct(x) { return String(Math.round(x * 10) / 10).replace('.', ','); }
   // ---------- unidades (kg / lb) y discos por lado ----------
   function enLb() { return leer('rte-unidad') === 'lb'; }
   function aLb(kg) { return Math.round(kg * 2.20462 / 5) * 5; }
@@ -259,20 +290,40 @@
   // v0.33.2 · el tipo manda cuando falta la unidad (marcas que vienen de la app de Gabi o del importador: UNIDAD vacía → antes un tiempo salía como «kg»);
   //   3RM/5RM son marcas aparte («SNATCH 3RM»): no cuentan como 1RM ni para los % de Fabrik; nombres con espacios sobrantes se unifican.
   var TIPO_NOMBRE = { KILOS: 'Kilos', '1RM': 'Kilos', TIEMPO: 'Tiempo', REPS: 'Reps', DISTANCIA: 'Distancia', CALORIAS: 'Calorías' };
+  // v0.36 · RM VIGENTE = LA MARCA MÁS RECIENTE de cada movimiento (BIBLIA §1), no la más alta: por fecha y, a igualdad de fecha, la última fila.
+  //   · Las copias del perfil ATLETAS («sin fecha de logro») y las filas sin fecha quedan por debajo de cualquier marca fechada.
+  //   · Una marca aún en la cola sin conexión (sin fila) cuenta como la última. Nombres unificados (SQUAT SNATCH = SNATCH…), igual que el servidor.
+  //   · Cada lista nueva de marcas se guarda también en la copia local (rte-cache): antes la copia se quedaba con las marcas viejas.
+  var ALIAS_MARCA = [[/^(?:SQUAT|FULL)\s+SNATCH$/, 'SNATCH'], [/^(?:SQUAT|FULL)\s+CLEAN$/, 'CLEAN'], [/^(?:C\s*&\s*J|C\s*Y\s*J|CLEAN\s+AND\s+JERK|CLEAN\s+Y\s+JERK)$/, 'CLEAN & JERK'],
+    [/^ARRANCADA$/, 'SNATCH'], [/^CARGADA$/, 'CLEAN'], [/^(?:JERK PARTIDO|ENVION PARTIDO)$/, 'SPLIT JERK']];
+  function nomMarca(s) { var n = norm(s).replace(/\s+/g, ' ').trim(); for (var i = 0; i < ALIAS_MARCA.length; i++) if (ALIAS_MARCA[i][0].test(n)) return ALIAS_MARCA[i][1]; return n; }
   function prepararMarcas(filas) {
+    S.marcasFilas = filas || [];
     S.misMarcas = (filas || []).filter(function (r) { return r.MOVIMIENTO && r.VALOR; }).map(function (r) {
-      var u = String(r.UNIDAD || '').toLowerCase(), t = norm(r.TIPO).replace(/\s/g, ''), rep = /^[35]RM$/.test(t), nom = String(r.MOVIMIENTO).toUpperCase().replace(/\s+/g, ' ').trim();
+      var u = String(r.UNIDAD || '').toLowerCase(), t = norm(r.TIPO).replace(/\s/g, ''), rep = /^[35]RM$/.test(t), nom = String(r.MOVIMIENTO).toUpperCase().replace(/\s+/g, ' ').trim(), al = nomMarca(nom);
+      if (al !== norm(nom)) nom = al;   // alias (SQUAT SNATCH → SNATCH); si no, el nombre tal cual (con sus tildes)
+      var f = aIso(r.FECHA) || '';
       return { marca: nom + (rep ? ' ' + t : ''), tipo: UNIDAD_TIPO[u] || TIPO_NOMBRE[t] || (rep ? 'Kilos' : r.TIPO === 'Tiempo' ? 'Tiempo' : 'Kilos'), valor: String(r.VALOR), rep: rep,
-        fecha: aIso(r.FECHA) || '', notas: r.NOTAS || '', fuente: r.FUENTE || '', fila: r._fila, raw: { FECHA: r.FECHA, MOVIMIENTO: r.MOVIMIENTO, VALOR: r.VALOR } };
-    }).sort(function (a, b) { return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (b.fila || 0) - (a.fila || 0); });
+        fecha: f, conFecha: !!f && !/SIN FECHA DE LOGRO/.test(norm(r.NOTAS)), notas: r.NOTAS || '', fuente: r.FUENTE || '', fila: r._fila, raw: { FECHA: r.FECHA, MOVIMIENTO: r.MOVIMIENTO, VALOR: r.VALOR } };
+    }).sort(ordenMarcas);
     var rm = {};
-    S.misMarcas.forEach(function (x) {
-      if (x.tipo !== 'Kilos' || x.rep || LEVANTAMIENTOS.indexOf(x.marca) < 0) return;
+    S.misMarcas.forEach(function (x) {   // ordenadas de la más reciente a la más antigua: la primera de cada movimiento es la vigente
+      if (x.tipo !== 'Kilos' || x.rep || LEVANTAMIENTOS.indexOf(x.marca) < 0 || x.marca in rm) return;
       var v = parseFloat(String(x.valor).replace(',', '.'));
-      if (v > 0 && !(rm[x.marca] >= v)) rm[x.marca] = v;
+      if (v > 0) rm[x.marca] = v;
     });
+    S.user = S.user || { marcas: {} };
     S.user.marcas = rm;
     if (S.data) S.data.misMarcas = S.misMarcas;
+    S.pctIA = {}; S.pctIAPedido = {};   // los % de la IA dependen de las marcas: se recalculan
+    try { var c = leer('rte-cache'); if (c && filas) { c.marcas = filas; guardar('rte-cache', c); } } catch (e) {}
+  }
+  /** Más reciente primero: fechada antes que sin fecha › fecha › fila (sin fila = en cola = la última). */
+  function ordenMarcas(a, b) {
+    if (a.conFecha !== b.conFecha) return a.conFecha ? -1 : 1;
+    if (a.fecha !== b.fecha) return a.fecha < b.fecha ? 1 : -1;
+    var fa = a.fila == null ? 1e9 : a.fila, fb = b.fila == null ? 1e9 : b.fila;
+    return fb - fa;
   }
 
   /**
@@ -537,7 +588,8 @@
       render();
       vaciarCola();
       if (!semana || semana === lunesIso(res.semana.hoy)) precargarSiguiente(res.semana.lunes);
-      if (!S.marcasFilas) api({ action: 'marcas' }).then(function (r) { if (r.ok) { S.marcasFilas = r.marcas; prepararMarcas(r.marcas); render(); } });
+      // v0.36 · las marcas se releen SIEMPRE (antes solo si no había copia local: las de otro dispositivo, de la app de Gabi o del Sheet no llegaban nunca)
+      api({ action: 'marcas' }).then(function (r) { if (r.ok) { if (r.pctBloque) prepararPctBloque(r.pctBloque); if (JSON.stringify(r.marcas) !== JSON.stringify(S.marcasFilas)) prepararMarcas(r.marcas); render(); } });
       // v0.21.1 · los vídeos se releen cuando el servidor los ha leído de la Base de datos Vídeos (martes 06:00, tras la copia de la app de Gabi)
       var vv = res.semana.videosVer || '';
       if (!S.videos || !S.videos.length || (vv && leer('rte-videos-ver') !== vv)) api({ action: 'videos' }).then(function (r) { if (r.ok) { S.videos = r.videos; guardar('rte-videos', r.videos); guardar('rte-videos-ver', vv); prepararVideos(S.videos); render(); } });
@@ -834,9 +886,11 @@
     }
     var todo = b.partes.map(function (p) { return p.etiqueta + '\n' + p.texto; }).join('\n');
     var mk = marcasKilos();
-    var ctxB = { bloque: movimientoEn(b.titulo, mk), desdePower: /DEL POWER SNATCH/.test(norm(todo)), baseBloque: baseDeParte(todo, mk) };
+    var ctxB = { bloque: movimientoEn(b.titulo, mk), desdePower: /DEL POWER SNATCH/.test(norm(todo)), baseBloque: baseDeParte(todo, mk), limBloque: limitante(b.titulo, mk) };
+    var pctB = infoPctBloque(b, x, d, ctxB, mk);   // v0.36 · % sobre qué movimiento + % propuesto por la IA
     function parte(p) {
-      var ctx = { bloque: ctxB.bloque, desdePower: ctxB.desdePower, baseBloque: ctxB.baseBloque, parte: movimientoEn(p.texto, mk) || movimientoEn(p.etiqueta, mk) };
+      var ctx = { bloque: ctxB.bloque, desdePower: ctxB.desdePower, baseBloque: ctxB.baseBloque, parte: movimientoEn(p.texto, mk) || movimientoEn(p.etiqueta, mk),
+        limBloque: ctxB.limBloque, limParte: limiteDeParte(p, mk), forzado: ctxB.forzado, ia: p.tipo === 'main' ? pctB.ia : null };
       var etq = p.tipo === 'adapt' ? '' : p.etiqueta;
       var tm = tmBoton(p, b, x);
       return '<div class="part' + (tm ? ' has-tm' : '') + '">' + tm + (etq ? '<div class="part-lbl">' + esc(etq) + '</div>' : '') +
@@ -890,12 +944,88 @@
     if (norm(b.origen || '') === 'CLASE') tagEst = '<div class="b-state clase">👥 Para la clase · no es para ti (no cuenta en tus metas)</div>' + tagEst;   // v0.31.4
     return '<article class="block' + (b.extra ? ' extra' : '') + (norm(b.origen || '') === 'CLASE' ? ' clase' : '') + (b.clave ? ' clave' : '') + (est === 'NO HACER' ? ' off' : '') + (/^PROPUESTA/.test(est) ? ' prop' : '') + '" id="b-' + esc(b.n) + '">' + cab + tagEst +
       (prep.length ? '<details><summary>Calentamiento y activación</summary><div class="exp-body">' + prep.map(parte).join('') + '</div></details>' : '') +
-      main.map(parte).join('') + (b.alternativas ? '<details class="alt"><summary>↔ Alternativas · elige según con quién entrenas</summary><div class="exp-body"><div class="prose-n pre">' + esc(b.alternativas) + '</div></div></details>' : '') + sci +
+      pctB.html + main.map(parte).join('') + (b.alternativas ? '<details class="alt"><summary>↔ Alternativas · elige según con quién entrenas</summary><div class="exp-body"><div class="prose-n pre">' + esc(b.alternativas) + '</div></div></details>' : '') + sci +
       (adapt.length ? '<details><summary>Adaptaciones</summary><div class="exp-body">' + adapt.map(parte).join('') + '</div></details>' : '') +
       (notas ? '<details><summary class="coach-sum">Notas del coach</summary><div class="exp-body">' + notas + '</div></details>' : '') +
       (b.variantes || []).map(function (v) { return htmlVariante(v, parte); }).join('') +
       grab + htmlRendimiento(d, x, b) + accMet + accExtra + filaRegistro(d, x, b) +
       '</article>';
+  }
+
+  // ---------- v0.36 · % por bloque: movimiento elegido (APP · % BLOQUE) y % propuesto por la IA (MOTOR · % IA) ----------
+  //  · Por defecto, el movimiento entrenado; en complejos («FRONT SQUAT + SPLIT JERK»), el limitante (RM más bajo).
+  //  · «% sobre: Split jerk (110 kg) ▾» abre la lista de todos los movimientos con marca; la elección se guarda por bloque en el Sheet.
+  //  · La IA propone un % (regla del servidor, pctIaApi_) y se acepta o se mantiene el de Gabi; la decisión también se guarda.
+  function clavePct(x, b) { return x.iso + '|' + idPlanDe(x, b); }
+  function prepararPctBloque(lista) {
+    S.pctBloque = {};
+    (lista || []).forEach(function (r) { if (r.CLAVE) S.pctBloque[r.CLAVE] = { mov: r.MOVIMIENTO || '', decision: r['DECISIÓN'] || '', pctIa: r.PCT_IA || '' }; });
+    guardar('rte-pctb', lista || []);
+  }
+  function pctBloqueDe(k) { if (!S.pctBloque) prepararPctBloque(leer('rte-pctb') || []); return S.pctBloque[k] || {}; }
+  /** Números de % de las líneas principales (≤150) y el mayor (el top set de Gabi). */
+  function pctsDe(partes) {
+    var out = [];
+    partes.forEach(function (p) { String(p.texto || '').split('\n').forEach(function (l) { var m; RE_PCT.lastIndex = 0; while ((m = RE_PCT.exec(norm(l)))) m[1].replace(/%/g, '').split('/').forEach(function (v) { var n = parseFloat(v.replace(',', '.')); if (n > 0 && n <= 150) out.push(n); }); }); });
+    RE_PCT.lastIndex = 0;
+    return out;
+  }
+  function infoPctBloque(b, x, d, ctxB, mk) {
+    var vacio = { html: '', ia: null };
+    if (b.opOculto || /NO HACER|CANCELADO/.test(norm(b.estado))) return vacio;
+    var main = b.partes.filter(function (p) { return p.tipo === 'main'; }), pcts = pctsDe(main);
+    if (!pcts.length) return vacio;
+    var k = clavePct(x, b), sel = pctBloqueDe(k), nombres = Object.keys(mk).sort();
+    if (sel.mov && mk[sel.mov] > 0) ctxB.forzado = sel.mov;
+    // movimiento efectivo: el de la primera línea con % (con la misma prioridad que los kilos)
+    var mov = null, auto = '';
+    main.some(function (p) {
+      var ctx = { bloque: ctxB.bloque, desdePower: ctxB.desdePower, baseBloque: ctxB.baseBloque || baseDeParte(p.texto, mk), parte: movimientoEn(p.texto, mk) || movimientoEn(p.etiqueta, mk), limBloque: ctxB.limBloque, limParte: limiteDeParte(p, mk), forzado: ctxB.forzado };
+      return String(p.texto || '').split('\n').some(function (l) { if (!/\d\s*%/.test(l)) return false; mov = baseLinea(l, ctx, mk); if (!ctxB.forzado && (limitante(l, mk) || ctx.limParte || ctxB.limBloque) === mov) auto = 'limitante del complejo'; return true; });
+    });
+    var rm = mov && mk[mov], top = Math.max.apply(null, pcts), rpeObj = Math.max.apply(null, (String(b.rpe || b.intensidad || '').match(/\d+(?:[.,]\d+)?/g) || ['0']).map(function (v) { return parseFloat(v.replace(',', '.')); })) || 0;
+    var fr = mov ? fechaRm(mov) : '';
+    var lista = '<div class="pct-menu" role="listbox" aria-label="Movimiento para el %">' +
+      '<button type="button" role="option" aria-selected="' + !ctxB.forzado + '" data-pct-mov="' + esc(JSON.stringify({ k: k, mov: '', iso: x.iso, b: b.titulo })) + '">Automático <span class="hint">(lo detecta la app)</span></button>' +
+      nombres.map(function (n) { return '<button type="button" role="option" aria-selected="' + (ctxB.forzado === n) + '" data-pct-mov="' + esc(JSON.stringify({ k: k, mov: n, iso: x.iso, b: b.titulo })) + '">' + esc(cap(n)) + ' <b>' + esc(fmtNum(mk[n])) + ' kg</b></button>'; }).join('') + '</div>';
+    var chip = '<details class="pct-sel"><summary><span class="pct-lbl">% sobre:</span> <b>' + (mov ? esc(cap(mov)) + (rm ? ' (' + esc(fmtNum(rm)) + ' kg)' : ' (sin marca)') : 'elige movimiento') + '</b> ▾' +
+      (ctxB.forzado ? ' <span class="tag">elegido</span>' : auto ? ' <span class="hint">' + auto + '</span>' : '') + (fr ? ' <span class="hint">· RM del ' + esc(aTxt(fr).slice(0, 5)) + '</span>' : '') + '</summary>' + lista + '</details>';
+    // % de la IA
+    var P = (S.pctIA || {})[k], ia = null, nota = '';
+    if (!P && mov) pedirPctIA({ clave: k, fecha: x.iso, bloque: (b.extra ? 'EXTRA · ' : b.n + ': ') + b.titulo, movimiento: mov, pctGabi: top, rpeObj: rpeObj }, d);
+    if (P && P.movimiento === nomMarca(mov)) {
+      var dec = sel.decision !== undefined && sel.decision !== '' ? sel.decision : P.decision || '';
+      var txtAj = (P.ajuste > 0 ? '+' : '−') + fmtPct(Math.abs(P.ajuste)) + ' %';
+      var datos = esc(JSON.stringify({ k: k, iso: x.iso, b: (b.extra ? 'EXTRA · ' : b.n + ': ') + b.titulo, ia: P.pctIa, g: P.pctGabi }));
+      if (P.ajuste) {
+        ia = { delta: P.ajuste, aceptada: dec === 'IA', visible: dec !== 'GABI' };
+        nota = dec === 'IA' ? '<div class="pct-ia-n ok" role="status"><span>✓ Usas el % de la IA: <b>' + fmtPct(P.pctIa) + ' %</b> (' + txtAj + ') · ' + esc(P.porque) + '</span><button type="button" class="btn-ghost sm" data-pct-dec="' + datos + '" data-v="">Deshacer</button></div>' :
+          dec === 'GABI' ? '<div class="pct-ia-n off" role="status"><span>Mantienes el % de Gabi · la IA proponía ' + fmtPct(P.pctIa) + ' %</span><button type="button" class="btn-ghost sm" data-pct-dec="' + datos + '" data-v="">Cambiar</button></div>' :
+          '<div class="pct-ia-n" role="status"><span><b>IA propone ' + fmtPct(P.pctIa) + ' %</b> (' + txtAj + '): ' + esc(P.porque) + '</span><span class="pct-acc"><button type="button" class="btn sm pct-ok" data-pct-dec="' + datos + '" data-v="IA">Aceptar</button>' +
+            '<button type="button" class="btn-ghost sm" data-pct-dec="' + datos + '" data-v="GABI">Mantener Gabi</button></span></div>';
+      } else nota = '<div class="pct-ia-n neutro"><span>IA: de acuerdo con el ' + fmtPct(P.pctGabi) + ' % de Gabi · ' + esc(P.porque) + '</span></div>';
+    }
+    return { html: '<div class="pct-bloque">' + chip + nota + '</div>', ia: ia };
+  }
+  /** Pide al servidor las propuestas de un día en una sola llamada (una vez por bloque y sesión). Solo de hoy en adelante (7 días). */
+  function pedirPctIA(item, d) {
+    if (!d || item.fecha < d.hoy || item.fecha > sumarDias(d.hoy, 7)) return;
+    S.pctIAPedido = S.pctIAPedido || {};
+    if (S.pctIAPedido[item.clave]) return;
+    S.pctIAPedido[item.clave] = 1;
+    (S._pctCola = S._pctCola || []).push(item);
+    if (S._pctT) return;
+    S._pctT = setTimeout(function () {
+      var cola = S._pctCola || []; S._pctCola = []; S._pctT = null;
+      if (!cola.length || !navigator.onLine) { cola.forEach(function (i) { delete S.pctIAPedido[i.clave]; }); return; }
+      var c = S.data && S.data.ciclo, fase = c && c.fases && c.fases[c.actual] ? c.fases[c.actual].nombre : '';
+      api({ action: 'pct_ia', bloques: cola, fase: fase }).then(function (r) {
+        if (!r.ok) throw new Error(r.error);
+        S.pctIA = S.pctIA || {};
+        (r.propuestas || []).forEach(function (p) { S.pctIA[p.clave] = p; });
+        render();
+      }).catch(function () { cola.forEach(function (i) { delete S.pctIAPedido[i.clave]; }); });
+    }, 60);
   }
 
   // ---------- rendimiento y mejora: mis notas + recomendación (editable, con «Restaurar») ----------
@@ -2372,6 +2502,24 @@
       if (!confirmar(b, '¿Borrar?')) return;
       var dw = JSON.parse(b.dataset.webDel); b.disabled = true;
       api({ action: 'web_borrar', fila: dw.fila, coincide: dw.c }).then(ok).then(function (r) { S.webs = r.webs; pintarWebs(); toast('Quitada'); }).catch(falloApi(b));
+      return;
+    }
+    if ((b = t.closest('[data-pct-mov]'))) {   // v0.36 · movimiento del % del bloque
+      var pm = JSON.parse(b.dataset.pctMov), cur = pctBloqueDe(pm.k);
+      S.pctBloque[pm.k] = { mov: pm.mov, decision: '', pctIa: '' };
+      var dsel = b.closest('details'); if (dsel) dsel.open = false;   // el desplegable se cierra al elegir
+      if (S.pctIA) delete S.pctIA[pm.k]; if (S.pctIAPedido) delete S.pctIAPedido[pm.k];
+      render(); toast(pm.mov ? '% sobre ' + cap(pm.mov) : '% automático');
+      apiGuardar({ action: 'pct_bloque', clave: pm.k, fecha: pm.iso, bloque: pm.b, movimiento: pm.mov }).then(ok).then(function (r) { if (r.pctBloque) prepararPctBloque(r.pctBloque); })
+        .catch(function (er) { S.pctBloque[pm.k] = cur; render(); toast(mensajeError(er.message)); });
+      return;
+    }
+    if ((b = t.closest('[data-pct-dec]'))) {   // v0.36 · aceptar / mantener Gabi / deshacer
+      var pd = JSON.parse(b.dataset.pctDec), v = b.dataset.v || '', ant = pctBloqueDe(pd.k);
+      S.pctBloque[pd.k] = { mov: ant.mov || '', decision: v, pctIa: pd.ia };
+      render(); toast(v === 'IA' ? 'Usas el ' + fmtPct(pd.ia) + ' % de la IA' : v === 'GABI' ? 'Mantienes el % de Gabi' : 'Decisión deshecha');
+      apiGuardar({ action: 'pct_decision', clave: pd.k, fecha: pd.iso, bloque: pd.b, decision: v, pctIa: pd.ia, pctGabi: pd.g }).then(ok).then(function (r) { if (r.pctBloque) prepararPctBloque(r.pctBloque); })
+        .catch(function (er) { S.pctBloque[pd.k] = ant; render(); toast(mensajeError(er.message)); });
       return;
     }
     if ((b = t.closest('[data-borrar-marca]'))) {
