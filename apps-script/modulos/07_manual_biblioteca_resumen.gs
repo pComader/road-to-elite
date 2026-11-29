@@ -777,9 +777,18 @@ function combustibleDia_(iso, peso) {
   if (c.tipo === 'duro' || c.doble) rec.push('Recuperar para mañana: prioriza la comida post en la primera hora y duerme 8 h; el glucógeno tarda ~24 h en reponerse con 7–10 g/kg.');
   if (m.calidad || m.larga) rec.push('Mañana ' + (m.calidad ? 'hay calidad' : 'hay Z2 larga') + ': hoy no recortes hidratos en la cena y llega hidratado.');
   if (m.doble) rec.push('Mañana es doble sesión: deja preparado el snack de entre sesiones.');
-  rec.push('Creatina 3–5 g al día (cualquier hora) si la tomas: es la ayuda con más evidencia para la potencia repetida.');
-  return { tipo: c.tipo, titulo: NOMBRE + (c.tipo !== 'descanso' ? ' · ≈' + c.min + '′' + (c.rpe ? ' · RPE ' + c.rpe : '') + (c.z68 ? ' · Z6–Z8' : '') + (c.calidad ? ' · calidad' : '') : ''), items: items, recuperacion: rec.join(' '),
+  var out = { tipo: c.tipo, titulo: NOMBRE + (c.tipo !== 'descanso' ? ' · ≈' + c.min + '′' + (c.rpe ? ' · RPE ' + c.rpe : '') + (c.z68 ? ' · Z6–Z8' : '') + (c.calidad ? ' · calidad' : '') : ''), items: items, recuperacion: rec.join(' '),
     fuentes: 'ACSM/AND/DC 2016 · ISSN 2017 (timing y proteína) · ISSN 2021 (cafeína) · ACSM 2007 (hidratación)' };
+  // v0.35 · DN-29-19 · un solo motor: los totales del desplegable ⛽ salen del asistente nutricional (18_nutricion.gs), el mismo cálculo que la vista Alimentación
+  try {
+    var n = nutriDia_(iso, { guardar: false }); out.nutri = n;
+    out.items[0] = { m: 'Todo el día', t: '≈' + nutMiles_(n.kcal) + ' kcal · proteína ' + n.P + ' g (batido incluido) · hidratos ' + n.H + ' g · grasa ' + n.G + ' g · agua ≈' + String(n.hidratacion.litros).replace('.', ',') + ' L' + (n.hidratacion.electrolitos ? ' (con electrolitos en la sesión dura)' : '') + '. Detalle por comidas en Alimentación.' };
+    rec.push(n.modos.viaje ? 'Modo viaje: hoy sin batido ni creatina.' : 'Creatina ' + nutriCfg_().creatina + ' g hoy (dosis fija, también en descanso) y el batido cuenta en la proteína.');
+    out.recuperacion = rec.join(' ');
+    if (n.peso.estado && n.peso.estado.pedir) { out.titulo += ' · ⚖ pésate'; out.items.unshift({ m: '⚖ Peso', t: 'Toca pesarte en ayunas: apúntalo en Alimentación (' + (n.peso.estado.faltan || 3) + ' para el siguiente ajuste de kcal).' }); }
+    n.avisos.filter(function (a) { return a.n === 'alerta' || a.n === 'op'; }).forEach(function (a) { out.items.push({ m: a.n === 'op' ? 'Operación' : '⚠ Energía', t: a.t }); });
+  } catch (e) { rec.push('Creatina 5 g al día.'); out.recuperacion = rec.join(' '); }
+  return out;
 }
 function pesoKg_() { var p = parseFloat(String(leerConfig_().peso_kg || '').replace(',', '.')); return p > 40 && p < 200 ? p : 90; }
 

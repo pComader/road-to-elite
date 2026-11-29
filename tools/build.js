@@ -1,8 +1,8 @@
-// Build de Road To Elite: src/*.js → app.js (núcleo) + m-menu.js + m-timer.js minificados, y sw.js con la versión por contenido.
+// Build de Road To Elite: src/*.js → app.js (núcleo) + m-menu.js + m-timer.js + m-nutri.js minificados, y sw.js con la versión por contenido.
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),{minify}=require('terser');
 const R='/home/claude/road-to-elite';
 (async()=>{
-  const out={'app.js':'core.js','m-menu.js':'menu.js','m-timer.js':'timer.js'};
+  const out={'app.js':'core.js','m-menu.js':'menu.js','m-timer.js':'timer.js','m-nutri.js':'nutri.js'};
   const h=crypto.createHash('sha1');
   for(const [dst,src] of Object.entries(out)){
     const code=fs.readFileSync(path.join(R,'src',src),'utf8');
