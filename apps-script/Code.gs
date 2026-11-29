@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.34.1',
+  VERSION: '0.35.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -106,7 +106,7 @@ function accion_(a, body, user) {
       case 'evento_borrar': borrarEvento_(body.id); return json_({ ok: true, eventos: listar_(HOJAS.EVENTOS) });
       case 'semana_dobles': guardarDobles_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver || body.lunes) });
       case 'semana_conf': guardarSemanaConf_(body); var cfab = null; if (body.cargar) { try { cfab = cargarFabrikSemana_(body.lunes); } catch (e) { cfab = { ok: false, motivo: String(e && e.message || e) }; } } return json_({ ok: true, carga: cfab, semana: semanaCompleta_(body.ver || body.lunes) });
-      case 'plan_aprobar': var nAp = aprobarPlanSemana_(body.lunes); refrescarResumen_(); if (leerConfig_().resumen_auto !== 'No') { try { enviarResumenSemana_(body.lunes); } catch (e) { Logger.log('Correo: ' + e); } } return json_({ ok: true, aprobados: nAp, semana: semanaCompleta_(body.lunes) });
+      case 'plan_aprobar': var nAp = aprobarPlanSemana_(body.lunes); refrescarResumen_(); inicioTras_(body.lunes); if (leerConfig_().resumen_auto !== 'No') { try { enviarResumenSemana_(body.lunes); } catch (e) { Logger.log('Correo: ' + e); } } return json_({ ok: true, aprobados: nAp, semana: semanaCompleta_(body.lunes) });
       case 'cambio':     var idC = solicitarCambio_(body); return json_({ ok: true, id: idC, semana: semanaCompleta_(body.ver) });
       case 'cambio_resolver': resolverCambio_(body.cambio, !!body.aprobar); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
       case 'no_hacer':   noHacer_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
@@ -141,12 +141,12 @@ function accion_(a, body, user) {
                          if (['Pendiente', 'Propuesto', 'Reprogramado', 'Descartado'].indexOf(body.estado) < 0) throw new Error('estado_no_valido');
                          actualizarFila_(HOJAS.PENDIENTES, pd._fila, { ESTADO: body.estado }); return json_({ ok: true, pendientes: pendientesAbiertos_() });
       // --- v0.9: Fabrik en el plan, extras automáticos, hoja de la semana, refuerzos, notas, WODs, avisos ---
-      case 'cargar_fabrik': var rf = cargarFabrikSemana_(body.lunes); return json_({ ok: true, carga: rf, semana: semanaCompleta_(body.ver || body.lunes) });
+      case 'cargar_fabrik': var rf = cargarFabrikSemana_(body.lunes); if (rf && rf.ok) inicioTras_(body.lunes); return json_({ ok: true, carga: rf, semana: semanaCompleta_(body.ver || body.lunes) });
       case 'extras_previa': if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); return json_(previaExtras_(body));
       case 'config_set': if (['endurance_manana'].indexOf(body.clave) < 0) throw new Error('clave_no_permitida');
                          ponerConfig_(body.clave, body.valor ? 'Sí' : 'No', 'Endurance de mañana: la Z2 (carrera/erg) solo por la mañana; el domingo de comodín (Sí/No, también desde aquí)');
                          return json_({ ok: true, config: leerConfig_() });
-      case 'generar_extras': if (body.dobles != null) guardarDobles_(body); if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); var rg = generarExtras_(body.lunes, { dias: body.dias, descanso: body.descanso, resto: body.resto, reabrir: body.reabrir }); if (body.deseo) { try { rg.medida = extraADeseo_(body.lunes, String(body.deseo).slice(0, 300)); if (rg.medida.ok) rg.resumen = (rg.resumen || '') + ' · + metcon a medida (' + rg.medida.dia.toLowerCase() + ' ' + rg.medida.turno + ')'; } catch (e) { rg.medida = { ok: false, avisos: [String(e && e.message || e)] }; } } if (body.aprobar) { try { rg.aprobados = aprobarPlanSemana_(body.lunes); } catch (e) { rg.aprobarError = String(e && e.message || e); } } refrescarResumen_(); MEMO = null; return json_({ ok: true, extras: rg, semana: semanaCompleta_(body.ver || body.lunes) });
+      case 'generar_extras': if (body.dobles != null) guardarDobles_(body); if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); var rg = generarExtras_(body.lunes, { dias: body.dias, descanso: body.descanso, resto: body.resto, reabrir: body.reabrir }); if (body.deseo) { try { rg.medida = extraADeseo_(body.lunes, String(body.deseo).slice(0, 300)); if (rg.medida.ok) rg.resumen = (rg.resumen || '') + ' · + metcon a medida (' + rg.medida.dia.toLowerCase() + ' ' + rg.medida.turno + ')'; } catch (e) { rg.medida = { ok: false, avisos: [String(e && e.message || e)] }; } } if (body.aprobar) { try { rg.aprobados = aprobarPlanSemana_(body.lunes); } catch (e) { rg.aprobarError = String(e && e.message || e); } } refrescarResumen_(); MEMO = null; inicioTras_(body.lunes); return json_({ ok: true, extras: rg, semana: semanaCompleta_(body.ver || body.lunes) });
       case 'posicion':   return json_({ ok: true, posicion: conMemo_(function () { return posicionOptima_(body); }) });
       case 'bloque_editar': editarBloque_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
       case 'intercambiar': intercambiarBloques_(body.a, body.b); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
@@ -208,7 +208,11 @@ function accion_(a, body, user) {
       case 'evento_aprobar': var ea = listar_(HOJAS.EVENTOS).filter(function (r) { return r.ID === String(body.id); })[0]; if (!ea) throw new Error('no_encontrado');
                          actualizarFila_(HOJAS.EVENTOS, ea._fila, { ESTADO: body.aprobar ? 'Por decidir' : 'Ignorado' }); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
       case 'uso':        return json_(usoRegistrar_(body));   // v0.35 · registro de uso de la app (19_uso_salud.gs)
+      case 'dia_aprobar': var dap = diaAprobar_(body.iso); return json_({ ok: true, aprobado: dap, semana: semanaCompleta_(body.ver || body.iso) });   // v0.35 · «Aprobar día»: recalcula SOLO la fila de INICIO de ese día y su nutrición
+      case 'inicio_pintar': return json_({ ok: true, inicio: pintarInicio_(body.lunes, { forzar: true }) });   // v0.35 · Claude lo llama al programar la semana
+      case 'inicio_feedback': var ifb = inicioFeedbackSemana_(body.lunes || hoyIso_()); try { inicioPintarFeedback_(lunesDe_(body.lunes || hoyIso_()), ifb); } catch (eF) {} return json_({ ok: true, feedback: ifb });
       case 'pedir_claude': pedirClaude_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver || body.lunes) });
+      case 'nutri': case 'nutri_aprobar': case 'nutri_peso': case 'nutri_feedback': case 'nutri_marcar': case 'nutri_config': return json_(nutriApi_(a, body));   // v0.35 · asistente nutricional (18_nutricion.gs)
     }
     return json_({ ok: false, error: 'accion_desconocida' });
   }
@@ -496,6 +500,7 @@ function semanaCompletaSin_(semana) {
   try { var catN = catalogo_(); out.nombresEst = {}; Object.keys(catN).forEach(function (c) { out.nombresEst[c] = String(catN[c].NOMBRE || c); }); } catch (e) { out.nombresEst = {}; }   // v0.31.3 · nombres de los estímulos (la app no enseña códigos)
   try { var hoyF = hoyIso_(); out.feedbackAyer = hoyF >= lunes && hoyF <= sumarDias(lunes, 7) ? feedbackAyer_(hoyF) : []; } catch (e) { out.feedbackAyer = []; }
   try { out.op = opPayload_(lunes); if (out.op && out.op.activo && out.fabrik) out.fabrik = opFabrik_(out.fabrik, opSemana_(lunes)); } catch (e) { out.op = null; }   // v0.27 · modo operación (Fabrik solo se filtra al enseñarlo)
+  try { out.inicio = inicioEstado_(lunes); } catch (e) { out.inicio = null; }   // v0.35 · días cambiados desde la última aprobación de INICIO (botón «Aprobar día»)
   try { var pk = pesoKg_(); out.combustible = {}; for (var k = 0; k < 7; k++) { var dk = sumarDias(lunes, k); out.combustible[dk] = combustibleDia_(dk, pk); } } catch (e) { out.combustible = {}; }
   return out;
 }
@@ -2107,7 +2112,13 @@ function configurarSin_() {
   reintentar_(function () { return ScriptApp.newTrigger('competisLunes').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(15).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (['videosMartes', 'copiarVideosGabi'].indexOf(t.getHandlerFunction()) >= 0) borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('videosMartes').timeBased().onWeekDay(ScriptApp.WeekDay.TUESDAY).atHour(6).nearMinute(0).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
+  // v0.35 · nutrición: .md diario (NUTRI_HOY.md + Diario) e índice de recetas a las 05:00
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'nutriDiario') borrarDisp_(t); });
+  reintentar_(function () { return ScriptApp.newTrigger('nutriDiario').timeBased().everyDays(1).atHour(5).nearMinute(0).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
   reintentar_(function () { return ScriptApp.newTrigger('backupJueves').timeBased().onWeekDay(ScriptApp.WeekDay.THURSDAY).atHour(BACKUP_HORA_).nearMinute(5).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
+  // v0.35 · feedback semanal con Gemini (domingo 21:30, antes del cierre de las 22:15) → INICIO y Motor › INFORMES
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'feedbackSemanalDomingo') borrarDisp_(t); });
+  reintentar_(function () { return ScriptApp.newTrigger('feedbackSemanalDomingo').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(21).nearMinute(30).inTimezone(CONFIG.ZONA).create(); }, 'disparador feedbackSemanalDomingo');
   try { logc_('OK · Unificación: ' + unificar_()); } catch (e) { logc_('AVISO · Unificación (no se ha borrado nada): ' + e); }
   prepararHojas();
   try { logc_('OK · Base de datos de WODs: ' + prepararBd_()); } catch (e) { logc_('AVISO · Base de datos de WODs: ' + e); }
@@ -2133,6 +2144,7 @@ function configurarSin_() {
   logc_('OK · «Integrar con» y «Cómo mejorarlo» rellenados en ' + sembrarGuiaMetas_() + ' metas (solo celdas vacías)');
   if (!leerConfig_().resumen_auto) ponerConfig_('resumen_auto', 'Sí', 'Correo con los estímulos de la semana al aprobarla (Sí/No)');
   logc_('OK · «Datos a registrar» sin pulsómetro fuera de la carrera: ' + limpiarDatosRegistrar_() + ' estímulos');
+  try { MEMO = null; logc_('OK · Nutrición (APP · NUTRI DÍA / NUTRI PESO / PLATOS / NUTRI FEEDBACK oculta): ' + nutriPreparar_()); } catch (e) { logc_('AVISO · Nutrición: ' + e); }
   if (!leerConfig_().peso_kg) ponerConfig_('peso_kg', '90', 'Tu peso para las pautas de combustible e hidratación (kg)');
   try { subirEventosACal_(); sincronizarCalendario(); logc_('OK · Google Calendar: ' + calendario_().getName()); } catch (e) { logc_('AVISO · Calendar: ' + e); }
   try { logc_('OK · Reels de datos: ' + ideasReels_().length + ' ideas con bloque asociable'); } catch (e) { logc_('AVISO · Reels: ' + e); }
@@ -4238,9 +4250,18 @@ function combustibleDia_(iso, peso) {
   if (c.tipo === 'duro' || c.doble) rec.push('Recuperar para mañana: prioriza la comida post en la primera hora y duerme 8 h; el glucógeno tarda ~24 h en reponerse con 7–10 g/kg.');
   if (m.calidad || m.larga) rec.push('Mañana ' + (m.calidad ? 'hay calidad' : 'hay Z2 larga') + ': hoy no recortes hidratos en la cena y llega hidratado.');
   if (m.doble) rec.push('Mañana es doble sesión: deja preparado el snack de entre sesiones.');
-  rec.push('Creatina 3–5 g al día (cualquier hora) si la tomas: es la ayuda con más evidencia para la potencia repetida.');
-  return { tipo: c.tipo, titulo: NOMBRE + (c.tipo !== 'descanso' ? ' · ≈' + c.min + '′' + (c.rpe ? ' · RPE ' + c.rpe : '') + (c.z68 ? ' · Z6–Z8' : '') + (c.calidad ? ' · calidad' : '') : ''), items: items, recuperacion: rec.join(' '),
+  var out = { tipo: c.tipo, titulo: NOMBRE + (c.tipo !== 'descanso' ? ' · ≈' + c.min + '′' + (c.rpe ? ' · RPE ' + c.rpe : '') + (c.z68 ? ' · Z6–Z8' : '') + (c.calidad ? ' · calidad' : '') : ''), items: items, recuperacion: rec.join(' '),
     fuentes: 'ACSM/AND/DC 2016 · ISSN 2017 (timing y proteína) · ISSN 2021 (cafeína) · ACSM 2007 (hidratación)' };
+  // v0.35 · DN-29-19 · un solo motor: los totales del desplegable ⛽ salen del asistente nutricional (18_nutricion.gs), el mismo cálculo que la vista Alimentación
+  try {
+    var n = nutriDia_(iso, { guardar: false }); out.nutri = n;
+    out.items[0] = { m: 'Todo el día', t: '≈' + nutMiles_(n.kcal) + ' kcal · proteína ' + n.P + ' g (batido incluido) · hidratos ' + n.H + ' g · grasa ' + n.G + ' g · agua ≈' + String(n.hidratacion.litros).replace('.', ',') + ' L' + (n.hidratacion.electrolitos ? ' (con electrolitos en la sesión dura)' : '') + '. Detalle por comidas en Alimentación.' };
+    rec.push(n.modos.viaje ? 'Modo viaje: hoy sin batido ni creatina.' : 'Creatina ' + nutriCfg_().creatina + ' g hoy (dosis fija, también en descanso) y el batido cuenta en la proteína.');
+    out.recuperacion = rec.join(' ');
+    if (n.peso.estado && n.peso.estado.pedir) { out.titulo += ' · ⚖ pésate'; out.items.unshift({ m: '⚖ Peso', t: 'Toca pesarte en ayunas: apúntalo en Alimentación (' + (n.peso.estado.faltan || 3) + ' para el siguiente ajuste de kcal).' }); }
+    n.avisos.filter(function (a) { return a.n === 'alerta' || a.n === 'op'; }).forEach(function (a) { out.items.push({ m: a.n === 'op' ? 'Operación' : '⚠ Energía', t: a.t }); });
+  } catch (e) { rec.push('Creatina 5 g al día.'); out.recuperacion = rec.join(' '); }
+  return out;
 }
 function pesoKg_() { var p = parseFloat(String(leerConfig_().peso_kg || '').replace(',', '.')); return p > 40 && p < 200 ? p : 90; }
 
@@ -10615,6 +10636,618 @@ function decorarCompetis_(lista) {
   });
   return lista;
 }
+// ===================== v0.35 · ASISTENTE NUTRICIONAL (DEATHNOTE 29/11 · DN-29-19 a DN-29-32) =====================
+/**
+ * Un solo motor (DN-29-19): combustibleDia_() (módulo 07) llama a nutriDia_() y la vista Alimentación lee lo mismo.
+ * Todos los números salen de aquí, sin IA (DN-29-30). Los datos personales viven SOLO en el Sheet (APP · CONFIG › nut_*,
+ * APP · NUTRI PESO…): el repo es público y aquí solo hay fórmulas, valores por defecto genéricos y platos de ejemplo.
+ *
+ * Gasto (DN-29-20): REE Mifflin-St Jeor (o Cunningham si hay nut_grasa_pct) × factor (1,45) + ejercicio bloque a bloque
+ *   (MET − 1) × kg × h (MET de la tabla, o 1 + 0,95 × RPE si hay RPE registrado). Al total se le resta nut_ajuste_lj (12 %)
+ *   de lunes a jueves y nut_ajuste_vd (17 %) de viernes a domingo (cambio de Pablo).
+ * Peso (DN-29-21): cada 3 mediciones en ayunas nuevas se compara su media con la del ciclo anterior y la base se corrige
+ *   ±100–150 kcal desde el lunes siguiente (fila «Ajuste» en APP · NUTRI PESO; acumulado con tope ±500).
+ * Caché (DN-29-32): APP · NUTRI DÍA guarda el cálculo con una huella de sus datos; solo se recalcula si cambia la huella
+ *   (la semana, el registro, la configuración o el peso) o al «Aprobar día» (nutriRecalcDia_).
+ * CONTRATO con INICIO (módulo 20): nutriRecalcDia_(iso) → {iso, kcal, P, H, G, tipo, chip} · nutriSemana_(lunes) → 7 resúmenes.
+ */
+var NUTRI_VER_ = 'n1';
+HOJAS.NUTRI_DIA = 'APP · NUTRI DÍA'; HOJAS.NUTRI_PESO = 'APP · NUTRI PESO'; HOJAS.PLATOS = 'APP · PLATOS'; HOJAS.NUTRI_FB = 'APP · NUTRI FEEDBACK';
+var NUTRI_ESQ_ = {};
+NUTRI_ESQ_[HOJAS.NUTRI_DIA] = { cab: ['FECHA', 'TIPO', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'AGUA (vasos)', 'CAFÉS', 'CAFÉ ÚLTIMA', 'AVISOS', 'HUELLA', 'RESUMEN (JSON)', 'VERSIÓN', 'ACTUALIZADO'],
+  anchos: [95, 120, 70, 60, 60, 60, 80, 60, 80, 360, 90, 300, 60, 120], fechas: ['FECHA'], color: '#2e7d32' };
+NUTRI_ESQ_[HOJAS.NUTRI_PESO] = { cab: ['FECHA', 'HORA', 'TIPO', 'PESO (kg)', 'ANTES (kg)', 'DESPUÉS (kg)', 'BEBIDO (L)', 'MIN', 'SUDOR (L/h)', 'CICLO', 'MEDIA CICLO', 'AJUSTE (kcal)', 'DESDE', 'NOTAS', 'REGISTRADO'],
+  anchos: [95, 60, 110, 80, 80, 80, 80, 55, 80, 60, 90, 90, 95, 320, 120], fechas: ['FECHA', 'DESDE'], color: '#2e7d32',
+  listas: { TIPO: ['Ayunas', 'Test de sudor', 'Ajuste'] }, colores: [['TIPO', 'Ajuste', '#e0f5e6']] };
+NUTRI_ESQ_[HOJAS.PLATOS] = { cab: ['ID', 'NOMBRE', 'COMIDAS', 'TIPO', 'RACIÓN', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'PREP (min)', 'CUÁNDO', 'PRE-ENTRENO', 'ETIQUETAS', 'NOTAS', 'FUENTE', 'ACTIVO', 'ACTUALIZADO'],
+  anchos: [70, 260, 200, 80, 300, 60, 55, 55, 55, 70, 100, 90, 160, 320, 140, 60, 120], color: '#2e7d32', negrita: 'NOMBRE',
+  listas: { TIPO: ['Salado', 'Dulce', 'Postre', 'Bebida'], 'CUÁNDO': ['Siempre', 'Entre semana', 'Solo finde'], 'PRE-ENTRENO': ['Sí', 'No'], ACTIVO: ['Sí', 'No'] } };
+NUTRI_ESQ_[HOJAS.NUTRI_FB] = { cab: ['FECHA', 'COMIDA', 'PLATO_ID', 'PLATO', 'VOTO', 'NOTA', 'REGISTRADO'], anchos: [95, 110, 80, 240, 60, 320, 120], fechas: ['FECHA'], color: '#2e7d32',
+  listas: { VOTO: ['👍', '👎'] } };
+Object.keys(NUTRI_ESQ_).forEach(function (k) { ESQUEMA[k] = NUTRI_ESQ_[k]; });
+try { SOLO_LECTURA_.push('nutri'); } catch (e) { /* el módulo 15 aún no se ha cargado */ }
+
+// ---------- tablas de la ciencia (deathnote, sección E) ----------
+/** MET por tipo de bloque (DN-29-20; Compendio 2024: circuito vigoroso 7,5 · remo vigoroso 7,3 · carrera 10,8 km/h 10,5 · HIIT 11). */
+var NUTRI_MET_ = { fuerza: [5, 'Fuerza / halterofilia (con pausas)'], tecnica: [4, 'Técnica / gimnásticos'], metcon: [8, 'Metcon'], z68: [10, 'P1–P4 · Z6–Z8'],
+  z2erg: [6, 'Z2 en ergómetro'], z2run: [9, 'Z2 carrera'], calidad: [11, 'Calidad Z4/Z5'], competi: [10, 'Competición / test'], movilidad: [2.5, 'Movilidad / calentamiento'], general: [5, 'Bloque general'] };
+var NUTRI_RANGO_ = { fuerza: 2, tecnica: 1, metcon: 4, z68: 7, z2erg: 3, z2run: 3, calidad: 5, competi: 6, movilidad: 0, general: 2 };
+var NUTRI_INTRA_LH_ = { fuerza: 0.5, tecnica: 0.4, metcon: 0.6, z68: 0.7, z2erg: 0.6, z2run: 0.6, calidad: 0.7, competi: 0.7, movilidad: 0.3, general: 0.5 };
+/** Hidratos por carga (ACSM 2016), g/kg. */
+var NUTRI_CHO_ = { descanso: [3, 4], suave: [4, 5], normal: [5, 6], duro: [6, 8], doble: [7, 8] };
+var NUTRI_TIPO_NOM_ = { descanso: 'Descanso', suave: 'Día suave', normal: 'Clase normal', duro: 'Día duro', doble: 'Doble sesión' };
+/** Reparto por comida [desayuno, media mañana, comida, merienda, cena] según el turno (DN-29-23: con PM, ≈60 % de los hidratos entre comida y merienda). */
+var NUTRI_REPARTO_ = {
+  descanso: { H: [.25, .15, .30, .10, .20], P: [.22, .15, .25, .13, .25], G: [.25, .15, .25, .10, .25] },
+  PM: { H: [.15, .10, .35, .25, .15], P: [.22, .13, .25, .15, .25], G: [.25, .15, .25, .05, .30] },
+  AM: { H: [.30, .15, .25, .10, .20], P: [.25, .15, .25, .10, .25], G: [.20, .15, .30, .10, .25] },
+  doble: { H: [.25, .15, .25, .20, .15], P: [.25, .15, .22, .13, .25], G: [.20, .15, .30, .05, .30] }
+};
+var NUTRI_COMIDAS_ = [['desayuno', 'Desayuno'], ['media', 'Media mañana'], ['comida', 'Comida'], ['merienda', 'Merienda'], ['cena', 'Cena']];
+var NUTRI_FUENTES_ = [
+  ['Mifflin-St Jeor 1990 (REE)', 'https://pubmed.ncbi.nlm.nih.gov/2305711/'],
+  ['Compendio de actividades físicas 2024 (MET)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10818145/'],
+  ['ACSM/AND/DC 2016 · Nutrition and Athletic Performance', 'https://pubmed.ncbi.nlm.nih.gov/26917108/'],
+  ['ISSN 2017 · Nutrient timing (Kerksick)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5596471'],
+  ['ISSN 2017 · Protein and exercise (Jäger)', 'https://pubmed.ncbi.nlm.nih.gov/28642676/'],
+  ['ISSN 2017 · Creatine (Kreider): 3–5 g/día de mantenimiento', 'https://pubmed.ncbi.nlm.nih.gov/28615996/'],
+  ['ISSN 2021 · Caffeine (Guest)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7777221/'],
+  ['EFSA 2015 · Seguridad de la cafeína (≈400 mg/día en adultos)', 'https://www.efsa.europa.eu/en/efsajournal/pub/4102'],
+  ['ACSM 2007 · Exercise and Fluid Replacement (Sawka)', 'https://pubmed.ncbi.nlm.nih.gov/17277604/'],
+  ['COI 2023 · Consenso REDs', 'https://pubmed.ncbi.nlm.nih.gov/37752011/']
+];
+
+/** Platos de partida (macros por ración, aproximados con BEDCA/USDA; se editan en APP · PLATOS). COMIDAS: desayuno, media, comida, merienda, cena, pre, post. */
+var NUTRI_PLATOS_BASE_ = [
+  ['PL01', 'Avena con plátano, miel y yogur proteico', 'desayuno, merienda, pre', 'Dulce', '80 g de avena + 1 plátano + 10 g de miel + 150 g de yogur proteico', 527, 27, 89, 6, 5, 'Siempre', 'Sí', 'avena, fruta'],
+  ['PL02', 'Huevos revueltos con tostada y aguacate', 'desayuno, cena', 'Salado', '3 huevos + 60 g de pan + ¼ de aguacate (50 g)', 458, 25, 36, 24, 8, 'Siempre', 'No', 'huevos, aguacate'],
+  ['PL03', 'Tostada con AOVE, tomate y jamón', 'desayuno', 'Salado', '80 g de pan + 1 cucharada de AOVE (10 g) + tomate rallado + 40 g de jamón serrano', 395, 19, 43, 17, 5, 'Solo finde', 'No', 'finde, jamón'],
+  ['PL04', 'Tortitas de plátano altas en proteína', 'desayuno, merienda, pre', 'Dulce', '60 g de avena + 1 huevo + 100 g de claras + 1 plátano (a la sartén)', 445, 27, 63, 10, 10, 'Siempre', 'Sí', 'tortitas, plátano'],
+  ['PL05', 'Bizcocho proteico (porción)', 'media, merienda, pre', 'Dulce', '1 porción (≈90 g) de bizcocho de avena, claras y proteína', 274, 20, 35, 6, 2, 'Siempre', 'Sí', 'bizcocho, batch'],
+  ['PL06', 'Muffins proteicos (2 unidades)', 'media, merienda, pre', 'Dulce', '2 muffins caseros de avena, plátano y claras', 255, 18, 30, 7, 2, 'Siempre', 'Sí', 'muffins, batch'],
+  ['PL07', 'Mousse de yogur proteico con cacao y fresas', 'merienda, pre, cena', 'Postre', '250 g de yogur proteico + 1 cucharada de cacao puro + 100 g de fresas', 195, 22, 20, 3, 3, 'Siempre', 'Sí', 'postre proteico, con café'],
+  ['PL08', 'Cheesecake proteica (porción)', 'merienda, pre, cena', 'Postre', '1 porción de tarta de queso batido, claras y proteína', 206, 20, 18, 6, 2, 'Siempre', 'Sí', 'postre proteico, con café'],
+  ['PL09', 'Arroz con leche proteico', 'merienda, pre', 'Postre', '60 g de arroz + 250 ml de leche desnatada + 1 scoop de proteína + canela', 296, 20, 45, 4, 5, 'Siempre', 'Sí', 'postre proteico, pre-entreno con café'],
+  ['PL10', 'Arroz con pollo y verduras', 'comida, cena', 'Salado', '100 g de arroz (en crudo) + 150 g de pechuga + verduras + 1 cucharada de AOVE', 635, 44, 86, 13, 15, 'Siempre', 'No', 'arroz, pollo'],
+  ['PL11', 'Salmón con patata y verdura', 'comida, cena', 'Salado', '150 g de salmón + 300 g de patata o boniato + verdura', 605, 38, 57, 25, 15, 'Siempre', 'No', 'salmón, patata'],
+  ['PL12', 'Pasta con atún y tomate', 'comida', 'Salado', '100 g de pasta (en crudo) + 100 g de atún al natural + 80 g de tomate + 5 g de AOVE', 562, 37, 80, 11, 12, 'Siempre', 'No', 'pasta'],
+  ['PL13', 'Tortilla francesa con ensalada y pan', 'cena', 'Salado', '2 huevos + 2 claras + ensalada + 40 g de pan', 292, 21, 25, 12, 7, 'Siempre', 'No', 'huevos'],
+  ['PL14', 'Fruta, yogur proteico y nueces', 'media, merienda', 'Dulce', '150 g de fruta + 200 g de yogur proteico + 15 g de nueces', 295, 22, 28, 11, 2, 'Siempre', 'No', 'fruta'],
+  ['PL15', 'Bocadillo de pavo y queso fresco', 'media', 'Salado', '80 g de pan + 60 g de pavo + 50 g de queso fresco', 313, 25, 42, 5, 3, 'Entre semana', 'No', 'tupper'],
+  ['PL16', 'Plátano y tortitas de arroz con miel', 'pre, merienda', 'Dulce', '1 plátano + 3 tortitas de arroz + 10 g de miel', 217, 3, 50, 1, 1, 'Siempre', 'Sí', 'pre rápido'],
+  ['PL17', 'Wok de ternera con fideos de arroz', 'comida, cena', 'Salado', '150 g de ternera magra + 80 g de fideos de arroz + verduras + salsa de soja', 528, 35, 70, 12, 15, 'Siempre', 'No', 'ternera'],
+  ['PL18', 'Queso batido con avena y fruta', 'cena, media', 'Dulce', '250 g de queso batido 0 % + 30 g de avena + fruta', 300, 28, 40, 3, 2, 'Siempre', 'No', 'antes de dormir']
+];
+
+// ---------- utilidades ----------
+function nutNum_(v, def) { var s = String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.').replace(/[^\d.\-]/g, ''); var n = parseFloat(s); return isNaN(n) ? def : n; }
+function nutPct_(v, def) { var n = nutNum_(v, def); return n > 1 ? n / 100 : n; }
+function nutBool_(v) { return /^(TRUE|S[IÍ]|1|VERDADERO|ON)$/i.test(String(v || '').trim()); }
+function nutMin_(hhmm, def) { var m = String(hhmm || '').match(/(\d{1,2})[:.h](\d{2})/); return m ? +m[1] * 60 + +m[2] : def; }
+function nutHora_(min) { min = Math.max(0, Math.min(24 * 60 - 1, Math.round(min / 5) * 5)); return ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + (min % 60)).slice(-2); }
+function nutR_(x, p) { p = p || 1; var d = p < 1 ? String(p).split('.')[1].length : 0; return +(Math.round(x / p) * p).toFixed(d); }
+function nutHash_(s) { s = String(s); var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+function nutMiles_(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+function nutDow_(iso) { return new Date(iso + 'T12:00:00Z').getUTCDay(); }
+function nutHojaOk_(h) { try { hojaMia_(h); return true; } catch (e) { return false; } }
+
+/** Configuración nut_* (con valores por defecto genéricos; los datos de Pablo están en el Sheet). */
+function nutriCfg_(c) {
+  c = c || leerConfig_();
+  return {
+    altura: nutNum_(c.nut_altura_cm, 0), edad: nutNum_(c.nut_edad, 0), sexo: /^M|^F/i.test(String(c.nut_sexo || '')) ? 'M' : 'H', grasa: nutNum_(c.nut_grasa_pct, 0),
+    pesoCfg: nutNum_(c.nut_peso_kg, 0) || nutNum_(c.peso_kg, 90), factor: nutNum_(c.nut_factor_actividad, 1.45),
+    ajLJ: nutPct_(c.nut_ajuste_lj, 0.12), ajVD: nutPct_(c.nut_ajuste_vd, 0.17),
+    protKg: nutNum_(c.nut_proteina_g_kg, 2.0), grasaKg: nutNum_(c.nut_grasa_g_kg, 0.9),
+    gScoop: nutNum_(c.nut_proteina_g_scoop, 25), scoops: nutNum_(c.nut_batido_scoops, 2), proteina: String(c.nut_proteina || 'proteína vegetal (guisante o soja)'),
+    creatina: nutNum_(c.nut_creatina_g, 5) || 5, suplementos: String(c.nut_suplementos || '').split(/\s*[,;]\s*/).filter(Boolean),
+    viaje: nutBool_(c.nut_modo_viaje), recomp: nutBool_(c.nut_recomposicion), objetivo: String(c.nut_objetivo || 'mantener').toLowerCase(),
+    despertar: nutMin_(c.nut_hora_despertar, 7 * 60), am: nutMin_(c.nut_hora_am, 7 * 60 + 30), pm: nutMin_(c.nut_hora_pm, 18 * 60 + 30),
+    comida: nutMin_(c.nut_hora_comida, 14 * 60), dormir: nutMin_(c.nut_hora_dormir, 23 * 60),
+    cafeMg: nutNum_(c.nut_cafe_mg, 80), cafeMax: nutNum_(c.nut_cafeina_max_mg, 400), cafeHabito: String(c.nut_cafeina || ''),
+    alergias: String(c.nut_alergias || ''), excluidos: String(c.nut_excluidos || ''), alcohol: String(c.nut_alcohol || ''), dondeCome: String(c.nut_comidas || ''),
+    sudorLh: nutNum_(c.nut_sudor_l_h, 1.0), vasoMl: nutNum_(c.nut_vaso_ml, 250) || 250, pesoDias: String(c.nut_peso_dias || 'L,X,V').toUpperCase(),
+    carpeta: String(c.nut_carpeta_id || ''), recetas: String(c.nut_recetas_id || '')
+  };
+}
+
+// ---------- 1 · clasificación de bloques y sesiones ----------
+function nutriTipoBloque_(r) {
+  var t = norm((r['TÍTULO'] || '') + ' ' + (r.BLOQUE || '') + ' ' + (r.INTENSIDAD || '')), cods = String(r['CÓDIGOS'] || ''), o = norm(r.ORIGEN);
+  if (/COMPETI|\bTEST\b|GRABACION/.test(t)) return 'competi';
+  if (/\bR01\b|\bR04\b/.test(cods) || /Z6|Z7|Z8|\bP[1-4]\b/.test(t) || o === 'Z6–Z8' || o === 'Z6-Z8') return 'z68';
+  if (/\bW04\b|\bR02\b|\bR03\b/.test(cods) || /CALIDAD|\bZ4\b|\bZ5\b|UMBRAL|SERIES/.test(t)) return 'calidad';
+  if (/MOVILIDAD|WARM|CALENTAMIENTO|ACTIVACI|ESTIRA/.test(t) || o === 'MOVILIDAD') return 'movilidad';
+  if (/METCON|WOD|AMRAP|EMOM|FOR TIME|CHIPPER/.test(t)) return 'metcon';
+  if (/\bW01\b|\bW02\b/.test(cods) || /\bZ2\b|RODAJE|AEROBIC/.test(t) || o === 'CARRERA') return /REMO|ROW|BIKE|SKI|ERG|BICI/.test(t) ? 'z2erg' : 'z2run';
+  if (/TECNICA|GIMNAS|SKILL|HANDSTAND|PINO/.test(t) || o === 'TÉCNICA' || o === 'TECNICA') return 'tecnica';
+  if (/FUERZA|STRENGTH|SQUAT|DEADLIFT|HALTER|SNATCH|CLEAN|JERK|PRESS|ACCESORIO/.test(t)) return 'fuerza';
+  return o === 'FABRIK' && /CLASE/.test(t) ? 'metcon' : 'general';
+}
+/** Bloques del día con sus kcal (DN-29-20) y sesiones por turno (para los horarios y el pre/intra/post). */
+function nutriEjercicio_(filas, registro, peso, cfg) {
+  var bloques = [], ses = {};
+  filas.forEach(function (r) {
+    var rg = registro[r.ID] || null; if (rg && rg.HECHO === 'No') return;
+    var tipo = nutriTipoBloque_(r), fab = norm(r.ORIGEN) === 'FABRIK', t = norm((r['TÍTULO'] || '') + ' ' + (r.BLOQUE || ''));
+    var min = nutNum_(rg && rg.MIN_REAL, 0) || nutNum_(r.MIN, 0) || (fab ? (/METCON|WOD/.test(t) ? 20 : 18) : 12);
+    var rpe = rg ? nutNum_(rg.RPE, 0) : 0, met = rpe >= 1 && rpe <= 10 ? Math.round((1 + 0.95 * rpe) * 100) / 100 : NUTRI_MET_[tipo][0];
+    var kcal = Math.max(0, (met - 1) * peso * min / 60);
+    var turno = r.TURNO === 'AM' ? 'AM' : 'PM';
+    bloques.push({ id: r.ID || '', titulo: r['TÍTULO'] || r.BLOQUE || 'Bloque', turno: turno, tipo: tipo, nombreTipo: NUTRI_MET_[tipo][1], min: Math.round(min), met: met, porRpe: rpe >= 1, rpe: rpe || null, kcal: Math.round(kcal) });
+    var s = ses[turno] = ses[turno] || { turno: turno, min: 0, kcal: 0, tipo: 'movilidad', titulos: [] };
+    s.min += min; s.kcal += kcal; s.titulos.push(r['TÍTULO'] || r.BLOQUE || '');
+    if (NUTRI_RANGO_[tipo] > NUTRI_RANGO_[s.tipo]) s.tipo = tipo;
+  });
+  var out = [];
+  ['AM', 'PM'].forEach(function (k) {
+    var s = ses[k]; if (!s || s.min < 10) return;
+    s.ini = k === 'AM' ? cfg.am : cfg.pm; s.fin = s.ini + s.min; s.min = Math.round(s.min); s.kcal = Math.round(s.kcal);
+    s.nombreTipo = NUTRI_MET_[s.tipo][1]; s.electrolitos = s.tipo === 'z68' || s.tipo === 'competi' || s.min > 75;
+    out.push(s);
+  });
+  return { bloques: bloques, sesiones: out, kcal: bloques.reduce(function (a, b) { return a + b.kcal; }, 0) };
+}
+
+// ---------- 2 · gasto, macros y avisos (función pura: la prueban los tests) ----------
+/** inp: { iso, hoy, cfg, peso, pesoFuente, filas, registro, manana (cargaDia_), op, ajustePeso, platos, fb, recetas, pesoEstado } */
+function nutriCalcular_(inp) {
+  var cfg = inp.cfg, kg = inp.peso, iso = inp.iso, dow = nutDow_(iso), finde = dow === 0 || dow === 6, lj = dow >= 1 && dow <= 4;
+  var carga = cargaDia_(inp.filas), ej = nutriEjercicio_(inp.filas, inp.registro || {}, kg, cfg), m = inp.manana || { tipo: 'descanso' };
+  var tipo = carga.tipo, op = inp.op || null, post07 = !!(op && op.dn != null && op.dn >= 0 && op.dn <= 7), avisos = [], porque = [];
+  // REE
+  var ree, formula, magra = kg * (1 - (cfg.grasa > 0 ? cfg.grasa : 15) / 100);
+  if (cfg.grasa > 0) { ree = 500 + 22 * magra; formula = 'Cunningham: 500 + 22 × masa magra (' + nutR_(magra, 0.1) + ' kg, ' + cfg.grasa + ' % de grasa) = ' + nutMiles_(ree) + ' kcal'; }
+  else if (cfg.altura > 0 && cfg.edad > 0) { ree = 10 * kg + 6.25 * cfg.altura - 5 * cfg.edad + (cfg.sexo === 'M' ? -161 : 5); formula = 'Mifflin-St Jeor: 10 × ' + nutR_(kg, 0.1) + ' kg + 6,25 × ' + cfg.altura + ' cm − 5 × ' + cfg.edad + ' años ' + (cfg.sexo === 'M' ? '− 161' : '+ 5') + ' = ' + nutMiles_(ree) + ' kcal'; }
+  else { ree = 21 * kg; formula = 'Estimación 21 kcal/kg (faltan nut_altura_cm y nut_edad en APP · CONFIG) = ' + nutMiles_(ree) + ' kcal'; avisos.push({ n: 'aviso', t: 'Faltan altura y edad en APP · CONFIG (nut_altura_cm, nut_edad): el gasto es una estimación gruesa.' }); }
+  var base = ree * cfg.factor, bruto = base + ej.kcal, aj = lj ? cfg.ajLJ : cfg.ajVD, ajustado = bruto * (1 - aj);
+  porque.push(formula, 'Base sin ejercicio: REE × ' + String(cfg.factor).replace('.', ',') + ' = ' + nutMiles_(base) + ' kcal',
+    'Ejercicio: Σ (MET − 1) × ' + nutR_(kg, 0.1) + ' kg × horas = ' + nutMiles_(ej.kcal) + ' kcal' + (ej.bloques.length ? ' (' + ej.bloques.map(function (b) { return b.titulo + ' ' + b.min + '′ · MET ' + String(b.met).replace('.', ',') + (b.porRpe ? ' por RPE ' + b.rpe : '') + ' = ' + b.kcal; }).join(' · ') + ')' : ''),
+    'Tu ajuste ' + (lj ? 'de lunes a jueves' : 'de viernes a domingo') + ': −' + nutR_(aj * 100, 0.1) + ' % sobre ' + nutMiles_(bruto) + ' = ' + nutMiles_(ajustado) + ' kcal');
+  var ajPeso = inp.ajustePeso || 0; if (post07 && ajPeso < 0) ajPeso = 0;
+  var kcal = ajustado + ajPeso;
+  if (ajPeso) porque.push('Tendencia de peso (ciclos de 3 mediciones): ' + (ajPeso > 0 ? '+' : '') + ajPeso + ' kcal');
+  var duroManana = m.tipo === 'duro' || m.tipo === 'doble' || m.z68 || m.calidad || m.test;
+  var recomp = cfg.recomp && (tipo === 'descanso' || tipo === 'suave') && !duroManana && !post07;
+  if (recomp) { kcal *= 0.9; porque.push('Recomposición: −10 % (solo días suaves o de descanso y nunca antes de Z6–Z8, calidad, doble o test)'); }
+  else if (cfg.recomp) porque.push('Recomposición activada pero hoy no aplica (' + (post07 ? 'D0–D7 de la operación' : duroManana ? 'mañana hay carga alta' : 'día de carga') + ')');
+  // macros (proteína y grasa por g/kg; los hidratos absorben el ajuste)
+  var protKg = post07 ? Math.max(2.2, cfg.protKg) : cfg.protKg, cho = post07 ? [3, 4] : NUTRI_CHO_[tipo], gKg = cfg.grasaKg;
+  var P = protKg * kg, G = gKg * kg;
+  if (post07) { var suelo = 4 * P + 4 * cho[0] * kg + 9 * G; if (kcal < suelo) { kcal = suelo; porque.push('Operación D0–D7: sin déficit → al menos ' + nutMiles_(suelo) + ' kcal (proteína 2,2 g/kg e hidratos 3 g/kg)'); } }
+  var H = (kcal - 4 * P - 9 * G) / 4;
+  if (H < cho[0] * kg && gKg > 0.8) { gKg = 0.8; G = gKg * kg; H = (kcal - 4 * P - 9 * G) / 4; }
+  if (H > cho[1] * kg && gKg < 1.0) { gKg = Math.min(1.0, (kcal - 4 * P - 4 * cho[1] * kg) / 9 / kg); G = gKg * kg; H = (kcal - 4 * P - 9 * G) / 4; }
+  H = Math.max(0, H);
+  kcal = nutR_(kcal, 10); P = nutR_(P); G = nutR_(G); H = nutR_((kcal - 4 * P - 9 * G) / 4);
+  var hKg = H / kg;
+  if (hKg < cho[0] - 0.05) avisos.push({ n: 'aviso', t: 'Hidratos a ' + String(nutR_(hKg, 0.1)).replace('.', ',') + ' g/kg, por debajo del rango del día (' + NUTRI_TIPO_NOM_[tipo] + ': ' + cho[0] + '–' + cho[1] + ' g/kg, ACSM): concéntralos antes y después de la sesión.' });
+  porque.push('Proteína ' + String(protKg).replace('.', ',') + ' g/kg = ' + P + ' g (incluye el batido) · grasa ' + String(nutR_(gKg, 0.01)).replace('.', ',') + ' g/kg = ' + G + ' g · hidratos = lo que queda = ' + H + ' g (' + String(nutR_(hKg, 0.1)).replace('.', ',') + ' g/kg; rango del día ' + cho[0] + '–' + cho[1] + ')');
+  // REDs (COI 2023)
+  var ea = (kcal - ej.kcal) / magra;
+  porque.push('Energía disponible: (' + nutMiles_(kcal) + ' − ' + nutMiles_(ej.kcal) + ') / ' + nutR_(magra, 0.1) + ' kg de masa magra' + (cfg.grasa > 0 ? '' : ' (estimada con un 15 % de grasa)') + ' = ' + nutR_(ea, 0.1) + ' kcal/kg');
+  if (ea < 30) avisos.push({ n: 'alerta', t: 'REDs: energía disponible ' + String(nutR_(ea, 0.1)).replace('.', ',') + ' kcal/kg de masa magra (< 30). Sube hidratos hoy o quita el recorte; si se repite, habla con un dietista-nutricionista.' });
+  else if (ea < 35) avisos.push({ n: 'aviso', t: 'Energía disponible ' + String(nutR_(ea, 0.1)).replace('.', ',') + ' kcal/kg de masa magra (< 35): vigila sueño, rendimiento y peso; no lo encadenes muchos días.' });
+  // batido y suplementos (DN-29-24)
+  var viaje = cfg.viaje, batido = viaje ? null : { scoops: cfg.scoops, P: nutR_(cfg.scoops * cfg.gScoop), H: nutR_(cfg.scoops * 1.5), G: nutR_(cfg.scoops * 1), texto: cfg.scoops + ' scoops de ' + cfg.proteina + ' (' + nutR_(cfg.scoops * cfg.gScoop) + ' g de proteína)' };
+  if (batido) batido.kcal = 4 * batido.P + 4 * batido.H + 9 * batido.G;
+  var sup = [];
+  if (!viaje) sup.push({ nombre: 'Creatina monohidrato (Creapure)', dosis: cfg.creatina + ' g', nota: 'Todos los días, también los de descanso, con una comida. Dosis fija, no va por peso (ISSN: 3–5 g/día de mantenimiento).' });
+  if (batido) sup.push({ nombre: 'Batido de proteína', dosis: batido.texto, nota: 'Cuenta dentro de los ' + P + ' g de proteína del día.' });
+  cfg.suplementos.forEach(function (s) { if (!/CREATIN|PROTEIN|BATIDO/.test(norm(s))) sup.push({ nombre: s.charAt(0).toUpperCase() + s.slice(1), dosis: 'la que tomas', nota: '' }); });
+  if (viaje) avisos.push({ n: 'info', t: 'Modo viaje: sin batido ni creatina; toda la proteína sale de las comidas. Fuera de casa: plancha + arroz o patata + fruta, y yogur o queso fresco de postre.' });
+  // modo operación (DN-29-29)
+  if (op && op.activo) {
+    if (op.dn != null && op.dn < 0) {
+      avisos.push({ n: 'op', t: 'Modo operación (D' + op.dn + '): nada nuevo sin tu clínica (ni suplementos ni cambios de dieta).' + (op.confirmada ? '' : ' Confirma con ella si sigues con creatina y proteína.') });
+      if (op.dn >= -7) avisos.push({ n: 'op', t: 'Días previos: la hoja de tu clínica manda. Suelen pedir dejar omega-3, vitamina E alta, alcohol y AINE/aspirina unos días antes (y la cafeína el día de la operación). Revisa qué dice la tuya sobre el omega-3 y la vitamina E.' });
+    } else if (post07) avisos.push({ n: 'op', t: 'Operación D' + op.dn + ': plan de descanso sin déficit, proteína 2,2 g/kg e hidratos 3–4 g/kg para cicatrizar. Suplementos solo los que autorice la clínica.' });
+  }
+  // hidratación (DN-29-25)
+  var baseMl = 35 * kg, intra = 0, postMl = 0;
+  ej.sesiones.forEach(function (s) { var h = s.min / 60, i = NUTRI_INTRA_LH_[s.tipo] * h * 1000; s.intraMl = nutR_(i, 50); s.perdidaMl = nutR_(cfg.sudorLh * h * 1000, 50); s.postMl = nutR_(Math.max(0, s.perdidaMl - i) * 1.25, 50); intra += s.intraMl; postMl += s.postMl; });
+  var totalMl = nutR_(baseMl + intra + postMl, 50), electro = ej.sesiones.some(function (s) { return s.electrolitos; });
+  var hid = { baseMl: nutR_(baseMl, 50), intraMl: intra, postMl: postMl, totalMl: totalMl, litros: nutR_(totalMl / 1000, 0.1), vasoMl: cfg.vasoMl, vasos: Math.ceil(totalMl / cfg.vasoMl), electrolitos: electro,
+    casera: 'Bebida casera: 500 ml de agua + 1 g de sal (≈¼ de cucharadita rasa, ≈400 mg de sodio) + el zumo de ½ limón' + (ej.sesiones.some(function (s) { return s.min > 75; }) ? '; como pasa de 75′, + 30 g de azúcar o miel (≈30 g de hidratos)' : '') + '. Cantidades orientativas.',
+    reglas: 'Base 35 ml/kg + lo que sudes. Que la orina sea amarilla clara; no pierdas más del 2 % del peso (' + nutR_(kg * 0.02, 0.1) + ' kg) en una sesión y no bebas de más (hiponatremia).' };
+  porque.push('Agua: 35 ml/kg = ' + nutR_(baseMl / 1000, 0.1) + ' L + durante ' + nutR_(intra / 1000, 0.1) + ' L + reposición ' + nutR_(postMl / 1000, 0.1) + ' L (1,25 × lo que sudas de más, con ' + String(cfg.sudorLh).replace('.', ',') + ' L/h) = ' + hid.litros + ' L');
+  // cafeína
+  var cafeHasta = cfg.dormir - 6 * 60, caf = { mgCafe: cfg.cafeMg, max: cfg.cafeMax, hasta: nutHora_(cafeHasta), habito: cfg.cafeHabito,
+    pre: ej.sesiones.filter(function (s) { return s.tipo === 'z68' || s.tipo === 'competi' || s.tipo === 'calidad'; }).map(function (s) { var ok = s.ini - 50 <= cafeHasta; return { turno: s.turno, mg: ok ? nutR_(3 * kg, 10) : nutR_(1.5 * kg, 10), hora: nutHora_(s.ini - 50), texto: ok ? 'Opcional: 3 mg/kg (≈' + nutR_(3 * kg, 10) + ' mg) 45–60′ antes; cuenta dentro de tu tope diario.' : 'Faltan menos de 6 h para dormir: como mucho 1,5 mg/kg (≈' + nutR_(1.5 * kg, 10) + ' mg) o nada.' }; }) };
+  // comidas
+  var tl = nutriComidas_({ iso: iso, finde: finde, cfg: cfg, kg: kg, tipo: tipo, P: P, H: H, G: G, batido: batido, ses: ej.sesiones, manana: m, platos: inp.platos || [], fb: inp.fb || {}, recetas: inp.recetas || [], creatina: viaje ? 0 : cfg.creatina });
+  var tomas = tl.items.filter(function (i) { return (i.obj && i.obj.P >= 20) || i.clave === 'batido'; }).length;
+  porque.push('Proteína en ' + tomas + ' tomas de ≥20 g (objetivo 4–5 tomas de 0,3–0,4 g/kg ≈ ' + nutR_(0.3 * kg) + '–' + nutR_(0.4 * kg) + ' g)');
+  var chip = NUTRI_TIPO_NOM_[tipo] + (carga.z68 ? ' · Z6–Z8' : '') + (carga.calidad ? ' · calidad' : '') + (carga.test ? ' · test' : '') + (post07 ? ' · D' + op.dn : '');
+  return { v: NUTRI_VER_, iso: iso, dia: diaDe_(iso), tipo: tipo, chip: chip, kcal: kcal, P: P, H: H, G: G,
+    gkg: { P: nutR_(P / kg, 0.1), H: nutR_(hKg, 0.1), G: nutR_(G / kg, 0.01) }, rangos: { P: [nutR_(1.8 * kg), nutR_(2.2 * kg)], H: [nutR_(cho[0] * kg), nutR_(cho[1] * kg)], G: [nutR_(0.8 * kg), nutR_(1.0 * kg)] },
+    energia: { ree: nutR_(ree), base: nutR_(base), ejercicio: ej.kcal, bruto: nutR_(bruto), ajustePct: nutR_(aj * 100, 0.1), ajustado: nutR_(ajustado), ajustePeso: ajPeso, recomp: recomp, ea: nutR_(ea, 0.1), magra: nutR_(magra, 0.1) },
+    peso: { kg: nutR_(kg, 0.1), fuente: inp.pesoFuente || 'APP · CONFIG', estado: inp.pesoEstado || null },
+    bloques: ej.bloques, sesiones: ej.sesiones.map(function (s) { return { turno: s.turno, ini: nutHora_(s.ini), fin: nutHora_(s.fin), min: s.min, tipo: s.tipo, nombreTipo: s.nombreTipo, kcal: s.kcal, electrolitos: s.electrolitos, intraMl: s.intraMl, postMl: s.postMl, titulos: s.titulos }; }),
+    comidas: tl.items, batido: batido, suplementos: sup, hidratacion: hid, cafeina: caf, avisos: avisos, porque: porque,
+    modos: { viaje: viaje, recomp: cfg.recomp, op: op && op.activo ? { dn: op.dn, fase: op.fase, post07: post07 } : null },
+    manana: { tipo: m.tipo, duro: !!duroManana }, fuentes: NUTRI_FUENTES_ };
+}
+
+// ---------- 3 · cinco comidas + pre/intra/post alrededor de cada sesión (DN-29-23/25) ----------
+function nutriComidas_(c) {
+  var cfg = c.cfg, kg = c.kg, am = c.ses.filter(function (s) { return s.turno === 'AM'; })[0], pm = c.ses.filter(function (s) { return s.turno === 'PM'; })[0];
+  var patron = am && pm ? 'doble' : pm ? 'PM' : am ? 'AM' : 'descanso', R = NUTRI_REPARTO_[patron], b = c.batido || { P: 0, H: 0, G: 0 };
+  var resto = { P: Math.max(0, c.P - b.P), H: Math.max(0, c.H - b.H), G: Math.max(0, c.G - b.G) }, items = [], usados = {};
+  var horas = {}; horas.desayuno = am ? am.fin + 30 : cfg.despertar + 30;
+  horas.comida = pm ? Math.max(12 * 60 + 30, Math.min(cfg.comida, pm.ini - 210)) : cfg.comida;
+  horas.media = Math.min(horas.desayuno + 180, horas.comida - 90); if (horas.media <= horas.desayuno + 60) horas.media = horas.desayuno + 90;
+  horas.merienda = pm ? pm.ini - 75 : 17 * 60 + 30;
+  horas.cena = pm ? Math.min(Math.max(pm.fin + 75, 20 * 60 + 30), cfg.dormir - 90) : 21 * 60; if (pm && horas.cena < pm.fin + 30) horas.cena = pm.fin + 30;
+  var nombres = { desayuno: am ? 'Desayuno · post-entreno AM' : 'Desayuno', media: 'Media mañana', comida: pm ? 'Comida (3–4 h antes del PM)' : 'Comida', merienda: pm ? 'Merienda · pre-entreno PM' : 'Merienda', cena: pm ? 'Cena · post-entreno' : 'Cena' };
+  NUTRI_COMIDAS_.forEach(function (k, i) {
+    var o = { P: nutR_(resto.P * R.P[i]), H: nutR_(resto.H * R.H[i]), G: nutR_(resto.G * R.G[i]) }; o.kcal = 4 * o.P + 4 * o.H + 9 * o.G;
+    var slot = k[0] === 'merienda' && pm ? 'pre' : k[0];
+    var pl = nutriElegirPlato_(c, slot, k[0], o, usados), txt = '';
+    if (k[0] === 'merienda' && pm) txt = '60–90′ antes: ≈1 g/kg de hidratos (≈' + nutR_(kg) + ' g) + ≈20 g de proteína, poca grasa y fibra. Un postre proteico con café también vale.';
+    if (k[0] === 'comida' && pm) txt = 'Comida principal 3–4 h antes: 1–1,5 g/kg de hidratos (' + nutR_(kg) + '–' + nutR_(1.5 * kg) + ' g).';
+    if (k[0] === 'desayuno' && am) txt = 'Desayuno completo justo después de la sesión de la mañana.';
+    if (k[0] === 'cena' && (c.tipo === 'duro' || c.tipo === 'doble')) txt = 'Día duro: 30–40 g de esta proteína pueden ir antes de dormir (yogur griego o queso batido).';
+    if (k[0] === 'cena' && (c.manana.tipo === 'duro' || c.manana.tipo === 'doble' || c.manana.calidad || c.manana.z68)) txt += (txt ? ' ' : '') + 'Mañana hay carga alta: no recortes los hidratos de la cena.';
+    if (k[0] === 'comida' && c.creatina) txt += (txt ? ' ' : '') + 'Creatina ' + c.creatina + ' g con esta comida (todos los días).';
+    items.push({ clave: k[0], tipo: 'comida', hora: nutHora_(horas[k[0]]), min: horas[k[0]], nombre: nombres[k[0]], obj: o, plato: pl.plato, alternativa: pl.alternativa, receta: pl.receta, texto: txt.trim() });
+  });
+  var sesItems = function (s) {
+    var h = s.min / 60, t = s.tipo, pre, intra, post;
+    if (t === 'z68' || t === 'competi') pre = '1–1,5 g/kg de hidratos 2–3 h antes (' + nutR_(kg) + '–' + nutR_(1.5 * kg) + ' g).';
+    else if (t === 'calidad') pre = '≈1 g/kg de hidratos 2–3 h antes (' + nutR_(kg) + ' g).';
+    else if ((t === 'z2run' || t === 'z2erg') && s.turno === 'AM') pre = pm && NUTRI_RANGO_[pm.tipo] >= 4 ? 'Por la tarde hay intensidad: 20–30 g de hidratos antes (un plátano o 2 tortitas de arroz).' : 'Opcional: 20–30 g de hidratos (puedes ir en ayunas si es suave).';
+    else if (s.turno === 'AM') pre = 'Algo ligero 60–90′ antes: 0,5–1 g/kg de hidratos, poca grasa y fibra.';
+    else pre = t === 'metcon' ? 'Merienda de ≈1 g/kg de hidratos.' : 'Merienda estándar.';
+    pre += ' Agua: ' + nutR_(5 * kg, 10) + '–' + nutR_(7 * kg, 10) + ' ml en las 2–4 h previas (+250 ml con una pizca de sal si la orina está oscura).';
+    intra = 'Agua ≈' + nutR_(s.intraMl / 1000, 0.1) + ' L (' + String(NUTRI_INTRA_LH_[t]).replace('.', ',') + ' L/h, 150–250 ml cada 15–20′).';
+    if (s.min > 75 && (t === 'z68' || t === 'competi' || t === 'metcon' || t === 'calidad')) intra += ' Pasa de 75′: 30–60 g/h de hidratos + 300–600 mg/h de sodio.';
+    if (s.electrolitos) intra += ' Sesión muy dura: con electrolitos.';
+    if (t === 'z68' || t === 'competi') post = 'Batido en ≤1 h + 1–1,2 g/kg de hidratos (' + nutR_(kg) + '–' + nutR_(1.2 * kg) + ' g).';
+    else if (t === 'metcon') post = 'Batido + 0,8–1 g/kg de hidratos en la comida siguiente (' + nutR_(0.8 * kg) + '–' + nutR_(kg) + ' g).';
+    else if (t === 'calidad') post = '1 g/kg de hidratos + proteína.';
+    else if ((t === 'z2run' || t === 'z2erg') && s.turno === 'AM') post = 'Desayuno completo.';
+    else post = '0,4 g/kg de proteína (≈' + nutR_(0.4 * kg) + ' g) + 0,6–0,8 g/kg de hidratos.';
+    post += ' Rehidrata ≈' + nutR_(s.postMl / 1000, 0.1) + ' L (1,25–1,5 L por kg perdido) con sal en la comida.';
+    return [{ clave: 'pre_' + s.turno, tipo: 'pre', hora: nutHora_(s.ini - 60), min: s.ini - 60, nombre: 'Pre ' + s.turno, texto: pre },
+      { clave: 'ses_' + s.turno, tipo: 'sesion', hora: nutHora_(s.ini), min: s.ini, nombre: 'Sesión ' + s.turno + ' · ' + s.nombreTipo + ' · ' + s.min + '′', texto: intra, electrolitos: s.electrolitos },
+      { clave: 'post_' + s.turno, tipo: 'post', hora: nutHora_(s.fin + 5), min: s.fin + 5, nombre: 'Post ' + s.turno, texto: post }];
+  };
+  c.ses.forEach(function (s) { items = items.concat(sesItems(s)); });
+  if (am && pm && pm.ini - am.fin < 8 * 60) items.push({ clave: 'entre', tipo: 'pre', hora: nutHora_(am.fin + 45), min: am.fin + 45, nombre: 'Entre sesiones', texto: 'Menos de 8 h entre sesiones: 1–1,2 g/kg/h de hidratos las 3–4 primeras horas (' + nutR_(kg) + '–' + nutR_(1.2 * kg) + ' g por hora, en tomas pequeñas) + ≈' + nutR_(0.3 * kg) + ' g de proteína.' });
+  if (c.batido) {
+    var tras = pm || am, hb = tras ? tras.fin + 10 : horas.merienda + 5;
+    items.push({ clave: 'batido', tipo: 'post', hora: nutHora_(hb), min: hb, nombre: tras ? 'Batido · post-entreno ' + tras.turno : 'Batido (una de las tomas)', obj: { P: c.batido.P, H: c.batido.H, G: c.batido.G, kcal: c.batido.kcal }, texto: c.batido.texto + ', con agua o bebida vegetal. Cuenta en la proteína del día.' });
+  }
+  items.sort(function (x, y) { return x.min - y.min || (x.tipo === 'comida' ? -1 : 1); });
+  return { patron: patron, items: items };
+}
+/** Plato para una comida: le gusta (👍/👎 de APP · NUTRI FEEDBACK), encaja en su reparto de macros, rota cada día y no repite. */
+function nutriElegirPlato_(c, slot, comida, obj, usados) {
+  var ex = (c.cfg.excluidos + ',' + c.cfg.alergias).split(/\s*[,;]\s*/).map(norm).filter(function (x) { return x && !/^NINGUN/.test(x); });
+  var cand = c.platos.filter(function (p) {
+    if (!p.activo || !(p.P + p.H > 0)) return false;
+    if (p.comidas.indexOf(slot) < 0 && !(slot === 'pre' && p.comidas.indexOf('merienda') >= 0)) return false;
+    if (p.cuando === 'Solo finde' && !c.finde) return false; if (p.cuando === 'Entre semana' && c.finde) return false;
+    var txt = norm(p.nombre + ' ' + p.racion + ' ' + p.etiquetas); return !ex.some(function (e) { return txt.indexOf(e) >= 0; });
+  });
+  var ratio = Math.log((obj.H + 1) / (obj.P + 1)), puntos = function (p) {
+    var fb = c.fb[p.id] || 0, fit = -Math.min(2, Math.abs(Math.log((p.H + 1) / (p.P + 1)) - ratio));
+    var rot = (parseInt(nutHash_(c.iso + '|' + comida + '|' + p.id), 36) % 1000) / 1000 * 1.5;
+    return fb * 0.6 + fit + rot + (slot === 'pre' && p.pre ? 0.8 : 0) + (p.cuando === 'Solo finde' ? 1 : 0) + (usados[p.id] ? -5 : 0) + (fb <= -6 ? -4 : 0);
+  };
+  cand.sort(function (a, b) { return puntos(b) - puntos(a); });
+  var el = cand[0] || null, out = { plato: null, alternativa: null, receta: null };
+  var escala = function (p) {
+    var f = p.H > 8 ? obj.H / p.H : obj.P / Math.max(1, p.P); f = Math.max(0.5, Math.min(2.5, Math.round(f * 4) / 4));
+    var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente };
+    var falta = obj.P - r.P; if (falta >= 10) r.completa = '+' + nutR_(falta) + ' g de proteína (claras, pavo, yogur proteico o queso batido)';
+    return r;
+  };
+  if (el) { usados[el.id] = 1; out.plato = escala(el); }
+  if (cand[1]) out.alternativa = { id: cand[1].id, nombre: cand[1].nombre };
+  var rec = (c.recetas || []).filter(function (r) { return r.comidas.indexOf(slot) >= 0 || (slot === 'pre' && r.comidas.indexOf('merienda') >= 0); });
+  if (rec.length) { var rr = rec[parseInt(nutHash_(c.iso + comida), 36) % rec.length]; out.receta = { id: rr.id, nombre: rr.nombre, fuente: rr.fuente }; }
+  return out;
+}
+
+// ---------- 4 · datos del Sheet ----------
+function nutriPlatos_() {
+  var filas = []; try { filas = nutHojaOk_(HOJAS.PLATOS) ? listar_(HOJAS.PLATOS) : []; } catch (e) { filas = []; }
+  if (!filas.length) filas = NUTRI_PLATOS_BASE_.map(function (f) { var o = {}; NUTRI_ESQ_[HOJAS.PLATOS].cab.forEach(function (h, i) { if (f[i] !== undefined) o[h] = f[i]; }); o.ACTIVO = 'Sí'; o.FUENTE = 'Base RTE'; return o; });
+  var platos = [], recetas = [];
+  filas.forEach(function (r) {
+    if (!r.ID || !r.NOMBRE || /^NO$/i.test(String(r.ACTIVO || ''))) return;
+    var p = { id: String(r.ID), nombre: String(r.NOMBRE), comidas: String(r.COMIDAS || '').toLowerCase().split(/\s*[,;]\s*/).map(function (x) { return x.replace('media mañana', 'media').replace('post-entreno', 'post').replace('pre-entreno', 'pre').trim(); }),
+      racion: String(r['RACIÓN'] || ''), P: nutNum_(r['P (g)'], 0), H: nutNum_(r['H (g)'], 0), G: nutNum_(r['G (g)'], 0), prep: nutNum_(r['PREP (min)'], 0), cuando: String(r['CUÁNDO'] || 'Siempre'),
+      pre: /^S/i.test(String(r['PRE-ENTRENO'] || '')), etiquetas: String(r.ETIQUETAS || ''), fuente: String(r.FUENTE || ''), activo: true };
+    p.kcal = nutNum_(r.KCAL, 0) || (4 * p.P + 4 * p.H + 9 * p.G);
+    if (/DRIVE/.test(norm(p.fuente)) && !(p.P + p.H > 0)) recetas.push(p); else { platos.push(p); if (/DRIVE/.test(norm(p.fuente))) recetas.push(p); }
+  });
+  return { platos: platos, recetas: recetas };
+}
+function nutriFeedback_() {
+  var out = {}; try { if (!nutHojaOk_(HOJAS.NUTRI_FB)) return out; listar_(HOJAS.NUTRI_FB).forEach(function (r) { var id = String(r.PLATO_ID || ''); if (!id) return; out[id] = (out[id] || 0) + (r.VOTO === '👍' ? 2 : r.VOTO === '👎' ? -3 : 0); }); } catch (e) {}
+  return out;
+}
+/** Peso efectivo (media de las 3 últimas en ayunas de los últimos 21 días), ajuste acumulado y si toca pesarse. */
+function nutriPesoEstado_(iso, cfg) {
+  var filas = []; try { filas = nutHojaOk_(HOJAS.NUTRI_PESO) ? listar_(HOJAS.NUTRI_PESO) : []; } catch (e) {}
+  var ay = filas.filter(function (r) { return r.TIPO === 'Ayunas' && nutNum_(r['PESO (kg)'], 0) > 30; }).map(function (r) { return { iso: celdaIso_(r.FECHA), kg: nutNum_(r['PESO (kg)'], 0) }; })
+    .filter(function (x) { return x.iso; }).sort(function (a, b) { return a.iso < b.iso ? -1 : 1; });
+  var ajustes = filas.filter(function (r) { return r.TIPO === 'Ajuste'; }), ajKcal = 0;
+  ajustes.forEach(function (r) { var d = celdaIso_(r.DESDE); if (d && d <= iso) ajKcal += nutNum_(r['AJUSTE (kcal)'], 0); });
+  ajKcal = Math.max(-500, Math.min(500, ajKcal));
+  var previas = ay.filter(function (x) { return x.iso <= iso && x.iso >= sumarDias(iso, -21); }).slice(-3), kg = previas.length ? previas.reduce(function (a, x) { return a + x.kg; }, 0) / previas.length : cfg.pesoCfg;
+  var hoy = hoyIso_(), ultima = ay.length ? ay[ay.length - 1] : null, letra = ['D', 'L', 'M', 'X', 'J', 'V', 'S'][nutDow_(hoy)];
+  var yaHoy = ay.some(function (x) { return x.iso === hoy; }), sinPesar = !ultima || opDifN_(hoy, ultima.iso) >= 3;
+  var ciclos = ajustes.length, enCiclo = Math.max(0, ay.length - 3 * ciclos);
+  var sudor = filas.filter(function (r) { return r.TIPO === 'Test de sudor' && nutNum_(r['SUDOR (L/h)'], 0) > 0; }).slice(-1)[0];
+  var ultAj = ajustes.slice(-1)[0];
+  return { kg: nutR_(kg, 0.1), fuente: previas.length ? 'media de ' + previas.length + ' pesada' + (previas.length > 1 ? 's' : '') + ' en ayunas' : 'APP · CONFIG', ajusteKcal: ajKcal,
+    pedir: !yaHoy && (cfg.pesoDias.split(/\s*,\s*/).indexOf(letra) >= 0 || sinPesar), ultima: ultima, enCiclo: enCiclo, faltan: enCiclo >= 3 ? 0 : 3 - enCiclo,
+    ciclos: ciclos, ultimoAjuste: ultAj ? { ciclo: ultAj.CICLO, media: nutNum_(ultAj['MEDIA CICLO'], 0), kcal: nutNum_(ultAj['AJUSTE (kcal)'], 0), desde: celdaIso_(ultAj.DESDE), nota: ultAj.NOTAS } : null,
+    sudorLh: sudor ? nutNum_(sudor['SUDOR (L/h)'], 0) : null, historial: ay.slice(-12) };
+}
+function opDifN_(a, b) { return Math.round((Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5); }
+function nutriOp_(iso) {
+  try {
+    if (typeof opCfg_ !== 'function') return null;
+    var c = opCfg_(); if (!c.existe || !c.activo || iso < c.inicio) return null;
+    var d0 = c.d0 || c.prevista, f = opFaseDe_(iso, c);
+    return { activo: true, dn: d0 ? opDifN_(iso, d0) : null, fase: f.clave, confirmada: c.confirmada, prevista: !c.d0 };
+  } catch (e) { return null; }
+}
+function nutriRegistroDia_(iso) {
+  var out = {}; try { listar_(HOJAS.REGISTRO).forEach(function (r) { if (r.ID_PLAN && celdaIso_(r.FECHA) === iso) out[r.ID_PLAN] = { RPE: r.RPE, MIN_REAL: r.MIN_REAL, HECHO: r.HECHO }; }); } catch (e) {}
+  return out;
+}
+/** Todo lo que necesita el cálculo de un día, leído del Sheet (una lectura por pestaña gracias a MEMO). */
+function nutriEntrada_(iso) {
+  var cfg = nutriCfg_(), pe = nutriPesoEstado_(iso, cfg), pl = nutriPlatos_();
+  if (pe.sudorLh) cfg.sudorLh = pe.sudorLh;
+  var filas = filasActivasDia_(iso);
+  return { iso: iso, hoy: hoyIso_(), cfg: cfg, peso: pe.kg, pesoFuente: pe.fuente, pesoEstado: pe, ajustePeso: pe.ajusteKcal, filas: filas, registro: nutriRegistroDia_(iso),
+    manana: cargaDia_(filasActivasDia_(sumarDias(iso, 1))), op: nutriOp_(iso), platos: pl.platos, recetas: pl.recetas, fb: nutriFeedback_() };
+}
+function nutriHuella_(inp) {
+  var f = inp.filas.map(function (r) { return [r.ID, r['TÍTULO'], r.BLOQUE, r['CÓDIGOS'], r.ORIGEN, r.MIN, r.TURNO, r.INTENSIDAD, r.ESTADO].join('~'); }).join('|');
+  var c = JSON.stringify(inp.cfg), m = JSON.stringify([inp.manana.tipo, inp.manana.z68, inp.manana.calidad, inp.manana.test, inp.manana.larga]);
+  return NUTRI_VER_ + nutHash_([f, JSON.stringify(inp.registro), c, inp.peso, inp.ajustePeso, JSON.stringify(inp.op), m, JSON.stringify(inp.platos), JSON.stringify(inp.fb), inp.recetas.length, inp.pesoEstado.pedir].join('#'));
+}
+function nutriFila_(iso) { try { return nutHojaOk_(HOJAS.NUTRI_DIA) ? listar_(HOJAS.NUTRI_DIA).filter(function (r) { return celdaIso_(r.FECHA) === iso; })[0] || null : null; } catch (e) { return null; } }
+
+/** Cálculo de un día con caché en APP · NUTRI DÍA. o: { guardar, forzar } */
+function nutriDia_(iso, o) {
+  o = o || {}; iso = celdaIso_(iso) || hoyIso_();
+  var inp = nutriEntrada_(iso), h = nutriHuella_(inp), fila = nutriFila_(iso), res = null;
+  if (fila && !o.forzar && fila.HUELLA === h) { try { res = JSON.parse(fila['RESUMEN (JSON)']); } catch (e) { res = null; } }
+  if (!res) {
+    res = nutriCalcular_(inp); res.huella = h; res.calculado = ahora_();
+    if (o.guardar) nutriGuardarFila_(iso, res, fila);
+  }
+  res.peso.estado = iso === hoyIso_() ? inp.pesoEstado : null;
+  return nutriMarcas_(res, fila);
+}
+function nutriGuardarFila_(iso, res, fila) {
+  if (!nutHojaOk_(HOJAS.NUTRI_DIA)) return;
+  var o = { FECHA: isoAFecha(iso), TIPO: res.chip, KCAL: res.kcal, 'P (g)': res.P, 'H (g)': res.H, 'G (g)': res.G, AVISOS: res.avisos.map(function (a) { return a.t; }).join(' · ').slice(0, 2000),
+    HUELLA: res.huella, 'RESUMEN (JSON)': JSON.stringify(res).slice(0, 49000), 'VERSIÓN': NUTRI_VER_, ACTUALIZADO: ahora_() };
+  if (fila) { bloqueo_(function () { var sh = hojaMia_(HOJAS.NUTRI_DIA), cab = cabeceras_(sh), cur = sh.getRange(fila._fila, 1, 1, cab.length).getValues()[0];
+    sh.getRange(fila._fila, 1, 1, cab.length).setValues([cab.map(function (k, j) { return o[k] != null ? celdaSegura_(o[k]) : cur[j]; })]); }); }
+  else anadirFila_(HOJAS.NUTRI_DIA, o);
+  MEMO = null;
+}
+/** Vasos de agua y cafés marcados (no cambian el cálculo, solo los avisos de cafeína). */
+function nutriMarcas_(res, fila) {
+  var agua = fila ? nutNum_(fila['AGUA (vasos)'], 0) : 0, cafes = fila ? nutNum_(fila['CAFÉS'], 0) : 0, ult = fila ? String(fila['CAFÉ ÚLTIMA'] || '') : '';
+  res.marcas = { agua: agua, cafes: cafes, cafeUltima: ult, mg: cafes * res.cafeina.mgCafe };
+  res.avisosCafe = [];
+  if (res.marcas.mg > res.cafeina.max) res.avisosCafe.push('Llevas ≈' + res.marcas.mg + ' mg de cafeína: pasas de ≈' + res.cafeina.max + ' mg/día (EFSA).');
+  if (ult && nutMin_(ult, 0) > nutMin_(res.cafeina.hasta, 24 * 60)) res.avisosCafe.push('Café a las ' + ult + ': a menos de 6 h de dormir. Puede empeorar el sueño (y la recuperación).');
+  return res;
+}
+function nutriResumen_(d) { return { iso: d.iso, dia: d.dia, kcal: d.kcal, P: d.P, H: d.H, G: d.G, tipo: d.tipo, chip: d.chip }; }
+
+/** CONTRATO INICIO/Aprobar día: recalcula y guarda NUTRI DÍA del día (y el .md si es hoy). */
+function nutriRecalcDia_(iso) {
+  iso = celdaIso_(iso) || hoyIso_(); MEMO = null;
+  var d = conMemo_(function () { return nutriDia_(iso, { guardar: true, forzar: true }); });
+  try { nutriEscribirMd_(d); } catch (e) { Logger.log('NUTRI md: ' + e); }
+  return nutriResumen_(d);
+}
+/** CONTRATO INICIO: los 7 días de la semana (guarda en NUTRI DÍA solo los que cambiaron). */
+function nutriSemana_(lunes, o) {
+  lunes = lunesDe_(lunes || hoyIso_()); o = o || {};
+  var guardar = o.guardar !== false;
+  return conMemo_(function () { var out = []; for (var k = 0; k < 7; k++) { var d = nutriDia_(sumarDias(lunes, k), { guardar: guardar }); out.push(o.completo ? d : nutriResumen_(d)); if (guardar) MEMO = {}; } return out; });
+}
+
+// ---------- 5 · peso: ciclos de 3 mediciones (DN-29-21) ----------
+function nutriGuardarPeso_(b) {
+  var tipo = b.tipo === 'Test de sudor' ? 'Test de sudor' : 'Ayunas', iso = celdaIso_(b.fecha) || hoyIso_(), o = { FECHA: isoAFecha(iso), HORA: Utilities.formatDate(new Date(), CONFIG.ZONA, 'HH:mm'), TIPO: tipo, NOTAS: String(b.notas || '').slice(0, 300), REGISTRADO: ahora_() };
+  if (tipo === 'Ayunas') { var kg = nutNum_(b.peso, 0); if (!(kg > 35 && kg < 250)) throw new Error('peso_no_valido'); o['PESO (kg)'] = nutR_(kg, 0.1); }
+  else {
+    var an = nutNum_(b.antes, 0), de = nutNum_(b.despues, 0), be = nutNum_(b.bebido, 0), mi = nutNum_(b.min, 0);
+    if (!(an > 35 && de > 35 && mi >= 20)) throw new Error('test_sudor_incompleto');
+    o['ANTES (kg)'] = an; o['DESPUÉS (kg)'] = de; o['BEBIDO (L)'] = be; o.MIN = mi; o['SUDOR (L/h)'] = nutR_((an - de + be) / (mi / 60), 0.01);
+  }
+  var filas = listar_(HOJAS.NUTRI_PESO), ya = tipo === 'Ayunas' ? filas.filter(function (r) { return r.TIPO === 'Ayunas' && celdaIso_(r.FECHA) === iso; })[0] : null;
+  if (ya) actualizarFila_(HOJAS.NUTRI_PESO, ya._fila, o); else anadirFila_(HOJAS.NUTRI_PESO, o);
+  MEMO = null;
+  var ciclo = tipo === 'Ayunas' ? nutriCerrarCiclo_() : null;
+  return { tipo: tipo, sudor: o['SUDOR (L/h)'] || null, ciclo: ciclo };
+}
+/** Si hay 3 mediciones nuevas desde el último ciclo: media vs la del ciclo anterior → ajuste de la base desde el lunes siguiente. */
+function nutriCerrarCiclo_() {
+  var cfg = nutriCfg_(), filas = listar_(HOJAS.NUTRI_PESO);
+  var ay = filas.filter(function (r) { return r.TIPO === 'Ayunas' && nutNum_(r['PESO (kg)'], 0) > 30; }).map(function (r) { return { iso: celdaIso_(r.FECHA), kg: nutNum_(r['PESO (kg)'], 0) }; }).sort(function (a, b) { return a.iso < b.iso ? -1 : 1; });
+  var aj = filas.filter(function (r) { return r.TIPO === 'Ajuste'; }), C = aj.length;
+  if (ay.length < 3 * (C + 1)) return { cerrado: false, faltan: 3 * (C + 1) - ay.length };
+  var tres = ay.slice(3 * C, 3 * C + 3), media = tres.reduce(function (a, x) { return a + x.kg; }, 0) / 3, mitad = tres[1].iso;
+  var r = nutriAjusteCiclo_(media, mitad, C ? { media: nutNum_(aj[C - 1]['MEDIA CICLO'], 0), mitad: celdaIso_(String(aj[C - 1].NOTAS || '').replace(/.*mitad (\d{4}-\d{2}-\d{2}).*/, '$1')) || celdaIso_(aj[C - 1].FECHA) } : null, cfg.objetivo);
+  var desde = sumarDias(lunesDe_(hoyIso_()), 7);
+  anadirFila_(HOJAS.NUTRI_PESO, { FECHA: hoyTxt_(), HORA: Utilities.formatDate(new Date(), CONFIG.ZONA, 'HH:mm'), TIPO: 'Ajuste', CICLO: C + 1, 'MEDIA CICLO': nutR_(media, 0.01), 'AJUSTE (kcal)': r.kcal, DESDE: isoAFecha(desde),
+    NOTAS: r.nota + ' · mitad ' + mitad, REGISTRADO: ahora_() });
+  MEMO = null;
+  return { cerrado: true, ciclo: C + 1, media: nutR_(media, 0.01), kcal: r.kcal, desde: desde, nota: r.nota };
+}
+/** Regla pura del ajuste (la prueban los tests): desvío del ritmo objetivo > 0,5 %/semana → ±100; > 1 % → ±150. */
+function nutriAjusteCiclo_(media, mitad, prev, objetivo) {
+  if (!prev || !(prev.media > 0)) return { kcal: 0, ritmo: null, nota: 'Ciclo base: media ' + nutR_(media, 0.01) + ' kg (el próximo se compara con este)' };
+  var dias = Math.max(3, opDifN_(mitad, prev.mitad || mitad)), ritmo = (media - prev.media) / prev.media * 100 / (dias / 7);
+  var obj = /bajar|definir/.test(objetivo) ? -0.5 : /subir|volumen/.test(objetivo) ? 0.25 : 0, desv = ritmo - obj, kcal = 0;
+  if (desv > 0.5) kcal = desv > 1 ? -150 : -100; else if (desv < -0.5) kcal = desv < -1 ? 150 : 100;
+  return { kcal: kcal, ritmo: nutR_(ritmo, 0.01), nota: 'Media ' + nutR_(media, 0.01) + ' kg frente a ' + nutR_(prev.media, 0.01) + ' kg (' + (ritmo >= 0 ? '+' : '') + nutR_(ritmo, 0.01) + ' %/semana; objetivo ' + objetivo + ' ' + obj + ' %) → ' + (kcal > 0 ? '+' : '') + kcal + ' kcal' };
+}
+
+// ---------- 6 · .md diario para otra IA (DN-29-27) ----------
+function nutriMd_(d, cfgIn) {
+  var cfg = cfgIn || nutriCfg_(), L = [], f = function (x) { return String(x).replace('.', ','); };
+  L.push('# NUTRICIÓN · ' + d.dia + ' ' + isoAFecha(d.iso) + ' · ' + d.chip, '', '> Generado por Road To Elite (' + (d.calculado || ahora_()) + '). Números calculados sin IA.', '');
+  L.push('## 1. Perfil', '- Peso: ' + f(d.peso.kg) + ' kg (' + d.peso.fuente + ')' + (cfg.altura ? ' · altura ' + cfg.altura + ' cm' : '') + (cfg.edad ? ' · ' + cfg.edad + ' años' : '') + (cfg.grasa ? ' · ' + cfg.grasa + ' % de grasa' : ''),
+    '- Objetivo: ' + cfg.objetivo + (d.modos.recomp ? ' (recomposición activada)' : '') + ' · alergias: ' + (cfg.alergias || '—') + ' · excluidos: ' + (cfg.excluidos || '—') + ' · alcohol: ' + (cfg.alcohol || '—') + ' · dónde come: ' + (cfg.dondeCome || '—'),
+    '- Cafeína habitual: ' + (cfg.cafeHabito || '—') + ' · suplementos: ' + d.suplementos.map(function (s) { return s.nombre + ' (' + s.dosis + ')'; }).join(', '), '');
+  L.push('## 2. Sesiones del día');
+  if (!d.sesiones.length) L.push('- Descanso.'); d.sesiones.forEach(function (s) { L.push('- ' + s.turno + ' ' + s.ini + '–' + s.fin + ' · ' + s.nombreTipo + ' · ' + s.min + '′ · ≈' + s.kcal + ' kcal' + (s.electrolitos ? ' · con electrolitos' : '') + ' · ' + s.titulos.join(' + ')); });
+  L.push('', '## 3. Kcal y macros', '- **' + nutMiles_(d.kcal) + ' kcal · P ' + d.P + ' g · H ' + d.H + ' g · G ' + d.G + ' g** (P ' + f(d.gkg.P) + ' · H ' + f(d.gkg.H) + ' · G ' + f(d.gkg.G) + ' g/kg)');
+  d.porque.forEach(function (p) { L.push('- ' + p); });
+  L.push('', '## 4. Comidas propuestas');
+  d.comidas.filter(function (i) { return i.tipo === 'comida' || i.clave === 'batido'; }).forEach(function (i) {
+    L.push('- **' + i.hora + ' · ' + i.nombre + '**' + (i.obj ? ' — objetivo P ' + i.obj.P + ' · H ' + i.obj.H + ' · G ' + i.obj.G + ' g (' + i.obj.kcal + ' kcal)' : '') +
+      (i.plato ? ': ' + i.plato.nombre + (i.plato.factor !== 1 ? ' ×' + f(i.plato.factor) : '') + ' (' + i.plato.racion + ')' + (i.plato.completa ? '; ' + i.plato.completa : '') : '') + (i.texto ? '. ' + i.texto : ''));
+  });
+  L.push('', '## 5. Pre / intra / post');
+  d.comidas.filter(function (i) { return i.tipo === 'pre' || i.tipo === 'sesion' || (i.tipo === 'post' && i.clave !== 'batido'); }).forEach(function (i) { L.push('- ' + i.hora + ' · ' + i.nombre + ': ' + i.texto); });
+  L.push('', '## 6. Hidratación', '- Objetivo ' + f(d.hidratacion.litros) + ' L (' + d.hidratacion.vasos + ' vasos de ' + d.hidratacion.vasoMl + ' ml). ' + d.hidratacion.reglas);
+  if (d.hidratacion.electrolitos) L.push('- Electrolitos en la sesión dura. ' + d.hidratacion.casera);
+  L.push('- Cafeína: tope ≈' + d.cafeina.max + ' mg/día (EFSA); último café antes de las ' + d.cafeina.hasta + ' (6 h antes de dormir).');
+  L.push('', '## 7. Restricciones y avisos');
+  if (!d.avisos.length) L.push('- Ninguna.'); d.avisos.forEach(function (a) { L.push('- ' + a.t); });
+  L.push('', '## 8. Instrucción para la otra IA', 'Adapta el menú (platos, recetas, lista de la compra) **sin cambiar los totales más de ±5 %** ni las reglas de proteína (incluye el batido), creatina (' + (d.modos.viaje ? 'modo viaje: sin creatina ni batido' : cfg.creatina + ' g fija') + ') e hidratación. No añadas suplementos.' + (d.modos.op ? ' Modo operación: manda la hoja de la clínica.' : ''), '');
+  L.push('Fuentes: ' + d.fuentes.map(function (s) { return s[0]; }).join(' · '));
+  return L.join('\n');
+}
+/** Carpeta APP/Nutrición: el ID de APP · CONFIG y, si falla, búsqueda por nombre (APP › Nutrición). */
+function nutriCarpeta_(cfg) {
+  cfg = cfg || nutriCfg_();
+  if (cfg.carpeta) { try { return DriveApp.getFolderById(cfg.carpeta); } catch (e) { Logger.log('nut_carpeta_id no válido: ' + e); } }
+  var apps = DriveApp.getFoldersByName('APP');
+  while (apps.hasNext()) { var a = apps.next(), n = a.getFoldersByName('Nutrición'); if (n.hasNext()) return n.next(); }
+  return null;
+}
+function nutriSub_(padre, nombre, crear) { var it = padre.getFoldersByName(nombre); return it.hasNext() ? it.next() : crear ? padre.createFolder(nombre) : null; }
+function nutriArchivo_(carpeta, nombre, txt) {
+  var it = carpeta.getFilesByName(nombre);
+  if (it.hasNext()) { var f = it.next(); f.setContent(txt); return f; }
+  return carpeta.createFile(Utilities.newBlob(txt, 'text/markdown', nombre));
+}
+/** NUTRI_HOY.md (siempre el mismo archivo) si es hoy + Diario/AAAA-MM-DD.md. */
+function nutriEscribirMd_(d) {
+  var cfg = nutriCfg_(), car = nutriCarpeta_(cfg); if (!car) return 'sin carpeta APP/Nutrición';
+  var md = nutriMd_(d, cfg), out = [];
+  if (d.iso === hoyIso_()) { nutriArchivo_(car, 'NUTRI_HOY.md', md); out.push('NUTRI_HOY.md'); }
+  nutriArchivo_(nutriSub_(car, 'Diario', true), d.iso + '.md', md); out.push('Diario/' + d.iso + '.md');
+  return out.join(' + ');
+}
+/** Disparador diario 05:00: indexa recetas de Drive y recalcula hoy (con su .md). */
+function nutriDiario() { return conSalud_('nutriDiario', function () { var r = ''; try { r = 'recetas ' + nutriIndexarRecetas_() + ' · '; } catch (e) { r = 'recetas fallo (' + e + ') · '; } return r + JSON.stringify(nutriRecalcDia_(hoyIso_())); }); }
+
+// ---------- 7 · recetas de Drive › APP/Nutrición/Recetas (.md, .txt, Docs) ----------
+function nutriRecetaComidas_(t) {
+  t = norm(t); var c = [];
+  if (/DESAYUNO|TORTITA|PANCAKE|AVENA|PORRIDGE|GRANOLA|TOSTADA/.test(t)) c.push('desayuno');
+  if (/BIZCOCHO|MUFFIN|POSTRE|FLAN|NATILLA|MOUSSE|CHEESECAKE|TARTA|BROWNIE|GALLETA|BATIDO|BARRITA/.test(t)) c.push('merienda', 'media', 'pre');
+  if (/ARROZ|POLLO|SALMON|PASTA|GUISO|LENTEJA|GARBANZO|TERNERA|PESCADO|CREMA|SOPA|CURRY|WOK|ESTOFADO|PAVO|MERLUZA|ATUN/.test(t) || !c.length) c.push('comida', 'cena');
+  return c.filter(function (x, i, a) { return a.indexOf(x) === i; });
+}
+function nutriRecetaMacros_(t) {
+  var g = function (re) { var m = t.match(re); return m ? nutNum_(m[1], 0) : 0; };
+  return { P: g(/prote[ií]nas?\D{0,12}(\d+(?:[.,]\d+)?)\s*g/i), H: g(/(?:hidratos|carbohidratos|HC)\D{0,12}(\d+(?:[.,]\d+)?)\s*g/i), G: g(/grasas?\D{0,12}(\d+(?:[.,]\d+)?)\s*g/i), kcal: g(/(\d{2,4})\s*kcal/i) };
+}
+function nutriIndexarRecetas_() {
+  var cfg = nutriCfg_(), car = null;
+  if (cfg.recetas) { try { car = DriveApp.getFolderById(cfg.recetas); } catch (e) { car = null; } }
+  if (!car) { var n = nutriCarpeta_(cfg); car = n ? nutriSub_(n, 'Recetas', false) : null; }
+  if (!car || !nutHojaOk_(HOJAS.PLATOS)) return 0;
+  var ya = {}; listar_(HOJAS.PLATOS).forEach(function (r) { if (r.ID) ya[r.ID] = r; });
+  var it = car.getFiles(), k = 0, nuevas = 0;
+  while (it.hasNext() && k < 200) {
+    var f = it.next(), mime = f.getMimeType(), nom = f.getName(), id = 'R-' + f.getId().slice(0, 10), upd = Utilities.formatDate(f.getLastUpdated(), CONFIG.ZONA, 'dd/MM/yyyy HH:mm'), txt = null; k++;
+    if (ya[id] && ya[id].ACTUALIZADO === upd) continue;
+    try {
+      if (mime === 'application/vnd.google-apps.document') txt = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + f.getId() + '/export?mimeType=text/plain', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true }).getContentText();
+      else if (/\.(md|txt)$/i.test(nom) || /^text\//.test(mime)) txt = f.getBlob().getDataAsString('UTF-8');
+    } catch (e) { txt = null; }
+    if (txt == null) continue;
+    var titulo = (txt.match(/^\s*#\s+(.+)$/m) || [])[1] || nom.replace(/\.(md|txt)$/i, ''), mac = nutriRecetaMacros_(txt);
+    var o = { ID: id, NOMBRE: titulo.trim().slice(0, 120), COMIDAS: nutriRecetaComidas_(titulo + ' ' + txt.slice(0, 600)).join(', '), TIPO: /POSTRE|BIZCOCHO|MUFFIN|TARTA|FLAN|MOUSSE/.test(norm(titulo)) ? 'Postre' : 'Salado',
+      'RACIÓN': '1 ración (ver receta)', KCAL: mac.kcal || '', 'P (g)': mac.P || '', 'H (g)': mac.H || '', 'G (g)': mac.G || '', 'CUÁNDO': 'Siempre', 'PRE-ENTRENO': /POSTRE|BIZCOCHO|MUFFIN|TORTITA/.test(norm(titulo)) ? 'Sí' : 'No',
+      ETIQUETAS: /MONSIEUR|CUISINE/i.test(txt) ? 'Monsieur Cuisine' : /THERMOMIX/i.test(txt) ? 'Thermomix' : 'receta', NOTAS: txt.replace(/\s+/g, ' ').slice(0, 400), FUENTE: 'Drive · Recetas · ' + f.getUrl(), ACTIVO: 'Sí', ACTUALIZADO: upd };
+    if (ya[id]) actualizarFila_(HOJAS.PLATOS, ya[id]._fila, o); else { anadirFila_(HOJAS.PLATOS, o); nuevas++; }
+  }
+  MEMO = null;
+  return nuevas;
+}
+
+// ---------- 8 · instalación (configurar) ----------
+function nutriPreparar_() {
+  var ss = miLibro_(); prepararEsquema_(ss, NUTRI_ESQ_);
+  try { var fb = ss.getSheetByName(HOJAS.NUTRI_FB); if (fb) fb.hideSheet(); } catch (e) {}
+  var c = leerConfig_(), n = 0, def = function (k, v, nota) { if (c[k] === undefined) { ponerConfig_(k, v, nota); n++; } };
+  // genéricos (los datos personales los pone Pablo en el Sheet: nut_altura_cm, nut_edad, nut_alergias, nut_cafeina, nut_alcohol, nut_suplementos…)
+  def('nut_altura_cm', '', 'Altura en cm (Mifflin-St Jeor)'); def('nut_edad', '', 'Edad en años (Mifflin-St Jeor)'); def('nut_sexo', 'H', 'H o M (Mifflin-St Jeor)');
+  def('nut_grasa_pct', '', '% de grasa (si lo pones se usa Cunningham)'); def('nut_factor_actividad', 1.45, 'Factor de actividad diaria sin entrenar (REE × factor)');
+  def('nut_ajuste_lj', 0.12, 'Recorte sobre el total de lunes a jueves (0,12 = 12 %)'); def('nut_ajuste_vd', 0.17, 'Recorte sobre el total de viernes a domingo (0,17 = 17 %)');
+  def('nut_proteina_g_kg', 2, 'Proteína g/kg (incluye siempre el batido)'); def('nut_grasa_g_kg', 0.9, 'Grasa g/kg (0,8–1,0; nunca < 0,6)');
+  def('nut_proteina', 'proteína vegetal (guisante o soja)', 'Proteína del batido'); def('nut_proteina_g_scoop', 25, 'Gramos de proteína por scoop'); def('nut_batido_scoops', 2, 'Scoops por batido');
+  def('nut_creatina_g', 5, 'Creatina monohidrato al día (dosis fija)'); def('nut_suplementos', '', 'Suplementos habituales separados por comas (la app no inventa dosis)');
+  def('nut_modo_viaje', 'FALSE', 'Modo viaje: quita batido y creatina'); def('nut_recomposicion', 'FALSE', 'Recomposición: −10 % solo en días suaves o de descanso');
+  def('nut_objetivo', 'mantener', 'mantener / recomponer / bajar / subir (ritmo objetivo de los ciclos de peso)');
+  def('nut_hora_despertar', '07:00', 'Hora a la que te levantas'); def('nut_hora_am', '07:30', 'Hora habitual de la sesión AM'); def('nut_hora_pm', '18:30', 'Hora habitual de la sesión PM');
+  def('nut_hora_comida', '14:00', 'Hora habitual de la comida'); def('nut_hora_dormir', '23:00', 'Hora de acostarte (cafeína: 6 h antes)');
+  def('nut_cafe_mg', 80, 'mg de cafeína por café'); def('nut_cafeina_max_mg', 400, 'Tope diario de cafeína (EFSA ≈400 mg)'); def('nut_cafeina', '', 'Cafeína habitual (texto)');
+  def('nut_alergias', '', 'Alergias e intolerancias'); def('nut_excluidos', '', 'Alimentos que no comes (separados por comas)'); def('nut_alcohol', '', 'Alcohol habitual'); def('nut_comidas', '', 'Dónde comes (casa, tupper, fuera)');
+  def('nut_peso_dias', 'L,X,V', 'Días en los que la app te pide el peso en ayunas'); def('nut_sudor_l_h', 1.0, 'Litros de sudor por hora (lo actualiza el test de sudor)');
+  def('nut_carpeta_id', "'1DsLMEm-2eAdzu1_rH6zeBxyvvDFq-GYM", 'Drive › APP/Nutrición (NUTRI_HOY.md y Diario/)'); def('nut_recetas_id', "'1GNNcE4uXB9SD6sQqJN5i19qAGcUWwxmI", 'Drive › APP/Nutrición/Recetas');
+  MEMO = null;
+  var ya = {}; listar_(HOJAS.PLATOS).forEach(function (r) { ya[r.ID] = 1; });
+  var cab = NUTRI_ESQ_[HOJAS.PLATOS].cab, nuevos = NUTRI_PLATOS_BASE_.filter(function (f) { return !ya[f[0]]; }).map(function (f) { var o = {}; cab.forEach(function (h, i) { if (f[i] !== undefined) o[h] = f[i]; }); o.FUENTE = 'Base RTE'; o.ACTIVO = 'Sí'; o.ACTUALIZADO = ahora_(); return o; });
+  if (nuevos.length) bloqueo_(function () { filasEnHoja_(HOJAS.PLATOS, nuevos); });
+  MEMO = null;
+  return n + ' claves nut_* nuevas · ' + nuevos.length + ' platos sembrados';
+}
+
+// ---------- 9 · API (cases en accion_ del módulo 00) ----------
+var NUTRI_CLAVES_EDITABLES_ = ['nut_modo_viaje', 'nut_recomposicion', 'nut_proteina_g_scoop', 'nut_batido_scoops', 'nut_hora_despertar', 'nut_hora_am', 'nut_hora_pm', 'nut_hora_comida', 'nut_hora_dormir', 'nut_grasa_pct', 'nut_objetivo', 'nut_cafe_mg'];
+function nutriApi_(a, b) {
+  var iso = celdaIso_(b.iso) || hoyIso_();
+  var paquete = function (extra) { MEMO = null; var d = conMemo_(function () { return nutriDia_(iso, { guardar: true }); }); var s = nutriSemana_(lunesDe_(iso), { guardar: false });
+    return Object.assign({ ok: true, dia: d, semana: s, md: nutriMd_(d) }, extra || {}); };
+  switch (a) {
+    case 'nutri': return conMemo_(function () { var d = nutriDia_(iso, { guardar: false }); var s = []; for (var k = 0; k < 7; k++) { var dk = sumarDias(lunesDe_(iso), k); s.push(dk === iso ? nutriResumen_(d) : nutriResumen_(nutriDia_(dk, { guardar: false }))); } return { ok: true, dia: d, semana: s, md: nutriMd_(d) }; });
+    case 'nutri_aprobar': var r = nutriRecalcDia_(iso); return paquete({ resumen: r });
+    case 'nutri_peso': var pr = nutriGuardarPeso_(b); return paquete({ registro: pr });
+    case 'nutri_feedback':
+      var voto = b.voto === 'down' || b.voto === '👎' ? '👎' : '👍';
+      anadirFila_(HOJAS.NUTRI_FB, { FECHA: isoAFecha(iso), COMIDA: String(b.comida || '').slice(0, 40), PLATO_ID: String(b.plato_id || '').slice(0, 40), PLATO: String(b.plato || '').slice(0, 160), VOTO: voto, NOTA: String(b.nota || '').slice(0, 500), REGISTRADO: ahora_() });
+      return { ok: true, voto: voto };
+    case 'nutri_marcar':
+      var f = nutriFila_(iso); if (!f) { nutriDia_(iso, { guardar: true, forzar: true }); MEMO = null; f = nutriFila_(iso); }
+      var o = {}; if (b.agua != null) o['AGUA (vasos)'] = Math.max(0, Math.min(40, parseInt(b.agua, 10) || 0));
+      if (b.cafe != null) { o['CAFÉS'] = Math.max(0, Math.min(20, (nutNum_(f['CAFÉS'], 0)) + (+b.cafe > 0 ? 1 : -1))); if (+b.cafe > 0) o['CAFÉ ÚLTIMA'] = "'" + (String(b.hora || '').match(/^\d{1,2}:\d{2}$/) ? b.hora : Utilities.formatDate(new Date(), CONFIG.ZONA, 'HH:mm')); }
+      actualizarFila_(HOJAS.NUTRI_DIA, f._fila, o); MEMO = null;
+      var d2 = conMemo_(function () { return nutriDia_(iso, { guardar: false }); });
+      return { ok: true, marcas: d2.marcas, avisosCafe: d2.avisosCafe };
+    case 'nutri_config':
+      if (NUTRI_CLAVES_EDITABLES_.indexOf(b.clave) < 0) throw new Error('clave_no_permitida');
+      var v = b.valor; if (typeof v === 'boolean') v = v ? 'TRUE' : 'FALSE'; v = String(v == null ? '' : v).slice(0, 40);
+      if (/hora/.test(b.clave) && v && !/^\d{1,2}:\d{2}$/.test(v)) throw new Error('hora_no_valida');
+      if (/hora/.test(b.clave)) v = "'" + v;
+      ponerConfig_(b.clave, v); return paquete();
+  }
+  return { ok: false, error: 'accion_desconocida' };
+}
 
 // ===================== v0.35 · USO DE LA APP (DN-29-14/15) Y TAREAS LENTAS (DN-29-18) =====================
 /*
@@ -10730,5 +11363,685 @@ function lentoGuardar_(accion, ms) {
     sh.getRange(fila, 1, 1, cab.length).setValues([filaDe_(cab, { 'ACCIÓN': String(accion || '?').slice(0, 60), MS: Math.round(ms), FECHA: ahora_() })]);
     var datos = fila - 1;   // filas de datos tras añadir
     if (datos > LENTOS_MAX_) sh.deleteRows(2, datos - LENTOS_MAX_);
+  });
+}
+// ===================== v0.35 · HOJA «INICIO» AUTOMÁTICA (deathnote 29/11: DN-29-01 a 06, 27 y 32) =====================
+/**
+ * Pestaña «INICIO» (primera del libro) pintada por el servidor:
+ *   1 · Día a día  — Día · Turno/hora · Sesión esquematizada · Intensidad a buscar · Objetivo · Claves para exprimirla · Combustible
+ *   2 · Esquema de la semana — objetivos (máx. 3), carencias por tier, carga sRPE por día y total vs media de 4 semanas
+ *   3 · Feedback de la semana — análisis breve de Gemini (o resumen numérico si falla)
+ *   4 · Previsión +1 y +2 semanas («previsto»)
+ * Cuándo se pinta (Pablo 29/11, con cambio): al aprobar la semana (plan_aprobar), al «Cargar extras» (generar_extras) y al cargar Fabrik.
+ * NO en cada cambio de bloque: para eso está «Aprobar día» (dia_aprobar), que recalcula SOLO la fila de ese día y la nutrición del día.
+ * Cada día guarda una huella (APP · CONFIG › inicio_huellas_<lunes>); el botón solo sale si el día cambió desde la última aprobación.
+ * Claves (DN-29-04): base fija por reglas + INTERFERENCIAS/POR QUÉ del bloque. Estímulos de tier SS/S: SIN Gemini, la celda queda «⟳ Claude»
+ *   (Claude las escribe al programar la semana). El resto: Gemini gratis en UNA llamada por semana; si falla, quedan las fijas.
+ */
+HOJAS.INICIO = 'INICIO';
+var INICIO_MARCA_CLAUDE_ = '⟳ Claude';
+var INICIO_DESDE_ = '2026-11-30';   // APP · CONFIG › inicio_semanal_desde manda si existe
+function inicioDesde_() { var v = ''; try { v = celdaIso_(leerConfig_().inicio_semanal_desde); } catch (e) {} return v || INICIO_DESDE_; }
+var INICIO_F_DIAS_ = 6, INICIO_COLS_ = 7;   // primera fila de los 7 días (A6) y columnas visibles (A–G); H = ISO del día, I = huella/estado de claves
+if (typeof VISIBLES_ !== 'undefined' && VISIBLES_.indexOf(HOJAS.INICIO) < 0) VISIBLES_.unshift(HOJAS.INICIO);
+if (typeof SALUD_PERIODOS_ !== 'undefined') SALUD_PERIODOS_.feedbackSemanalDomingo = 168;
+
+// ---------- tiers (BIBLIA: SS > S > A) ----------
+/** Palabras → carencia y tier. La BIBLIA manda: Motor, HSPU, RMU = SS; jerk, snatch, pino/HSW, DU+WB/thruster, sandbag, cuerda = S. */
+var INICIO_TIER_PALABRAS_ = [
+  [/\bHSPU\b|HANDSTAND PUSH|STRICT PRESS|PUSH PRESS|PRESS OH|\bSTOH\b|OH SQUAT|OVERHEAD SQUAT/, 'SS', 'HSPU + OH'],
+  [/MUSCLE[- ]?UP|\bRMU\b|\bBMU\b|ANILLAS/, 'SS', 'RMU'],
+  [/\bZ[2-8]\b|UMBRAL|VO2|VO₂|\bERG\b|SPRINT|\bRSA\b|\bP[1-4]\b|CARRERA/, 'SS', 'Motor'],
+  [/JERK/, 'S', 'Jerk'],
+  [/SNATCH/, 'S', 'Snatch'],
+  [/PINO|HANDSTAND WALK|\bHSW\b|HANDSTAND/, 'S', 'Pino / HSW'],
+  [/DOUBLE UNDER|\bDU\b|WALL BALL|\bWB\b|THRUSTER/, 'S', 'DU + WB / thruster'],
+  [/SANDBAG|SLAMBALL|SLAM BALL/, 'S', 'Sandbag'],
+  [/ROPE CLIMB|CUERDA|\bROPE\b/, 'S', 'Cuerda']
+];
+var INICIO_TIER_COD_ = { W17: 'SS', W15: 'SS', W16: 'SS', W31: 'SS', M44: 'SS', M53: 'SS', M55: 'SS', M58: 'SS', W13: 'SS', M30: 'SS', M31: 'SS', M48: 'SS', M49: 'SS',
+  W01: 'SS', W02: 'SS', W03: 'SS', W04: 'SS', R01: 'SS', R02: 'SS', R03: 'SS', R04: 'SS', V01: 'SS', W40: 'SS',
+  W20: 'S', W23: 'S', W24: 'S', W34: 'S', M17: 'S', M05: 'S', M10: 'S', M11: 'S', M50: 'S', M51: 'S', M52: 'S', M61: 'S', M63: 'S', M68: 'S', W07: 'S',
+  W32: 'S', W33: 'S', W25: 'S', W26: 'S', W27: 'S', W28: 'S', M56: 'S', T01: 'S', T02: 'S', T03: 'S', C01: 'S', M57: 'S', M36: 'S', M37: 'S' };
+function inicioRangoTier_(t) { return t === 'SS' ? 3 : t === 'S' ? 2 : t === 'A' ? 1 : 0; }
+/** Tier de una prioridad de APP · METAS («P2 · HSPU + OH · SS» → SS; «Soporte · unilateral» → ''). */
+function inicioTierPrioridad_(p) { var m = String(p || '').match(/·\s*(SS|S|A)\s*$/); return m ? m[1] : ''; }
+function inicioMejorTier_(a, b) { return inicioRangoTier_(b) > inicioRangoTier_(a) ? b : a; }
+/** Mapa código → tier a partir de APP · METAS (lo que Pablo marca en la hoja manda), con el mapa fijo de reserva. */
+function inicioTiersCodigos_(metasLista) {
+  var m = {}; Object.keys(INICIO_TIER_COD_).forEach(function (k) { m[k] = INICIO_TIER_COD_[k]; });
+  (metasLista || []).forEach(function (x) { var t = inicioTierPrioridad_(x.prioridad || x.PRIORIDAD); if (!t) return;
+    codigosDe_(x.codigos || x['CÓDIGOS']).forEach(function (c) { m[c] = inicioMejorTier_(m[c] || '', t); }); });
+  return m;
+}
+/** Tier y carencias de un bloque: por sus códigos y por las palabras de su título y contenido. */
+function inicioTierBloque_(r, tiersCod) {
+  var t = '', car = [];
+  codigosDe_(r['CÓDIGOS']).forEach(function (c) { if (tiersCod[c]) t = inicioMejorTier_(t, tiersCod[c]); });
+  var txt = norm((r['TÍTULO'] || '') + ' ' + (r.BLOQUE || '') + ' ' + String(r.CONTENIDO || '').slice(0, 900));
+  INICIO_TIER_PALABRAS_.forEach(function (p) { if (p[0].test(txt)) { t = inicioMejorTier_(t, p[1]); if (car.indexOf(p[2]) < 0) car.push(p[2]); } });
+  return { tier: t, carencias: car };
+}
+
+// ---------- tipo de bloque ----------
+function inicioTipo_(r) {
+  var c = String(r['CÓDIGOS'] || ''), o = norm(r.ORIGEN), t = norm((r['TÍTULO'] || '') + ' ' + (r.BLOQUE || ''));
+  if (o === 'MOVILIDAD' || (/W41|W42/.test(c) && !/W0[1-4]|R0/.test(c) && /WARM/.test(t))) return 'mov';
+  if (/Z6/.test(o) || /\b(R01|R04)\b/.test(c)) return 'z68';
+  if (/\bR03\b/.test(c) || /\bZ5\b/.test(t)) return 'z5';
+  if (/\bR02\b/.test(c) || /\bZ4\b/.test(t)) return 'z4';
+  if (/\bW03\b/.test(c) || /\bERG\b/.test(t)) return 'erg';
+  if (/\b(W01|W02)\b/.test(c) || (o === 'CARRERA')) return 'z2c';
+  if (o === 'TECNICA') return 'tec';
+  if (o === 'FABRIK') return 'fab';
+  return 'extra';
+}
+function inicioEsFabrik_(r) { return norm(r.ORIGEN) === 'FABRIK'; }
+function inicioNorm1_(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+function inicioPrimeraFrase_(s, max) {
+  var t = inicioNorm1_(s), m = t.match(/^(.+?[.!?])(\s|$)/); t = m ? m[1] : t; max = max || 140;
+  return t.length > max ? t.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : t;
+}
+/** «HSPU ESTRICTO / FACING» → «HSPU estricto / facing» (siglas de hasta 4 letras en mayúsculas). */
+function inicioBonito_(s) { return inicioCapital_(String(s || '').split(/(\s+)/).map(function (w, i) { return /^[A-ZÁÉÍÓÚÑ0-9]{2,4}$/.test(w) && /[A-Z]/.test(w) && !/^(DE|LA|EL|EN|Y|O|A)$/.test(w) ? w : w.toLowerCase(); }).join('')); }
+function inicioCapital_(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+// ---------- DN-29-02 · Fabrik en una línea por parte, con nombres de ejercicio ----------
+/** Secciones «C · WEIGHTLIFTING: SQUAT SNATCH», «METCON: TIME CAP 16'», «ACCESSORIES: 8 SETS»… de un bloque de Fabrik. */
+function inicioSecciones_(contenido) {
+  var sec = [], cur = null;
+  String(contenido || '').split('\n').forEach(function (ln) {
+    var l = ln.trim(); if (!l) { return; }
+    var m = l.match(/^([A-Z](?:\.\d)?)\s*·\s*(.*)$/), mc = l.match(/^(METCON|WOD|ACCESSORIES|ACCESORIOS|SKILLS|GYMNASTICS|STRENGTH|WEIGHTLIFTING)\s*:\s*(.*)$/i);
+    if (m) { cur = { letra: m[1], titulo: m[2], lineas: [] }; sec.push(cur); }
+    else if (mc) { var met = /^(METCON|WOD)$/i.test(mc[1]); cur = { letra: met ? 'M' : 'X', titulo: met ? 'METCON' : mc[1].toUpperCase(), metcon: met, lineas: mc[2] ? [mc[2]] : [] }; sec.push(cur); }
+    else if (cur) cur.lineas.push(l);
+    else { cur = { letra: '', titulo: '', lineas: [l] }; sec.push(cur); }
+  });
+  return sec;
+}
+var INICIO_PALABRAS_FRASE_ = /\b(PUEDES|PUEDE|QUE|CADA|PARA|CON|LOS|LAS|DEL|ESTE|OJO|AQUI|AQUÍ|SE|TE|ES|SI|NO|DE|LA|EL|UN|UNA|Y|O|EN|POR|HAY|LO|SIN|TU|SU|MAS|MÁS|DEDICA|ENTRE|HASTA|SOLO)\b/i;
+function inicioMovimientos_(lineas) {
+  var out = [], vistos = {};
+  for (var i = 0; i < lineas.length; i++) {
+    var l = String(lineas[i]).trim(); if (!l) continue;
+    if (/^(EXPLICACI|NOTA|\*|ADAPTATION|INT:|SCL:)/i.test(l)) break;   // lo que sigue es texto explicativo o escalados
+    if (/^(REST|DESCANSO|THEN|SET\s*\d|EVERY|EMOM|\d+\s*SETS?|TIME CAP|AMRAP|FOR TIME|\d+\s*ROUNDS?|REPS?|\d+['′"]\s*[:\/])/i.test(l)) { if (!/^\d+['′]\s*:\s*\d/.test(l)) continue; }
+    var n = '', m = l.replace(/^[A-Z]\)\s*/, '').replace(/^\d+['′]\s*:\s*/, '').match(/^(?:\d+(?:[.,]\d+)?(?:[\/\-]\d+)*["'′]?\s*(?:\+\s*\d+["'′]?\s*)?(?:X\s*)?(?:M\b|KG\b|CAL(?:ORIES)?\b)?\s*)(.+)$/i);
+    if (m) n = m[1]; else if (/^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ .\-()\/0-9+]+$/.test(l) && l.split(/\s+/).length <= 4 && l.length <= 30 && !INICIO_PALABRAS_FRASE_.test(l)) n = l;
+    n = n.replace(/\([^)]*\)/g, '').replace(/^[^A-Za-zÁÉÍÓÚÑ]+/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!/[a-zñ]{3}/.test(n) || n.length > 40 || /^(then|rest|max)\b/.test(n)) continue;
+    if (!vistos[n]) { vistos[n] = 1; out.push(n); }
+  }
+  return out;
+}
+function inicioPct_(txt) {
+  var p = (String(txt || '').match(/(\d{2,3})\s*%/g) || []).map(function (x) { return parseInt(x, 10); }).filter(function (x) { return x >= 20 && x <= 120; });
+  if (!p.length) return null; return { min: Math.min.apply(null, p), max: Math.max.apply(null, p) };
+}
+function inicioFormatoMetcon_(lineas) {
+  var f = (lineas[0] || '').replace(/\s+/g, ' ').trim();
+  var m = f.match(/(TIME CAP\/AMRAP|TIME CAP|AMRAP|EMOM|FOR TIME|\d+\s*ROUNDS?)\s*(?:OF)?:?\s*(\d+['′"]?)?/i);
+  if (!m) return '';
+  return (m[1] + (m[2] ? ' ' + m[2] : '')).toLowerCase().replace(/'/g, '′').replace(/\s+/g, ' ');
+}
+/** Formato de una parte: «cada 90″ ×8», «emom 12′»… */
+function inicioFormato_(txt) {
+  var t = String(txt || ''), ev = t.match(/EVERY\s*(\d+)\s*(['′"″]?)\s*(?:X\s*(\d+)\s*SETS?)?/i), em = t.match(/EMOM\s*(\d+)\s*['′]?/i), sets = t.match(/(\d+)\s*SETS?/i);
+  if (em) return 'emom ' + em[1] + '′';
+  if (ev) return 'cada ' + ev[1] + (ev[2] === '"' || ev[2] === '″' ? '″' : '′') + (ev[3] ? ' ×' + ev[3] : '');
+  return sets && +sets[1] > 1 ? sets[1] + ' sets' : '';
+}
+var INICIO_SKIP_SEC_ = /MEJORA|RANGO|ACTIVA|WARM|MOVILIDAD|DINAMICA|ISOMETR/;
+/** «Fuerza: squat snatch cada 2′ ×8 75–90 % · Metcon: time cap 16′ run, wall climb, hspu» (sin códigos internos). */
+function inicioEsquemaFabrik_(r) {
+  var sec = inicioSecciones_(r.CONTENIDO), partes = [], titulo = inicioNorm1_(r['TÍTULO'] || r.BLOQUE).toLowerCase(), metcon = null, hubo = false;
+  sec.forEach(function (s, i) {
+    var T = norm(s.titulo);
+    if (s.metcon) { var mv = inicioMovimientos_(s.lineas), fm = inicioFormatoMetcon_(s.lineas); metcon = 'Metcon: ' + [fm, mv.slice(0, 6).join(', ')].filter(Boolean).join(' · '); hubo = true; return; }
+    if (/^[A-Z]\.\d$/.test(s.letra) && !/SKILL|GYMNAST|GIMNAST|ACCESS|ACCESORIO/.test(T)) return;   // C.2, C.3… se suman a su sección C (los skills B.2 cuentan aparte)
+    if (INICIO_SKIP_SEC_.test(T) && !/SKILL/.test(T)) return;
+    var extra = sec.filter(function (x, j) { return j > i && new RegExp('^' + s.letra + '\\.\\d').test(x.letra); }), bloque = s.lineas.join('\n') + '\n' + extra.map(function (x) { return x.titulo + '\n' + x.lineas.join('\n'); }).join('\n');
+    var pc = inicioPct_(bloque), fmt = inicioFormato_(s.titulo + '\n' + bloque), nombre = ((s.titulo.split(':')[1] || '').trim() || (s.lineas[0] || '')).trim();
+    if (s.titulo.split(':')[1] && s.lineas[0] && !/\d/.test(s.lineas[0]) && s.lineas[0].length < 24 && /^[A-Z ]+$/.test(s.lineas[0].trim())) nombre += ' ' + s.lineas[0].trim();   // título partido en dos líneas
+    if (/G[IY]MNAST|SKILL|ACCESSOR|ACCESORIO/.test(T) || (/^X$/.test(s.letra))) {
+      var lab = /SKILL/.test(T) ? 'Skills' : /ACCESS|ACCESORIO/.test(T) ? 'Accesorios' : 'Gimnásticos', mv2 = inicioMovimientos_(s.lineas);
+      if (/G[IY]MNAST/.test(T) && s.lineas[0] && !/\d/.test(s.lineas[0]) && s.lineas[0].length < 32) mv2 = [s.lineas[0].toLowerCase()].concat(mv2.slice(0, 2));
+      if (mv2.length || fmt) { partes.push(lab + ': ' + [mv2.slice(0, 4).join(', '), fmt].filter(Boolean).join(' · ')); hubo = true; }
+      return;
+    }
+    if (/WEIGHTLIFTING|STRENGTH|FUERZA|OLYMPIC/.test(T) || s.letra === 'C' || s.letra === 'A') {
+      var ln = nombre.toLowerCase().replace(/\s+/g, ' ');
+      partes.push('Fuerza: ' + [ln, fmt, pc ? (pc.min === pc.max ? pc.max + ' %' : pc.min + '–' + pc.max + ' %') : ''].filter(Boolean).join(' ')); hubo = true; return;
+    }
+    var mv3 = inicioMovimientos_(s.lineas); if (mv3.length) { partes.push(inicioCapital_(s.titulo.toLowerCase().split(':')[0] || 'bloque') + ': ' + mv3.slice(0, 4).join(', ')); hubo = true; }
+  });
+  if (metcon) partes.push(metcon);
+  if (!hubo) {   // sin estructura A/B/C
+    var mv4 = inicioMovimientos_(String(r.CONTENIDO || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean));
+    if (!mv4.length && /^[^\d]*$/.test(String(r.CONTENIDO || '').slice(0, 400)) && /,|^Y\b/i.test(titulo)) return 'Continuación del bloque anterior (indicaciones de descanso)';
+    partes.unshift(inicioCapital_(titulo) + (mv4.length ? ': ' + mv4.slice(0, 4).join(', ') : ''));
+  }
+  return partes.join(' · ').replace(/\s+/g, ' ');
+}
+/** Una línea por bloque: Fabrik con su esquema; los extras con su título y duración. */
+function inicioEsquemaBloque_(r) {
+  var min = parseFloat(String(r.MIN || '').replace(',', '.')) || 0;
+  if (inicioEsFabrik_(r)) return inicioEsquemaFabrik_(r);
+  var t = inicioNorm1_(r['TÍTULO'] || r.BLOQUE).replace(/\s*·\s*$/, '');
+  return t + (min && !/\d+\s*[′']/.test(t) ? ' (' + min + '′)' : '');
+}
+
+// ---------- DN-29-03 · intensidad por regla fija ----------
+function inicioRitmos_() {
+  var v = null; try { v = typeof v29CfgJson_ === 'function' ? v29CfgJson_('ritmos_zonas') : null; } catch (e) {}
+  return v && v.z2 && v.z4 && v.z5 ? v : null;
+}
+function inicioRitmoDeTexto_(r) { var m = String(r.CONTENIDO || '').match(/(\d:\d{2})\s*\/\s*km/); return m ? m[1] : ''; }
+/** Texto de intensidad de un bloque. Devuelve { txt, why } (why = Z6–Z8: por qué va en ese hueco y qué mejora, en cursiva). */
+var INICIO_Z68_ = {
+  P1: ['Z6 híbrido: potencia aeróbica con fatiga local', 'sube VO₂ y la potencia que sostienes cuando las piernas ya están cargadas.'],
+  P2: ['RSA: sprints repetidos con pausas cortas', 'mejora repetir esfuerzos máximos sin caer (recuperación entre sprints).'],
+  P3: ['aláctico: velocidad pura con pausa completa', 'sube la potencia máxima y la velocidad sin acumular fatiga.'],
+  P4: ['modelado de competición dentro de un metcon', 'entrena los picos por encima del umbral con trabajo controlado, como en una competi.']
+};
+function inicioProtocoloZ68_(r) {
+  var t = norm((r['TÍTULO'] || '') + ' ' + (r.BLOQUE || '') + ' ' + String(r.CONTENIDO || '').slice(0, 200)), m = t.match(/\bP([1-4])\b/);
+  if (m) return 'P' + m[1];
+  if (/RSA|SPRINT/.test(t)) return 'P2'; if (/ALACT|CONTRASTE|VELOCIDAD/.test(t)) return 'P3'; if (/MODELAD|WOD|COMPETI|LEAGUE/.test(t)) return 'P4';
+  return 'P1';
+}
+function inicioIntensidad_(r, ritmos) {
+  var tipo = inicioTipo_(r), txt = '', why = '', rpe = String(r.INTENSIDAD || '').replace(/[^\wÀ-ſ\s\/≈≤≥.,–-]/g, '').trim();
+  var rit = ritmos || inicioRitmos_(), de = inicioRitmoDeTexto_(r);
+  if (tipo === 'mov') return { txt: 'Suave, sin fatiga', why: '' };
+  if (tipo === 'z68') {
+    var p = inicioProtocoloZ68_(r), d = INICIO_Z68_[p];
+    txt = 'Z6–Z8 · por encima del umbral 2, pausas completas';
+    var porque = inicioNorm1_(r['POR QUÉ (cursiva)']);
+    why = 'Por qué aquí: ' + (porque ? inicioPrimeraFrase_(porque, 150).replace(/[.\s]+$/, '') : 'va con ≥48 h de la calidad de carrera y del otro P de la semana') + '. Qué mejora: ' + d[0] + ' · ' + d[1];
+    return { txt: txt, why: why };
+  }
+  if (tipo === 'z5') return { txt: 'Z5 · RPE 8–9' + (rit ? ' · ' + rit.z5 + '/km' : de ? ' · ' + de + '/km' : ''), why: '' };
+  if (tipo === 'z4') return { txt: 'Z4 umbral · RPE 7' + (rit ? ' · ' + rit.z4 + '/km' : de ? ' · ' + de + '/km' : ''), why: '' };
+  if (tipo === 'z2c') return { txt: 'Z2 · RPE 2–3' + (rit ? ' · ' + rit.z2[0] + '–' + rit.z2[1] + '/km' : ''), why: '' };
+  if (tipo === 'erg') return { txt: 'Z2 · RPE 2–3 · sin impacto', why: '' };
+  if (tipo === 'tec') return { txt: 'RPE ≤6, calidad', why: '' };
+  if (tipo === 'fab') {
+    var sec = inicioSecciones_(r.CONTENIDO), pc = null, hayMetcon = sec.some(function (s) { return s.metcon; }), hayFuerza = false, skill = /SKILL|ACCESSOR/.test(norm(r['TÍTULO'] || ''));
+    sec.forEach(function (s) { if (s.metcon || /^B/.test(s.letra)) return; if (/WEIGHTLIFTING|STRENGTH|FUERZA|OLYMPIC/.test(norm(s.titulo)) || s.letra === 'C') { hayFuerza = true; var q = inicioPct_(s.lineas.join('\n') + ' ' + sec.filter(function (x) { return new RegExp('^' + s.letra + '\\.\\d').test(x.letra); }).map(function (x) { return x.titulo + x.lineas.join('\n'); }).join('\n')); if (q) pc = pc ? { min: Math.min(pc.min, q.min), max: Math.max(pc.max, q.max) } : q; } });
+    var partes = [];
+    if (pc) partes.push((hayMetcon ? 'Fuerza ' : '') + (pc.min === pc.max ? pc.max : pc.min + '–' + pc.max) + ' % RM');
+    else if (hayFuerza) partes.push('Fuerza: carga exigente, sin fallo (RIR ≥1)');
+    var rr = String(r.INTENSIDAD || '').match(/RPE\s*([\d≈/–-]+|Z2)/i);
+    if (rr) partes.push((hayMetcon || pc ? 'Metcon ' : '') + 'RPE ' + rr[1]);
+    if (!partes.length) partes.push('RPE ≤6, calidad');
+    if (skill && !rr && !pc) partes = ['RPE ≤6, calidad'];
+    return { txt: partes.join(' · '), why: '' };
+  }
+  // extras sin tipo claro: lo que dice la fila, limpio
+  if (/Z2/i.test(rpe)) return { txt: 'Z2 · RPE 2–3', why: '' };
+  if (/T[ée]cnic|Calidad/i.test(rpe)) return { txt: 'RPE ≤6, calidad', why: '' };
+  return { txt: rpe || 'RPE ≤6, calidad', why: '' };
+}
+
+// ---------- DN-29-04 · claves para exprimir la sesión ----------
+var INICIO_CLAVE1_ = {
+  z68: 'Pausas completas: cada serie al mismo nivel que la primera; si cae la potencia, para.',
+  z5: 'Ritmo de vVO₂ constante: la última repetición igual de rápida que la primera; si cae, para.',
+  z4: 'Ritmo de umbral estable, respirando controlado; sin salir rápido.',
+  z2c: 'Conversación fluida: si no puedes hablar, baja el ritmo.',
+  erg: 'Cadencia estable y respiración nasal: Z2 de verdad, sin picos.',
+  tec: 'Calidad sobre cantidad: para antes de que la técnica se rompa.',
+  fab: 'Reparte el esfuerzo: series y rondas parejas, sin gastarlo todo al principio.',
+  extra: 'Dosis breve y limpia: técnica primero, sin buscar fallo.',
+  mov: ''
+};
+/** Dos claves base por sesión: la regla fija del tipo + lo más útil de INTERFERENCIAS / POR QUÉ del bloque. */
+function inicioClavesBase_(bloques) {
+  var c1 = '', c2 = '';
+  var principal = bloques.filter(function (b) { return b.tipo !== 'mov'; })[0]; if (!principal) return [];
+  c1 = INICIO_CLAVE1_[principal.tipo] || INICIO_CLAVE1_.extra;
+  if (principal.tipo === 'fab') {
+    var c = inicioNorm1_(principal.r.CONTENIDO).toLowerCase();
+    if (/metcon/.test(c) && /\d+\s*%/.test(c)) c1 = 'Fuerza: sube carga con recepción sólida; el metcon, ritmo sostenible desde la primera ronda.';
+    else if (/metcon/.test(c)) c1 = 'Metcon: ritmo sostenible desde la primera ronda y descansos cortos pero planificados.';
+    else if (/\d+\s*%/.test(c)) c1 = 'Fuerza: cada serie con recepción sólida y descansos completos; sin fallo.';
+  }
+  for (var i = 0; i < bloques.length && !c2; i++) {
+    var r = bloques[i].r;
+    if (bloques[i].tipo === 'mov') continue;
+    c2 = inicioPrimeraFrase_(r.INTERFERENCIAS || '', 150) || inicioPrimeraFrase_(r['POR QUÉ (cursiva)'] || '', 150);
+  }
+  if (!c2) c2 = 'Llega descansado: calienta el patrón antes de subir carga o ritmo.';
+  return [c1, c2];
+}
+function inicioClavesIA_(items) {
+  // items: [{k, titulo, esquema, intensidad, base:[c1,c2]}] → { k: [c1,c2] } con UNA llamada a Gemini (gratis); si falla, {}
+  var out = {}; if (!items.length || String(leerConfig_().inicio_gemini || 'Sí') === 'No' || typeof geminiLlamar_ !== 'function') return out;
+  var lista = items.map(function (x) { return x.k + ' | ' + x.titulo + ' | ' + x.esquema + ' | ' + x.intensidad + ' | base: ' + x.base.join(' / '); }).join('\n');
+  var g = null;
+  try {
+    g = geminiLlamar_('Eres entrenador de CrossFit y HYROX. Para cada sesión de abajo escribe EXACTAMENTE 2 claves breves (máx. 110 caracteres cada una), concretas y accionables, para exprimirla (ritmo, ejecución, descanso, qué cuidar). ' +
+      'Parte de la base dada, mejórala sin inventar cargas ni datos que no estén. Responde SOLO un JSON {"clave":["clave 1","clave 2"]} usando las claves k exactas, sin markdown.\n\n' + lista, 900, 0.3);
+  } catch (e) { g = { ok: false }; }
+  if (!g || !g.ok || !String(g.texto || '').trim()) return out;
+  try {
+    var t = String(g.texto).replace(/```json|```/g, ''), j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+    Object.keys(j).forEach(function (k) { var a = j[k]; if (a && a.length >= 2 && String(a[0]).trim() && String(a[1]).trim()) out[k] = [String(a[0]).trim().slice(0, 160), String(a[1]).trim().slice(0, 160)]; });
+  } catch (e2) { Logger.log('INICIO claves IA: ' + e2); }
+  return out;
+}
+
+// ---------- combustible ----------
+function inicioNutriSemana_(lunes) {
+  var out = {};
+  try {
+    if (typeof nutriSemana_ === 'function') {
+      var r = nutriSemana_(lunes) || {}, d = r.dias || r;
+      Object.keys(d).forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && d[k] && d[k].kcal != null) out[k] = d[k]; });
+    }
+  } catch (e) { Logger.log('INICIO nutri: ' + e); }
+  return out;
+}
+function inicioCombustibleTxt_(iso, nutri) {
+  var n = nutri && nutri[iso];
+  if (n) return Math.round(n.kcal) + ' kcal · H ' + Math.round(n.H) + ' g · P ' + Math.round(n.P) + ' g · G ' + Math.round(n.G) + ' g' + (n.tipo ? ' (' + n.tipo + ')' : '');
+  try {
+    var c = combustibleDia_(iso, pesoKg_()), t = (c.items[0] || {}).t || '', h = (t.match(/Hidratos [^·(]+\(([^)]*)\)/) || [])[0];
+    return (c.titulo ? String(c.titulo).split(' · ')[0] + ' · ' : '') + (h ? h.replace(/\s+/g, ' ').trim() : 'hidratos según el día') + ' · hidrátate y recupera';
+  } catch (e) { return '—'; }
+}
+
+// ---------- carga sRPE ----------
+function inicioRpeDe_(r, tipo) {
+  var m = String(r.INTENSIDAD || '').match(/RPE\s*[≈~]?\s*(\d+(?:[.,]\d+)?)(?:\s*\/\s*(\d+))?/i);
+  if (m) { var a = parseFloat(m[1].replace(',', '.')), b = m[2] ? parseFloat(m[2]) : a; return (a + b) / 2; }
+  if (/Z2/i.test(String(r.INTENSIDAD || '')) && tipo !== 'z68') return 3;
+  return { mov: 2, z2c: 3, erg: 3, tec: 4.5, z4: 7, z5: 8.5, z68: 9, fab: 6.5, extra: 5 }[tipo] || 5;
+}
+function inicioMinDe_(r, tipo) {
+  var m = parseFloat(String(r.MIN || '').replace(',', '.')); if (m > 0) return m;
+  var t = String(r.CONTENIDO || ''), cap = (t.match(/(?:TIME CAP|AMRAP|EMOM)[^\d]{0,12}(\d+)\s*['′]/i) || [])[1];
+  if (tipo === 'fab') { var fuerza = /WEIGHTLIFTING|STRENGTH|\d+\s*%/i.test(t), metcon = /METCON/i.test(t); return (fuerza ? 25 : 0) + (metcon ? (cap ? +cap + 3 : 15) : 0) || 15; }
+  return 20;
+}
+/** sRPE (RPE × min, UA) de una semana: lo hecho (registro) manda sobre lo previsto. */
+function inicioCargaSemana_(lunes, plan, registro) {
+  var fin = sumarDias(lunes, 6), reg = {}, dias = {};
+  (registro || []).forEach(function (x) { if (x.ID_PLAN && x.HECHO !== 'No') reg[x.ID_PLAN] = x; });
+  (plan || []).forEach(function (r) {
+    var d = celdaIso_(r.FECHA); if (!d || d < lunes || d > fin || !/^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO)) return;
+    var tipo = inicioTipo_(r), x = reg[r.ID], rpe = x && parseFloat(String(x.RPE || '').replace(',', '.')) > 0 ? parseFloat(String(x.RPE).replace(',', '.')) : inicioRpeDe_(r, tipo),
+      min = x && parseFloat(String(x.MIN_REAL || '').replace(',', '.')) > 0 ? parseFloat(String(x.MIN_REAL).replace(',', '.')) : inicioMinDe_(r, tipo);
+    var o = dias[d] = dias[d] || { ua: 0, min: 0 }; o.ua += rpe * min; o.min += min;
+  });
+  var tot = 0, min = 0; Object.keys(dias).forEach(function (k) { tot += dias[k].ua; min += dias[k].min; });
+  return { dias: dias, total: Math.round(tot), min: Math.round(min) };
+}
+function inicioSemaforo_(total, media) {
+  if (!(media > 0) || !(total > 0)) return { txt: '— sin referencia', pct: null };
+  var p = (total - media) / media, pct = Math.round(p * 100);
+  return { pct: pct, txt: (p > 0.15 ? '🔴 ' : p > 0.05 ? '🟡 ' : '🟢 ') + (pct > 0 ? '+' : '') + pct + ' % vs media 4 sem.' + (p > 0.15 ? ' (sube >15 %: vigila la recuperación)' : '') };
+}
+
+// ---------- huellas por día (botón «Aprobar día» solo si el día cambió) ----------
+function inicioMd5_(s) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s)).slice(0, 12); }
+function inicioFilasDia_(plan, iso) {
+  return plan.filter(function (r) { return celdaIso_(r.FECHA) === iso && !/^(SUSTITUIDO|OCULTO|PROPUESTA|PROPUESTA · NO HACER|NO HACER|CANCELADO|SIN HUECO)$/.test(r.ESTADO); })
+    .sort(function (a, b) { var ta = a.TURNO === 'AM' ? 0 : 1, tb = b.TURNO === 'AM' ? 0 : 1; return ta !== tb ? ta - tb : ordenNum_(a.ORDEN) - ordenNum_(b.ORDEN); });
+}
+/** Huella del contenido de un día (BORRADOR y PROGRAMADO cuentan igual: aprobar la semana no «cambia» los días). */
+function inicioHuellaDia_(plan, iso) {
+  return inicioMd5_(inicioFilasDia_(plan, iso).map(function (r) { return [r.ID, r.TURNO, ordenNum_(r.ORDEN), r['TÍTULO'], r.CONTENIDO, r.INTENSIDAD, r.MIN, r['CÓDIGOS']].join('~'); }).join('|'));
+}
+function inicioHuellasLeer_(lunes) { try { return JSON.parse(String(leerConfig_()['inicio_huellas_' + lunes] || '{}')) || {}; } catch (e) { return {}; } }
+/** Lo que necesita la app para el botón «Aprobar día»: días cambiados desde la última aprobación. null si INICIO aún no aplica a esa semana. */
+function inicioEstado_(lunes) {
+  if (lunes < inicioDesde_()) return null;
+  var h = inicioHuellasLeer_(lunes);
+  if (!Object.keys(h).length) return { aprobada: false, cambiados: {} };
+  var plan = listar_(HOJAS.PLAN), cam = {};
+  for (var k = 0; k < 7; k++) { var iso = sumarDias(lunes, k); if (h[iso] !== undefined && h[iso] !== inicioHuellaDia_(plan, iso)) cam[iso] = 1; }
+  return { aprobada: true, cambiados: cam };
+}
+
+// ---------- una fila de día ----------
+function inicioSegs_(t, i) { return { t: String(t), i: !!i }; }
+/** Sesiones (AM / PM) de un día con todo lo calculado. */
+function inicioSesionesDia_(iso, ctx) {
+  var filas = inicioFilasDia_(ctx.plan, iso), out = [];
+  ['AM', 'PM'].forEach(function (tu) {
+    var bl = filas.filter(function (r) { return (r.TURNO === 'AM' ? 'AM' : 'PM') === tu; }).map(function (r) {
+      var tipo = inicioTipo_(r), tr = inicioTierBloque_(r, ctx.tiersCod);
+      return { r: r, tipo: tipo, esq: tipo === 'mov' ? 'Warm-up diario' + (r.MIN ? ' (' + r.MIN + '′)' : '') : inicioEsquemaBloque_(r), inten: inicioIntensidad_(r, ctx.ritmos), tier: tr.tier, carencias: tr.carencias };
+    });
+    if (!bl.length) return;
+    var tier = ''; bl.forEach(function (b) { if (b.tipo !== 'mov') tier = inicioMejorTier_(tier, b.tier); });
+    var princ = bl.filter(function (b) { return b.tipo !== 'mov'; });
+    var cods = {}; bl.forEach(function (b) { codigosDe_(b.r['CÓDIGOS']).forEach(function (c) { cods[c] = 1; }); });
+    out.push({ k: tu, bloques: bl, tier: tier, solo_mov: !princ.length, cods: Object.keys(cods),
+      titulo: princ.map(function (b) { return inicioNorm1_(b.r['TÍTULO'] || b.r.BLOQUE).slice(0, 40); }).join(' + ') });
+  });
+  return out;
+}
+/** Objetivos de una sesión: metas (semana y mes) que cubre, con su tier. */
+function inicioObjetivoSesion_(s, ctx) {
+  var cods = {}; s.bloques.forEach(function (b) { if (b.tipo !== 'mov') codigosDe_(b.r['CÓDIGOS']).forEach(function (c) { cods[c] = 1; }); });
+  var vistos = {}, lista = [];
+  ctx.metasTodas.forEach(function (m) {
+    if (!codigosDe_(m.codigos).some(function (c) { return cods[c]; })) return;
+    var t = inicioTierPrioridad_(m.prioridad), k = m.estimulo; if (vistos[k]) return; vistos[k] = 1;
+    lista.push({ t: t, txt: m.estimulo, falta: !m.cubierta });
+  });
+  lista.sort(function (a, b) { return inicioRangoTier_(b.t) - inicioRangoTier_(a.t) || (b.falta - a.falta); });
+  var txt = lista.slice(0, 3).map(function (x) { return '• ' + inicioBonito_(x.txt).replace(/\s*·.*$/, '') + (x.t ? ' (' + x.t + ')' : ''); });
+  if (!txt.length) { var b0 = s.bloques.filter(function (b) { return b.tipo !== 'mov'; })[0]; var p = b0 && inicioPrimeraFrase_(b0.r['POR QUÉ (cursiva)'], 110); if (p) txt = ['• ' + p]; }
+  return txt;
+}
+/**
+ * Calcula la fila de un día. Devuelve celdas como listas de segmentos {t,i} (i = cursiva) para A–G, el ISO y el estado de claves.
+ * opts.ia: tabla ya calculada { 'iso|AM': [c1,c2] } de Gemini (se pide en pintarInicio_, una sola llamada para toda la semana).
+ */
+function inicioFilaDia_(iso, ctx, opts) {
+  opts = opts || {};
+  var ses = inicioSesionesDia_(iso, ctx), dn = diaDe_(iso), cabDia = dn + ' ' + isoAFecha(iso).slice(0, 5);
+  var hAM = String(ctx.cfg.hora_am || '').trim(), hPM = String(ctx.cfg.hora_pm || '').trim();
+  var A = [inicioSegs_(cabDia)];
+  if (!ses.length) return { iso: iso, cel: [A, [inicioSegs_('—')], [inicioSegs_('Descanso')], [inicioSegs_('—')], [inicioSegs_('Recuperación: sueño, movilidad suave y comida de recuperación')], [inicioSegs_('—')], [inicioSegs_(inicioCombustibleTxt_(iso, ctx.nutri))]], claves: { pend: false, orig: [] }, sesiones: [] };
+  var B = [], C = [], D = [], E = [], F = [], pend = false, orig = [];
+  ses.forEach(function (s, idx) {
+    var et = s.k === 'AM' ? '☀️ AM' : '🌙 PM', hora = s.k === 'AM' ? hAM : hPM, sep = idx ? '\n\n' : '';
+    B.push(inicioSegs_(sep + et + (hora ? ' · ' + hora : '')));
+    C.push(inicioSegs_(sep + et)); D.push(inicioSegs_(sep + et)); E.push(inicioSegs_(sep + et)); F.push(inicioSegs_(sep + et));
+    s.bloques.forEach(function (b) { C.push(inicioSegs_('\n• ' + b.esq));
+      D.push(inicioSegs_('\n• ' + b.inten.txt));
+      if (b.inten.why) D.push(inicioSegs_('\n   ↳ ' + b.inten.why, true)); });
+    E.push(inicioSegs_('\n' + (s.solo_mov ? '• Preparar el cuerpo' : inicioObjetivoSesion_(s, ctx).join('\n') || '• Sesión de apoyo')));
+    if (s.solo_mov) { F.push(inicioSegs_('\n—')); orig.push(s.k + ':nada'); return; }
+    var base = inicioClavesBase_(s.bloques), ss = s.tier === 'SS' || s.tier === 'S', clave = (opts.ia || {})[iso + '|' + s.k];
+    if (ss) {
+      pend = true; orig.push(s.k + ':claude');
+      F.push(inicioSegs_('\n' + INICIO_MARCA_CLAUDE_ + ' · tier ' + s.tier + ': las escribe Claude al programar la semana\n   base: 1) ' + base[0] + ' 2) ' + base[1]));
+    } else if (clave) { orig.push(s.k + ':ia'); F.push(inicioSegs_('\n1) ' + clave[0] + '\n2) ' + clave[1])); }
+    else { orig.push(s.k + ':fija'); F.push(inicioSegs_('\n1) ' + base[0] + '\n2) ' + base[1])); }
+  });
+  return { iso: iso, cel: [A, B, C, D, E, F, [inicioSegs_(inicioCombustibleTxt_(iso, ctx.nutri))]], claves: { pend: pend, cl: pend, orig: orig }, sesiones: ses };
+}
+function inicioTextoPlano_(segs) { return segs.map(function (s) { return s.t; }).join(''); }
+function inicioRico_(segs) {
+  var txt = inicioTextoPlano_(segs), b = SpreadsheetApp.newRichTextValue().setText(txt), pos = 0, hay = false;
+  var it = SpreadsheetApp.newTextStyle().setItalic(true).build();
+  segs.forEach(function (s) { if (s.i && s.t) { b.setTextStyle(pos, pos + s.t.length, it); hay = true; } pos += s.t.length; });
+  return b.build();
+}
+
+// ---------- contexto y lecturas ----------
+function inicioCtx_(lunes) {
+  var cfg = leerConfig_(), plan = listar_(HOJAS.PLAN), M = metasDe_(lunes), metasTodas = M.semana.metas.concat(M.mes.metas);
+  return { lunes: lunes, cfg: cfg, plan: plan, M: M, metasTodas: metasTodas, tiersCod: inicioTiersCodigos_(metasTodas.map(function (m) { return { prioridad: m.prioridad, codigos: m.codigos }; })),
+    ritmos: inicioRitmos_(), nutri: inicioNutriSemana_(lunes) };
+}
+/** Una sola llamada a Gemini por semana para las sesiones que NO son de tier SS/S. */
+function inicioClavesSemanaIA_(ctx, isos) {
+  var items = [];
+  isos.forEach(function (iso) { inicioSesionesDia_(iso, ctx).forEach(function (s) {
+    if (s.solo_mov || s.tier === 'SS' || s.tier === 'S') return;
+    var base = inicioClavesBase_(s.bloques);
+    items.push({ k: iso + '|' + s.k, titulo: s.titulo, esquema: s.bloques.filter(function (b) { return b.tipo !== 'mov'; }).map(function (b) { return b.esq; }).join(' ; ').slice(0, 220), intensidad: s.bloques.map(function (b) { return b.inten.txt; }).join(' ; ').slice(0, 120), base: base });
+  }); });
+  return inicioClavesIA_(items);
+}
+
+// ---------- bloques 2, 3 y 4 ----------
+function inicioFaseCiclo_(lunes) {
+  try { var c = fabrikSemana_(lunes).fabrik; c = c && c.ciclo; if (c && c.actual >= 0) { var f = c.fases[c.actual]; return String(f.nombre || '').replace(/\s+/g, ' ').trim() + (c.semana ? ' · semana ' + c.semana + ' de ' + f.semanas : ''); } } catch (e) {}
+  return '—';
+}
+function inicioFaseOp_(lunes) {
+  try {
+    var op = opSemana_(lunes); if (!op || !op.cfg || !op.cfg.activo) return 'Modo operación inactivo';
+    var nom = []; Object.keys(op.dias).sort().forEach(function (iso) { var f = op.dias[iso]; var n = f.clave === 'NORMAL' ? 'Normal' : (f.nombre || f.clave); if (nom.indexOf(n) < 0) nom.push(n); });
+    var d0 = op.cfg.d0 || op.cfg.prevista, dif = d0 ? opDif_(d0, lunes) : null;
+    return nom.join(' → ') + (d0 ? ' · operación ' + isoAFecha(d0) + (op.cfg.d0 ? '' : ' (prevista)') + (dif != null ? ' · ' + (dif > 0 ? 'faltan ' + dif + ' d desde el lunes' : dif === 0 ? 'D0 el lunes' : 'D+' + (-dif)) : '') : '');
+  } catch (e) { return '—'; }
+}
+function inicioDiasMeta_(m) {
+  return (m.dias || []).map(function (x) { var k = (new Date(x.iso + 'T12:00:00Z').getUTCDay() + 6) % 7; return DIAS_CORTO_[k] + ' ' + x.turno; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ');
+}
+function inicioCarencias_(ctx) {
+  var filas = [];
+  ctx.M.semana.metas.concat(ctx.M.mes.metas.filter(function (m) { return !m.cubierta; })).forEach(function (m) {
+    var t = inicioTierPrioridad_(m.prioridad); if (t !== 'SS' && t !== 'S') return;
+    var amb = ctx.M.semana.metas.indexOf(m) >= 0 ? 'sem' : 'mes', n = Math.round(m.programado * 10) / 10;
+    filas.push({ t: t, car: String(m.prioridad || '').replace(/\s*·\s*(SS|S|A)\s*$/, ''), est: m.estimulo + ' [' + amb + ']', dias: inicioDiasMeta_(m) || '—', est2: (m.cubierta ? '✓ programado ' : '✗ falta · ') + n + '/' + m.meta, cubierta: m.cubierta, orden: m.orden });
+  });
+  return filas.sort(function (a, b) { return inicioRangoTier_(b.t) - inicioRangoTier_(a.t) || (a.cubierta - b.cubierta) || a.orden - b.orden; }).slice(0, 30);
+}
+function inicioObjetivos_(ctx) {
+  var pend = ctx.M.semana.metas.filter(function (m) { return !m.cubierta; }).sort(function (a, b) { return inicioRangoTier_(inicioTierPrioridad_(b.prioridad)) - inicioRangoTier_(inicioTierPrioridad_(a.prioridad)) || a.orden - b.orden; });
+  var out = pend.slice(0, 3).map(function (m) { var t = inicioTierPrioridad_(m.prioridad); return m.estimulo + ' (' + Math.round(m.programado * 10) / 10 + '/' + m.meta + ')' + (t ? ' · ' + t : ''); });
+  if (out.length < 3) { var men = ctx.M.mes.metas.filter(function (m) { return !m.cubierta && ['SS', 'S'].indexOf(inicioTierPrioridad_(m.prioridad)) >= 0; }).sort(function (a, b) { return a.pProg - b.pProg; });
+    men.slice(0, 3 - out.length).forEach(function (m) { out.push(m.estimulo + ' (mes ' + Math.round(m.programado * 10) / 10 + '/' + m.meta + ')'); }); }
+  return out.length ? out : ['Semana cubierta: mantener la calidad y recuperar bien'];
+}
+function inicioCargaBloque_(ctx) {
+  var reg = listar_(HOJAS.REGISTRO), semana = inicioCargaSemana_(ctx.lunes, ctx.plan, reg), prev = [];
+  for (var k = 1; k <= 4; k++) { var c = inicioCargaSemana_(sumarDias(ctx.lunes, -7 * k), ctx.plan, reg); if (c.total > 0) prev.push(c.total); }
+  var media = prev.length ? prev.reduce(function (a, b) { return a + b; }, 0) / prev.length : 0;
+  return { semana: semana, media: Math.round(media), sem: inicioSemaforo_(semana.total, media) };
+}
+function inicioPrevision_(ctx) {
+  var out = [], d0 = ''; try { var oc = opCfg_(); d0 = oc.d0 || oc.prevista || ''; } catch (e) {}
+  var focos = String(ctx.cfg['biblia_focos_' + ctx.lunes.slice(0, 7)] || ctx.cfg.biblia_focos || '').trim();
+  [1, 2].forEach(function (n) {
+    var l = sumarDias(ctx.lunes, 7 * n), fin = sumarDias(l, 6), lin = [], fab = ctx.plan.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= l && d <= fin && inicioEsFabrik_(r) && !/^(SUSTITUIDO|OCULTO)$/.test(r.ESTADO); }).length, fsub = null;
+    try { fsub = fabrikSemana_(l).fabrik; } catch (e) {}
+    lin.push('Fabrik: ' + (fab ? fab + ' bloques ya en el plan' : fsub ? 'subido, aún sin cargar en el plan' : 'aún no subido · previsto'));
+    var M = metasDe_(l), pend = M.mes.metas.filter(function (m) { return !m.cubierta && inicioRangoTier_(inicioTierPrioridad_(m.prioridad)) >= 2; }).sort(function (a, b) { return inicioRangoTier_(inicioTierPrioridad_(b.prioridad)) - inicioRangoTier_(inicioTierPrioridad_(a.prioridad)) || a.pProg - b.pProg; });
+    lin.push('Carencias a trabajar (mes · previsto): ' + (pend.slice(0, 4).map(function (m) { return inicioBonito_(m.estimulo) + ' ' + inicioTierPrioridad_(m.prioridad) + ' (falta ' + Math.max(0, Math.round((m.meta - m.programado) * 10) / 10) + ')'; }).join(' · ') || 'mes cubierto'));
+    if (focos) lin.push('Foco de la BIBLIA del mes: ' + focos);
+    var evs = eventosEntre_(l, fin).map(function (e) { return e.EVENTO + ' (' + String(e.INICIO).slice(0, 5) + ')'; });
+    if (evs.length) lin.push('Eventos: ' + evs.join(' · '));
+    try { var op = opSemana_(l); if (op && op.enModo) lin.push('Modo operación: ' + inicioFaseOp_(l)); } catch (e) {}
+    if (d0) { var dif = opDif_(d0, l);   // días desde el lunes de esa semana hasta la operación
+      if (dif >= 7 && dif <= 13) lin.push('⚠ Semana PREVIA a la operación (' + isoAFecha(d0) + '): cierra lo pendiente y llega fresco; nada que arriesgue la fecha');
+      else if (dif >= 0 && dif <= 6) lin.push('⚠ Semana de la operación (' + isoAFecha(d0) + '): entra en el modo operación, solo lo autorizado');
+      else if (dif < 0 && dif >= -13) lin.push('Modo operación (D+' + (-dif) + ' al empezar la semana): solo lo autorizado por la clínica'); }
+    out.push({ etiqueta: 'Semana +' + n + ' · ' + isoAFecha(l).slice(0, 5) + '–' + isoAFecha(fin).slice(0, 5) + ' · PREVISTO', lineas: lin });
+  });
+  return out;
+}
+
+// ---------- feedback de la semana (DN-29-27) ----------
+function inicioNum_(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? 0 : n; }
+function inicioDatosFeedback_(lunes) {
+  var fin = sumarDias(lunes, 6), enS = function (r) { var d = celdaIso_(r.FECHA); return d && d >= lunes && d <= fin; };
+  var plan = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && r.ESTADO === 'PROGRAMADO'; }), reg = listar_(HOJAS.REGISTRO).filter(enS), car = [], notas = [], chq = [];
+  try { car = listar_(HOJAS.CARRERA).filter(enS); } catch (e) {}
+  try { notas = listar_(HOJAS.NOTAS).filter(enS); } catch (e) {}
+  try { chq = listar_(HOJAS.CHEQUEO).filter(enS); } catch (e) {}
+  var hechos = reg.filter(function (r) { return r.HECHO === 'Sí' || r.HECHO === 'Parcial'; }), no = reg.filter(function (r) { return r.HECHO === 'No'; }), rpes = reg.map(function (r) { return inicioNum_(r.RPE); }).filter(Boolean);
+  var carga = inicioCargaSemana_(lunes, listar_(HOJAS.PLAN), listar_(HOJAS.REGISTRO)), M = metasDe_(lunes);
+  return { plan: plan, reg: reg, car: car, notas: notas, chq: chq, hechos: hechos, no: no, rpeMedio: rpes.length ? Math.round(rpes.reduce(function (a, b) { return a + b; }, 0) / rpes.length * 10) / 10 : 0, carga: carga, M: M };
+}
+/** Resumen numérico sin IA (siempre disponible). */
+function inicioResumenNumerico_(lunes, D) {
+  var km = D.car.reduce(function (a, r) { return a + inicioNum_(r['DISTANCIA (km)']); }, 0), cub = D.M.semana.cubiertas + '/' + D.M.semana.total;
+  var l = ['Registrado: ' + D.hechos.length + ' bloques hechos' + (D.no.length ? ' · ' + D.no.length + ' sin hacer' : '') + ' de ' + D.plan.length + ' programados.'];
+  if (D.rpeMedio) l.push('RPE medio ' + D.rpeMedio + ' · carga ' + D.carga.total + ' UA (' + D.carga.min + '′).');
+  if (D.car.length) l.push('Carrera: ' + D.car.length + ' sesiones · ' + Math.round(km * 10) / 10 + ' km.');
+  l.push('Metas de la semana cubiertas: ' + cub + '.');
+  var cm = D.reg.filter(function (r) { return String(r.FEEDBACK || r.NOTAS || '').trim(); }).slice(0, 3).map(function (r) { return '«' + String(r.FEEDBACK || r.NOTAS).slice(0, 80) + '»'; });
+  if (cm.length) l.push('Tus comentarios: ' + cm.join(' · '));
+  return l.join(' ');
+}
+/** Gemini analiza feedback y resultados y deja un texto breve y útil; si falla, el resumen numérico. Guarda en CONFIG y en Motor › INFORMES. */
+function inicioFeedbackSemana_(lunes, opts) {
+  lunes = lunesDe_(lunes); opts = opts || {};
+  var D = inicioDatosFeedback_(lunes), num = inicioResumenNumerico_(lunes, D), texto = '', modelo = 'sin IA', g = null;
+  var detalle = D.reg.slice(0, 40).map(function (r) { return [r.FECHA, r.BLOQUE, r.HECHO, r.RPE ? 'RPE ' + r.RPE : '', r.MIN_REAL ? r.MIN_REAL + '′' : '', r.RESULTADO || '', String(r.FEEDBACK || r.NOTAS || '').slice(0, 160)].filter(Boolean).join(' · '); }).join('\n');
+  var carr = D.car.slice(0, 10).map(function (r) { return [r.FECHA, r['SESIÓN'], r.TIPO, r['DISTANCIA (km)'] ? r['DISTANCIA (km)'] + ' km' : '', r['RITMO MEDIO (/km)'], r['FC MEDIA'] ? 'FC ' + r['FC MEDIA'] : '', r.RPE ? 'RPE ' + r.RPE : '', String(r.SENSACIONES || '').slice(0, 100)].filter(Boolean).join(' · '); }).join('\n');
+  var nb = D.notas.slice(0, 10).map(function (r) { return r.BLOQUE + ': ' + String(r['MIS NOTAS'] || '').slice(0, 120); }).join('\n');
+  if (opts.ia !== false && typeof geminiLlamar_ === 'function' && String(leerConfig_().inicio_gemini || 'Sí') !== 'No' && (D.reg.length || D.car.length)) {
+    try {
+      g = geminiLlamar_('Eres entrenador de CrossFit y HYROX de un atleta RX. Analiza SOLO los datos de su semana (' + isoAFecha(lunes) + ') y escribe un feedback breve, útil y de calidad en español, texto plano sin markdown, máximo 110 palabras, en 3 frases: ' +
+        '1) lo mejor de la semana, 2) lo que hay que vigilar (fatiga, bloques no hechos, resultados flojos), 3) un ajuste concreto para la semana que viene. No inventes datos que no estén abajo.\n\n' +
+        'RESUMEN NUMÉRICO: ' + num + '\nBLOQUES REGISTRADOS Y FEEDBACK:\n' + (detalle || '—') + '\nCARRERA:\n' + (carr || '—') + '\nNOTAS DE BLOQUE:\n' + (nb || '—'), 700, 0.4);
+    } catch (e) { g = { ok: false }; }
+  }
+  if (g && g.ok && String(g.texto || '').trim()) { texto = String(g.texto).replace(/[*#`]/g, '').replace(/\s*\n\s*/g, ' ').trim(); modelo = g.modelo || 'Gemini'; }
+  else texto = 'Resumen sin IA: ' + num;
+  var rec = { t: ahora_(), texto: texto.slice(0, 1500), modelo: modelo };
+  MEMO = null;
+  ponerConfig_('inicio_feedback_' + lunes, JSON.stringify(rec), 'Feedback semanal (INICIO y Motor › INFORMES)');
+  try { var mes = 'semana ' + lunes; if (!listar_(HOJAS.INFORMES).some(function (r) { return String(r.MES) === mes; })) anadirFila_(HOJAS.INFORMES, { FECHA: isoAFecha(hoyIso_()), MES: mes, TEXTO: texto.slice(0, 40000), MODELO: modelo }); } catch (eI) { Logger.log('INFORMES: ' + eI); }
+  MEMO = null;
+  return rec;
+}
+function inicioFeedbackLeer_(lunes) { try { return JSON.parse(String(leerConfig_()['inicio_feedback_' + lunes] || 'null')); } catch (e) { return null; } }
+/** Domingo 21:30: feedback de la semana en curso → Motor › INFORMES y bloque 3 de INICIO. */
+function feedbackSemanalDomingo() { return conSalud_('feedbackSemanalDomingo', function () { var l = lunesDe_(hoyIso_()), r = inicioFeedbackSemana_(l); try { inicioPintarFeedback_(l, r); } catch (e) { Logger.log('INICIO feedback: ' + e); } return r; }); }
+function inicioPintarFeedback_(lunes, rec) {
+  var sh = miLibro_().getSheetByName(HOJAS.INICIO); if (!sh) return false;
+  if (String(leerConfig_().inicio_semana || '') !== lunes) return false;
+  var col = sh.getRange(1, 1, Math.max(1, sh.getLastRow()), 1).getValues(), fila = 0;
+  for (var i = 0; i < col.length; i++) if (/^3 · FEEDBACK/.test(String(col[i][0]))) { fila = i + 2; break; }
+  if (!fila) return false;
+  sh.getRange(fila, 1).setValue(inicioFeedbackTexto_(rec, lunes)); return true;
+}
+function inicioFeedbackTexto_(rec, lunes) { return rec && rec.texto ? rec.texto + '  — ' + (rec.modelo || '') + ' · ' + rec.t : 'Aún sin feedback: se genera el domingo a las 21:30 con lo que hayas registrado esta semana (' + isoAFecha(lunes).slice(0, 5) + ').'; }
+
+// ---------- pintar la hoja ----------
+function inicioHoja_() {
+  var ss = miLibro_(), sh = ss.getSheetByName(HOJAS.INICIO);
+  if (!sh) { sh = ss.insertSheet(HOJAS.INICIO, 0); }
+  return sh;
+}
+function inicioEscribirDia_(sh, fila, f) {
+  var plano = f.cel.map(inicioTextoPlano_);
+  sh.getRange(fila, 1, 1, INICIO_COLS_).setValues([plano]);
+  [3, 4, 5, 6].forEach(function (c) { var segs = f.cel[c - 1]; sh.getRange(fila, c).setRichTextValue(inicioRico_(segs)); });
+}
+function inicioFormatoDia_(sh, fila0, n) {
+  var rg = sh.getRange(fila0, 1, n, INICIO_COLS_);
+  rg.setWrap(true).setVerticalAlignment('top').setBorder(true, true, true, true, true, true, '#d0d3d9', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(fila0, 1, n, 1).setFontWeight('bold').setBackground('#fff7e0');
+  sh.getRange(fila0, 2, n, 1).setBackground('#f4f5f7');
+  sh.getRange(fila0, 6, n, 1).setBackground('#eef7ee');
+  sh.getRange(fila0, 7, n, 1).setBackground('#fff2e6');
+}
+/** Pinta la semana completa. forzar=true ignora la comprobación de «revisión sin cambios» (DN-29-32). */
+function pintarInicio_(lunes, opts) {
+  opts = opts || {}; lunes = lunesDe_(lunes || hoyIso_());
+  if (lunes < inicioDesde_() && !opts.forzar) return { ok: true, omitido: 'anterior a ' + inicioDesde_() };
+  return conMemo_(function () {
+    var ctx = inicioCtx_(lunes), isos = [], huellas = {}, k;
+    for (k = 0; k < 7; k++) { isos.push(sumarDias(lunes, k)); huellas[isos[k]] = inicioHuellaDia_(ctx.plan, isos[k]); }
+    var rev = inicioMd5_(JSON.stringify(huellas) + '|' + JSON.stringify(ctx.metasTodas.map(function (m) { return [m.id, m.programado, m.realizado, m.meta]; })) + '|' + JSON.stringify(ctx.nutri) + '|v1');
+    var cfg = ctx.cfg, sh0 = miLibro_().getSheetByName(HOJAS.INICIO);
+    if (!opts.forzar && sh0 && String(cfg.inicio_semana || '') === lunes && String(cfg['inicio_rev_' + lunes] || '') === rev) return { ok: true, omitido: 'sin cambios (revisión igual)' };   // DN-29-32
+    var ia = {}; if (opts.ia !== false) { try { ia = inicioClavesSemanaIA_(ctx, isos); } catch (e) { Logger.log('INICIO IA: ' + e); } }
+    // claves que Claude ya escribió a mano: si el día no cambió, se respetan
+    var prev = {}; if (sh0 && String(cfg.inicio_semana || '') === lunes) { try { prev = inicioLeerClavesPrevias_(sh0); } catch (e) {} }
+    var sh = inicioHoja_(), Cd = inicioCarencias_(ctx), obj = inicioObjetivos_(ctx), carga = inicioCargaBloque_(ctx), prevn = inicioPrevision_(ctx);
+    var fb = inicioFeedbackLeer_(lunes), fbTxt = fb ? inicioFeedbackTexto_(fb, lunes) : (inicioFeedbackLeer_(sumarDias(lunes, -7)) ? 'Semana pasada · ' + inicioFeedbackTexto_(inicioFeedbackLeer_(sumarDias(lunes, -7)), sumarDias(lunes, -7)) : inicioFeedbackTexto_(null, lunes));
+    try { sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart(); } catch (eB) {}
+    sh.clear(); sh.setConditionalFormatRules([]);
+    var W = INICIO_COLS_, filas = [], tipos = {}, fila = function (r, t) { r = r.slice(0, W); while (r.length < W) r.push(''); filas.push(r); if (t) tipos[filas.length] = t; return filas.length; };
+    var fin = sumarDias(lunes, 6);
+    fila(['INICIO · SEMANA ' + isoAFecha(lunes).slice(0, 5) + '–' + isoAFecha(fin).slice(0, 5) + ' · S' + numSemana_(lunes), '', '', '', '', '', 'Pintado ' + ahora_()], 'titulo');
+    fila(['Semana', isoAFecha(lunes) + ' – ' + isoAFecha(fin), 'Fase del ciclo Fabrik', inicioFaseCiclo_(lunes), 'Modo operación', inicioFaseOp_(lunes), ''], 'info');
+    fila(['']);
+    fila(['1 · DÍA A DÍA'], 'seccion');
+    fila(['Día', 'Turno / hora', 'Sesión esquematizada', 'Intensidad a buscar', 'Objetivo', 'Claves para exprimirla (2 por sesión)', 'Combustible'], 'cab');
+    var filaDias = filas.length + 1, filasDia = [];
+    isos.forEach(function (iso) {
+      var f = inicioFilaDia_(iso, ctx, { ia: ia }), pv = prev[iso];
+      if (pv && f.claves.pend && pv.h === huellas[iso] && pv.cl && pv.txt && pv.txt.indexOf('⟳') < 0) { f.cel[5] = [inicioSegs_(pv.txt)]; f.claves.pend = false; f.claves.respetadas = true; }   // Claude ya las escribió
+      f.huella = huellas[iso]; filasDia.push(f); fila(f.cel.map(inicioTextoPlano_).concat([]), 'dia');
+    });
+    fila(['']);
+    fila(['2 · ESQUEMA DE LA SEMANA'], 'seccion');
+    var fObj = fila(['Objetivos de la semana (máx. 3)', obj.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n')], 'obj');
+    fila(['']);
+    fila(['Tier', 'Carencia', 'Estímulo', 'Día', 'Estado'], 'cab');
+    if (!Cd.length) fila(['—', 'Sin carencias SS/S pendientes']);
+    Cd.forEach(function (x) { fila([x.t, x.car, x.est, x.dias, x.est2], x.cubierta ? 'ok' : 'falta'); });
+    fila(['']);
+    fila(['Carga sRPE (RPE × min)', 'UA', 'Min', '', 'Semáforo'], 'cab');
+    isos.forEach(function (iso) { var c = carga.semana.dias[iso]; fila([diaDe_(iso), c ? Math.round(c.ua) : 0, c ? Math.round(c.min) : 0]); });
+    fila(['TOTAL SEMANA', carga.semana.total, carga.semana.min, 'media 4 sem.: ' + (carga.media || '—'), carga.sem.txt], 'total');
+    fila(['']);
+    var fFb = fila(['3 · FEEDBACK DE LA SEMANA'], 'seccion'); fila([fbTxt], 'fb');
+    fila(['']);
+    fila(['4 · PREVISIÓN +1 Y +2 SEMANAS (lo no programado va como «previsto»)'], 'seccion');
+    var fPrev = []; prevn.forEach(function (p) { fila([p.etiqueta], 'sub'); fPrev.push(fila([p.lineas.map(function (x) { return '• ' + x; }).join('\n')], 'prev')); });
+    if (sh.getMaxRows() < filas.length + 5) sh.insertRowsAfter(sh.getMaxRows(), filas.length + 5 - sh.getMaxRows());
+    if (sh.getMaxColumns() < 9) sh.insertColumnsAfter(sh.getMaxColumns(), 9 - sh.getMaxColumns());
+    sh.getRange(1, 1, filas.length, W).setValues(filas.map(function (r) { return r.map(celdaSegura_); }));
+    // formato por tipo de fila
+    var col = { titulo: ['#121212', '#ffffff', 'bold'], seccion: ['#ff7a1a', '#ffffff', 'bold'], cab: ['#2b2b2b', '#ffffff', 'bold'], sub: ['#f4f5f7', '#000000', 'bold'], info: ['#fff7e0', '#000000', 'bold'], total: ['#f4f5f7', '#000000', 'bold'], ok: ['#e0f5e6', '#000000', 'normal'], falta: ['#ffe6d9', '#000000', 'normal'], obj: ['#fff7e0', '#000000', 'normal'], fb: ['#eef4ff', '#000000', 'normal'], prev: ['#f3eefe', '#000000', 'normal'] };
+    var bg = [], fc = [], fw = [];
+    for (var f = 1; f <= filas.length; f++) { var kk = col[tipos[f]] || ['#ffffff', '#000000', 'normal']; bg.push(new Array(W).fill(kk[0])); fc.push(new Array(W).fill(kk[1])); fw.push(new Array(W).fill(kk[2])); }
+    sh.getRange(1, 1, filas.length, W).setBackgrounds(bg).setFontColors(fc).setFontWeights(fw).setVerticalAlignment('top').setWrap(true);
+    sh.getRange(1, 1).setFontSize(14).setWrap(false);
+    [95, 95, 300, 270, 200, 340, 220].forEach(function (w, j) { sh.setColumnWidth(j + 1, w); });
+    sh.getRange(fObj, 2, 1, W - 1).mergeAcross(); sh.getRange(fFb + 1, 1, 1, W).mergeAcross();
+    fPrev.forEach(function (r) { sh.getRange(r, 1, 1, W).mergeAcross(); });
+    var alto = function (txt, ancho) { return Math.max(1, String(txt).split('\n').reduce(function (a, l) { return a + Math.ceil((l.length || 1) / ancho); }, 0)) * 16 + 6; };   // las celdas combinadas no se autoajustan
+    sh.setRowHeight(fObj, alto(obj.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n'), 150)); sh.setRowHeight(fFb + 1, alto(fbTxt, 190));
+    fPrev.forEach(function (r, i) { sh.setRowHeight(r, alto(prevn[i].lineas.map(function (x) { return '• ' + x; }).join('\n'), 190)); });
+    // días: rich text (cursiva en el porqué de Z6–Z8), bordes y marcas internas H (ISO) e I (huella y estado de claves)
+    filasDia.forEach(function (f, i) {
+      var r = filaDias + i; inicioEscribirDia_(sh, r, f);
+      sh.getRange(r, 8, 1, 2).setValues([[f.iso, JSON.stringify({ h: f.huella, pend: f.claves.pend, cl: f.claves.cl, o: f.claves.orig })]]);
+    });
+    inicioFormatoDia_(sh, filaDias, 7);
+    sh.getRange(filaDias, 6, 7, 1).setWrap(true);
+    sh.setFrozenRows(5); sh.setTabColor('#ff7a1a');
+    try { sh.hideColumns(8, 2); } catch (e) {}
+    // estado
+    MEMO = null;   // la caché de lecturas no debe ocultar claves recién creadas (ponerConfig_ duplicaría la fila)
+    ponerConfig_('inicio_semana', lunes, 'Semana que muestra la pestaña INICIO');
+    ponerConfig_('inicio_rev_' + lunes, rev, 'Revisión de la semana con la que se pintó INICIO (si no cambia, no se repinta)');
+    ponerConfig_('inicio_huellas_' + lunes, JSON.stringify(huellas), 'Huella de cada día en la última aprobación de INICIO (botón «Aprobar día»)');
+    try { var ss = miLibro_(); if (ss.getSheets()[0] !== sh) { ss.setActiveSheet(sh); ss.moveActiveSheet(1); } } catch (e) {}
+    var pend = filasDia.filter(function (f) { return f.claves.pend; }).map(function (f) { return f.iso; });
+    return { ok: true, lunes: lunes, filas: filas.length, claudePendiente: pend, ia: Object.keys(ia).length };
+  });
+}
+/** Lee las claves que hay ahora en INICIO (por día) para no pisar lo que escribió Claude. */
+function inicioLeerClavesPrevias_(sh) {
+  var out = {}, v = sh.getRange(INICIO_F_DIAS_, 1, 7, 9).getValues();
+  v.forEach(function (r) { var iso = String(r[7] || ''); if (!iso) return; var j = {}; try { j = JSON.parse(String(r[8] || '{}')); } catch (e) {} out[iso] = { h: j.h, pend: j.pend, cl: j.cl, txt: String(r[5] || '') }; });
+  return out;
+}
+/** Tras aprobar la semana / cargar extras / cargar Fabrik: pinta INICIO sin romper la acción que lo llama. */
+function inicioTras_(lunes, forzar) {
+  try { var r = pintarInicio_(lunes, { forzar: !!forzar }); return r; } catch (e) { Logger.log('INICIO: ' + e); return { ok: false, error: String(e && e.message || e) }; }
+}
+
+// ---------- «Aprobar día»: recalcula SOLO la fila de ese día (DN-29-01 con cambio) ----------
+function diaAprobar_(iso) {
+  iso = celdaIso_(iso); if (!iso) throw new Error('fecha_no_valida');
+  var lunes = lunesDe_(iso), cfg = leerConfig_(), sh = miLibro_().getSheetByName(HOJAS.INICIO);
+  if (!sh || String(cfg.inicio_semana || '') !== lunes) { var rp = pintarInicio_(lunes, { forzar: true }); return { ok: true, repintada: true, pintado: rp, iso: iso }; }
+  var fila = 0, col = sh.getRange(INICIO_F_DIAS_, 8, 7, 1).getValues();
+  for (var i = 0; i < 7; i++) if (String(col[i][0]) === iso) { fila = INICIO_F_DIAS_ + i; break; }
+  if (!fila) { var rp2 = pintarInicio_(lunes, { forzar: true }); return { ok: true, repintada: true, pintado: rp2, iso: iso }; }
+  return conMemo_(function () {
+    var ctx = inicioCtx_(lunes), plan = ctx.plan, huella = inicioHuellaDia_(plan, iso), ia = {};
+    try { ia = inicioClavesSemanaIA_(ctx, [iso]); } catch (e) { Logger.log('INICIO IA día: ' + e); }
+    var f = inicioFilaDia_(iso, ctx, { ia: ia }); f.huella = huella;
+    var viejo = {}; try { viejo = JSON.parse(String(sh.getRange(fila, 9).getValue() || '{}')); } catch (eV) {}
+    var textoViejo = String(sh.getRange(fila, 6).getValue() || '');
+    if (f.claves.pend && viejo.h === huella && viejo.cl && textoViejo && textoViejo.indexOf('⟳') < 0) { f.cel[5] = [inicioSegs_(textoViejo)]; f.claves.pend = false; f.claves.respetadas = true; }   // el día no cambió y Claude ya escribió las claves
+    inicioEscribirDia_(sh, fila, f);
+    sh.getRange(fila, 8, 1, 2).setValues([[iso, JSON.stringify({ h: huella, pend: f.claves.pend, cl: f.claves.cl, o: f.claves.orig })]]);
+    var h = inicioHuellasLeer_(lunes); h[iso] = huella; MEMO = null; ponerConfig_('inicio_huellas_' + lunes, JSON.stringify(h), 'Huella de cada día en la última aprobación de INICIO (botón «Aprobar día»)');
+    var nutri = null;
+    try { if (typeof nutriRecalcDia_ === 'function') { nutri = nutriRecalcDia_(iso); if (nutri && nutri.kcal != null) sh.getRange(fila, 7).setValue(inicioCombustibleTxt_(iso, (function () { var o = {}; o[iso] = nutri; return o; })())); } } catch (eN) { Logger.log('nutriRecalcDia_: ' + eN); }
+    return { ok: true, iso: iso, fila: fila, claudePendiente: f.claves.pend, nutri: nutri };
   });
 }

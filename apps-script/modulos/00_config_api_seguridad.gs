@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.34.1',
+  VERSION: '0.35.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -212,6 +212,7 @@ function accion_(a, body, user) {
       case 'inicio_pintar': return json_({ ok: true, inicio: pintarInicio_(body.lunes, { forzar: true }) });   // v0.35 · Claude lo llama al programar la semana
       case 'inicio_feedback': var ifb = inicioFeedbackSemana_(body.lunes || hoyIso_()); try { inicioPintarFeedback_(lunesDe_(body.lunes || hoyIso_()), ifb); } catch (eF) {} return json_({ ok: true, feedback: ifb });
       case 'pedir_claude': pedirClaude_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver || body.lunes) });
+      case 'nutri': case 'nutri_aprobar': case 'nutri_peso': case 'nutri_feedback': case 'nutri_marcar': case 'nutri_config': return json_(nutriApi_(a, body));   // v0.35 · asistente nutricional (18_nutricion.gs)
     }
     return json_({ ok: false, error: 'accion_desconocida' });
   }
