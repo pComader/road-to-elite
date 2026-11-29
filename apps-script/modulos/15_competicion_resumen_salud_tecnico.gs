@@ -163,7 +163,7 @@ function preguntasSemanales_(lunes) {
 }
 function ultimoInforme_() {
   try {
-    var l = listar_(HOJAS.INFORMES).filter(function (r) { return String(r.TEXTO || '').trim(); }); if (!l.length) return null;
+    var l = listar_(HOJAS.INFORMES).filter(function (r) { return String(r.TEXTO || '').trim() && String(r.MODELO || '') !== 'uso'; });   // v0.35 · el resumen de uso de la app (MODELO «uso») no es un informe de entrenamiento if (!l.length) return null;
     l.sort(function (a, b) { var x = celdaIso_(a.FECHA) || '', y = celdaIso_(b.FECHA) || ''; return x < y ? -1 : x > y ? 1 : a._fila - b._fila; });
     var u = l[l.length - 1]; return { fecha: celdaIso_(u.FECHA) || '', texto: u.TEXTO };
   } catch (e) { return null; }

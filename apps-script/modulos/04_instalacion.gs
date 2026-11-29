@@ -52,6 +52,10 @@ function configurarSin_() {
   try { MEMO = null; logc_('OK · Sync con la app de Gabi (cada hora, en revisarAvisos): ' + prepararSyncGabi_()); } catch (e) { logc_('AVISO · Sync Gabi: ' + e); }
   try { logc_('OK · LESIONES · ADAPTACIONES: ' + prepararLesiones_() + ' propuestas nuevas (apruébalas en Road to Elite · Motor)'); } catch (e) { logc_('AVISO · Lesiones: ' + e); }
   try { logc_('OK · Motor: ' + prepararMotor_()); } catch (e) { logc_('AVISO · Motor: ' + e); }
+  // v0.35 · uso de la app: pestañas «USO · APP» y «SALUD · LENTOS» en el Motor + usoMensual() el día 1 de cada mes a las 03:10 (orden del menú → APP · CONFIG › menu_orden)
+  try { logc_('OK · Uso y tareas lentas: ' + prepararUsoSalud_()); } catch (e) { logc_('AVISO · Uso y tareas lentas: ' + e); }
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoMensual') borrarDisp_(t); });
+  reintentar_(function () { return ScriptApp.newTrigger('usoMensual').timeBased().onMonthDay(1).atHour(3).nearMinute(10).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
   logc_('OK · Estímulos sembrados: ' + sembrarEstimulos_() + ' (0 = ya estaban)');
   logc_('OK · Biblioteca Z6–Z8 y sesiones Q: ' + sembrarBiblioteca_() + ' sesiones nuevas (0 = ya estaban)');
   logc_('OK · Metas nuevas de competición (Z6–Z8 integrado, DU, front squat, burpees, hang snatch/clean): ' + sembrarMetasV12_());

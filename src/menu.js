@@ -24,37 +24,77 @@
       '<section class="me"><div class="who big">P</div><div><b>Pablo</b><div class="hint">' + esc(S.email || '') + '</div></div></section>';
     var L = function (id, ico, txt, cls) { return '<button class="set-link' + (cls ? ' ' + cls : '') + '" type="button" id="' + id + '"><span class="set-ico">' + ico + '</span>' + txt + '<span class="go">›</span></button>'; };
     var grupo = function (t, cuerpo) { return '<details class="set-grupo" open><summary>' + esc(t) + '</summary><div class="set-grupo-b">' + cuerpo + '</div></details>'; };
-    html += grupo('Semana', L('ir-reest', '🔀', 'Reestructurar · viaje, reorganizar, competi', 'reest-link') + L('ir-hoja', '☰', 'Hoja de la semana · bloques') + L('ir-reprogramar', '↻', 'Reprogramar semana · recoloca lo automático desde hoy') + L('ir-extras', '⊕', 'Extras semana en curso') +
-      L('ir-calendario', '▦', 'Calendario de eventos') + L('ir-cobertura', '%', 'Estímulos semana y mes · carrera'));
-    html += grupo('Rendimiento', L('ir-rendimiento', '📈', 'Rendimiento · indicadores, ritmos y Strava') + L('ir-resumen', '🗓', 'Resumen del lunes') + L('ir-aprendizaje', '🧠', 'Aprendizaje · deathnote y lo aprendido') +
-      (d.op ? L('ir-operacion', '🩺', 'Modo operación' + (d.op.activo ? ' · ' + esc(d.op.nombre || 'activo') : ' · apagado')) : ''));
-    html += grupo('Competición', L('ir-competis', '🏆', 'Competis · España y Europa · seguimiento'));
     var pend = (d.pendientes || []);
-    html += seccion('s-pend', 'Pendientes', htmlPendientes(pend), pend.length ? String(pend.length) : '', '↺');
     var gabiL = Array.isArray(S._gabi) ? S._gabi : [], gabiN = gabiL.filter(function (a) { return !a.leido; }).length;
-    html += seccion('s-gabi', 'Avisos de Gabi', htmlAvisosGabi(gabiL), gabiN ? String(gabiN) : '', '📣');
-    html += seccion('s-avisos', 'Avisos de tests y competiciones', htmlAvisosEventos(d), '', '⏱');
-    html += seccion('s-marcas', 'Mis marcas', htmlMarcas(d), '', '◆');
-    html += seccion('s-wods', 'WODs de referencia y guardados', '<div id="wods-body"><div class="hint">Cargando…</div></div>', '', '★');
-    html += seccion('s-semana', 'Esta semana', htmlResumenSemana(d), hechos ? hechos + ' registrados' : '', '✓');
-    html += seccion('s-salud', 'Salud de la app', '<div id="salud-body"><div class="hint">Cargando…</div></div>', '', '♥');
-    html += '<details class="set-mas" id="s-mas"><summary>Más</summary><div class="set-grupo-b">';
-    html += seccion('s-desc', '% Descuentos', '<div id="desc-body"><div class="hint">Cargando…</div></div>', '', '%');
-    html += seccion('s-webs', 'Mis webs', '<div id="webs-body"><div class="hint">Cargando…</div></div>', '', '↗');
-    html += seccion('s-videos', 'Vídeos de ejercicios', '<input id="vid-q" class="inp" placeholder="Buscar ejercicio…" autocomplete="off"><div id="vid-body" class="pr-list"></div>', String((S.videos || []).length), '▶');
+    var lb = leer('rte-unidad') === 'lb';
+    // v0.35 · DN-29-13: «Marcas» va siempre primero (lista + registrar marca); el resto, por uso según menu_orden (APP · CONFIG, lo calcula usoMensual());
+    //   Apariencia, Cerrar sesión y la versión van siempre al final; lo que no se usa en 60 días baja al grupo «Más».
+    //   k = clave de uso («menu:k»), g = grupo de origen (el orden de siempre si aún no hay menu_orden), fijo = nunca baja a «Más» (tiene avisos).
+    var OPS = [
+      { k: 'reest', g: 'Semana', h: L('ir-reest', '🔀', 'Reestructurar · viaje, reorganizar, competi', 'reest-link') },
+      { k: 'hoja', g: 'Semana', h: L('ir-hoja', '☰', 'Hoja de la semana · bloques') },
+      { k: 'reprogramar', g: 'Semana', h: L('ir-reprogramar', '↻', 'Reprogramar semana · recoloca lo automático desde hoy') },
+      { k: 'extras', g: 'Semana', h: L('ir-extras', '⊕', 'Extras semana en curso') },
+      { k: 'calendario', g: 'Semana', h: L('ir-calendario', '▦', 'Calendario de eventos') },
+      { k: 'cobertura', g: 'Semana', h: L('ir-cobertura', '%', 'Estímulos semana y mes · carrera') },
+      { k: 'rendimiento', g: 'Rendimiento', h: L('ir-rendimiento', '📈', 'Rendimiento · indicadores, ritmos y Strava') },
+      { k: 'resumen', g: 'Rendimiento', h: L('ir-resumen', '🗓', 'Resumen del lunes') },
+      { k: 'aprendizaje', g: 'Rendimiento', h: L('ir-aprendizaje', '🧠', 'Aprendizaje · deathnote y lo aprendido') }]
+      .concat(d.op ? [{ k: 'operacion', g: 'Rendimiento', h: L('ir-operacion', '🩺', 'Modo operación' + (d.op.activo ? ' · ' + esc(d.op.nombre || 'activo') : ' · apagado')) }] : [])
+      .concat([
+      { k: 'competis', g: 'Competición', h: L('ir-competis', '🏆', 'Competis · España y Europa · seguimiento') },
+      { k: 'pend', g: '', fijo: pend.length > 0, h: seccion('s-pend', 'Pendientes', htmlPendientes(pend), pend.length ? String(pend.length) : '', '↺') },
+      { k: 'gabi', g: '', fijo: gabiN > 0, h: seccion('s-gabi', 'Avisos de Gabi', htmlAvisosGabi(gabiL), gabiN ? String(gabiN) : '', '📣') },
+      { k: 'avisos', g: '', h: seccion('s-avisos', 'Avisos de tests y competiciones', htmlAvisosEventos(d), '', '⏱') },
+      { k: 'wods', g: '', h: seccion('s-wods', 'WODs de referencia y guardados', '<div id="wods-body"><div class="hint">Cargando…</div></div>', '', '★') },
+      { k: 'semana', g: '', h: seccion('s-semana', 'Esta semana', htmlResumenSemana(d), hechos ? hechos + ' registrados' : '', '✓') },
+      { k: 'salud', g: '', h: seccion('s-salud', 'Salud de la app', '<div id="salud-body"><div class="hint">Cargando…</div></div>', '', '♥') },
+      { k: 'desc', g: 'Más', h: seccion('s-desc', '% Descuentos', '<div id="desc-body"><div class="hint">Cargando…</div></div>', '', '%') },
+      { k: 'webs', g: 'Más', h: seccion('s-webs', 'Mis webs', '<div id="webs-body"><div class="hint">Cargando…</div></div>', '', '↗') },
+      { k: 'videos', g: 'Más', h: seccion('s-videos', 'Vídeos de ejercicios', '<input id="vid-q" class="inp" placeholder="Buscar ejercicio…" autocomplete="off"><div id="vid-body" class="pr-list"></div>', String((S.videos || []).length), '▶') },
+      { k: 'unid', g: 'Más', h: seccion('s-unid', 'Unidades de carga', '<div class="seg" role="group" aria-label="Unidades"><button type="button" data-unidad="kg" aria-pressed="' + !lb + '">kg</button><button type="button" data-unidad="lb" aria-pressed="' + lb + '">lb</button></div>' +
+        '<div class="hint">Para entrenar en un box que va en libras: los % y los discos por lado del timer salen en lb (barra 45 lb). Tus RM siguen guardados en kg.</div>', lb ? 'lb' : 'kg', '⚖') },
+      { k: 'instalar', g: 'Más', h: seccion('s-instalar', 'Instalar la app', htmlInstalar(), '', '↓') },
+      { k: 'push', g: '', h: seccion('s-push', 'Avisos al móvil', htmlAvisos(d), '', '🔔') }])
+      .concat((d.erratas || []).length ? [{ k: 'err', g: '', fijo: true, h: seccion('s-err', 'Avisos de Fabrik', '<ul class="hint">' + d.erratas.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>', String(d.erratas.length), '!') }] : []);
+    var MO = ordenMenu(), principal, mas;
+    if (!MO) { principal = OPS.filter(function (o) { return o.g !== 'Más'; }); mas = OPS.filter(function (o) { return o.g === 'Más'; }); }
+    else {
+      var pos = {}, act = {}; MO.orden.forEach(function (k, i) { pos[k] = i; act[k] = 1; }); (MO.act60 || []).forEach(function (k) { act[k] = 1; });
+      var hay60 = !!MO.desde && MO.desde <= sumarDias(d.hoy, -60);   // solo se manda algo a «Más» si ya hay 60 días de datos de uso
+      var usadas = OPS.filter(function (o) { return pos[o.k] != null; }).sort(function (a, b) { return pos[a.k] - pos[b.k]; }), resto = OPS.filter(function (o) { return pos[o.k] == null; });
+      mas = resto.filter(function (o) { return !o.fijo && (o.g === 'Más' || (hay60 && !act[o.k])); });
+      principal = usadas.concat(resto.filter(function (o) { return mas.indexOf(o) < 0; }));
+    }
+    var pintar = function (lista, conGrupos) {
+      var out = '', i = 0;
+      while (i < lista.length) {
+        var o = lista[i];
+        if (conGrupos && o.g) { var j = i, cuerpo = ''; while (j < lista.length && lista[j].g === o.g) cuerpo += lista[j++].h; out += grupo(o.g, cuerpo); i = j; }
+        else { out += o.h; i++; }
+      }
+      return out;
+    };
+    var htmlMas = function () { return mas.length ? '<details class="set-mas" id="s-mas"><summary>Más</summary><div class="set-grupo-b">' + mas.map(function (o) { return o.h; }).join('') + '</div></details>' : ''; };
+    html += '<section class="set marcas-card" id="s-marcas"><h2 class="set-h"><span class="set-ico">◆</span>Marcas</h2>' + htmlMarcas(d) + '</section>';
+    if (!MO) {   // sin menu_orden: el orden de siempre (con «Más» tras «Salud de la app»)
+      var corte = principal.map(function (o) { return o.k; }).indexOf('salud') + 1;
+      html += pintar(principal.slice(0, corte), true) + htmlMas() + pintar(principal.slice(corte), true);
+    } else html += pintar(principal, false) + htmlMas();
     html += seccion('s-tema', 'Apariencia', '<div class="seg" role="group" aria-label="Tema">' + Object.keys(TEMAS).map(function (k) {
       return '<button type="button" data-tema="' + k + '" aria-pressed="' + (tema === k) + '">' + TEMAS[k] + '</button>'; }).join('') + '</div>' +
       '<div class="hint">Automático sigue el modo claro u oscuro de tu móvil u ordenador.</div>', '', '◐');
-    var lb = leer('rte-unidad') === 'lb';
-    html += seccion('s-unid', 'Unidades de carga', '<div class="seg" role="group" aria-label="Unidades"><button type="button" data-unidad="kg" aria-pressed="' + !lb + '">kg</button><button type="button" data-unidad="lb" aria-pressed="' + lb + '">lb</button></div>' +
-      '<div class="hint">Para entrenar en un box que va en libras: los % y los discos por lado del timer salen en lb (barra 45 lb). Tus RM siguen guardados en kg.</div>', lb ? 'lb' : 'kg', '⚖');
-    html += seccion('s-instalar', 'Instalar la app', htmlInstalar(), '', '↓');
-    html += '</div></details>';
-    html += seccion('s-push', 'Avisos al móvil', htmlAvisos(d), '', '🔔');
-    if ((d.erratas || []).length) html += seccion('s-err', 'Avisos de Fabrik', '<ul class="hint">' + d.erratas.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>', String(d.erratas.length), '!');
     html += '<button class="btn" type="button" id="logout">Cerrar sesión</button><div class="hint" style="text-align:center">Road To Elite · ' + esc(WEB_VERSION) + '</div>';
     $app.innerHTML = html;
     document.getElementById('atras').onclick = volverSemana;
+    // v0.35 · uso: cada opción abierta (enlace o sección que se despliega) suma 1 en «menu:clave»
+    [].forEach.call($app.querySelectorAll('.set-link'), function (b) { b.addEventListener('click', function () { usoContar('menu:' + b.id.replace(/^ir-/, '')); }); });
+    [].forEach.call($app.querySelectorAll('details.set > summary, #s-marcas details > summary'), function (sm) {
+      sm.addEventListener('click', function () {
+        var dt = sm.parentNode, sec = dt.closest('#s-marcas') ? 's-marcas' : dt.id;
+        if (!dt.open && sec) usoContar('menu:' + sec.replace(/^s-/, ''));
+      });
+    });
     document.getElementById('logout').onclick = function () { S.vista = null; salir(); };
     document.getElementById('ir-cobertura').onclick = function () { S.vista = 'cobertura'; render(); window.scrollTo({ top: 0 }); };
     document.getElementById('ir-calendario').onclick = function () { abrirCalendario(); };
@@ -91,6 +131,15 @@
   }
 
   /** Resumen rápido de lo registrado en la semana que se está viendo. */
+  /** menu_orden (APP · CONFIG): { t, desde, orden: [claves por uso en 30 días], act60: [claves con uso en 60 días] }. Se recuerda en el móvil por si aún no ha llegado la configuración. */
+  function ordenMenu() {
+    try {
+      var raw = S.config && S.config.menu_orden;
+      if (raw) guardar('rte-menu-orden', raw); else raw = leer('rte-menu-orden');
+      var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      return o && Array.isArray(o.orden) ? o : null;
+    } catch (e) { return null; }
+  }
   function htmlResumenSemana(d) {
     var reg = d.registro || [];
     if (!reg.length) return '<div class="hint">Aún no has registrado nada esta semana. Usa «Registrar» al final de cada bloque.</div>';
@@ -115,12 +164,8 @@
     var m = (S.user && S.user.marcas) || {};
     var grupos = agruparMarcas(S.misMarcas || []);
     var nombres = Object.keys(grupos).sort();
-    return '<div class="part-lbl">Repeticiones máximas (1RM, kg)</div><div class="hint">Con tus 1RM, los porcentajes de Fabrik se convierten en kilos. Al guardar un 1RM nuevo queda en tu historial.</div>' +
-      '<form id="marcasf"><div class="marks">' + LEVANTAMIENTOS.map(function (l) {
-        var id = 'rm-' + l.replace(/\s/g, '');
-        return '<label for="' + id + '">' + cap(l) + '<input id="' + id + '" data-lev="' + l + '" type="number" inputmode="decimal" min="0" step="0.5" value="' + (m[l] || '') + '" placeholder="kg"></label>';
-      }).join('') + '</div><button class="btn btn-primary" type="submit" id="gm">Guardar 1RM</button></form>' +
-      '<div class="part-lbl" style="margin-top:8px">Historial</div>' +
+    // v0.35 · DN-29-13: primero la lista (historial) y debajo «Registrar marca» (1RM + marca nueva); ya no es un desplegable
+    var lista = '<div class="part-lbl">Historial</div>' +
       (nombres.length ? '<div class="pr-list">' + nombres.map(function (n) {
         var g = grupos[n];
         return '<details class="pr"><summary><b>' + esc(cap(n)) + '</b>' + sparkline(g.lista) + '<span class="pr-best">' + esc(fmtMarca(g.mejor)) + '</span></summary>' +
@@ -128,7 +173,12 @@
             return '<div class="pr-row"><span>' + (x.fecha ? fechaCorta(x.fecha) : '—') + '</span><b>' + esc(fmtMarca(x)) + '</b>' + (x.notas ? '<span class="hint">' + esc(x.notas) + '</span>' : '') +
               '<button type="button" class="x" data-borrar-marca="' + esc(JSON.stringify({ fila: x.fila, c: x.raw })) + '" aria-label="Borrar">×</button></div>';
           }).join('') + '</div></details>';
-      }).join('') + '</div>' : '<div class="hint">Cargando marcas…</div>') +
+      }).join('') + '</div>' : '<div class="hint">Cargando marcas…</div>');
+    var registrar = '<div class="part-lbl">Repeticiones máximas (1RM, kg)</div><div class="hint">Con tus 1RM, los porcentajes de Fabrik se convierten en kilos. Al guardar un 1RM nuevo queda en tu historial.</div>' +
+      '<form id="marcasf"><div class="marks">' + LEVANTAMIENTOS.map(function (l) {
+        var id = 'rm-' + l.replace(/\s/g, '');
+        return '<label for="' + id + '">' + cap(l) + '<input id="' + id + '" data-lev="' + l + '" type="number" inputmode="decimal" min="0" step="0.5" value="' + (m[l] || '') + '" placeholder="kg"></label>';
+      }).join('') + '</div><button class="btn btn-primary" type="submit" id="gm">Guardar 1RM</button></form>' +
       '<form id="prf" class="prf"><datalist id="pr-nombres">' + nombresCatalogo(nombres).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
       '<label for="pr-n">Nueva marca</label><input id="pr-n" list="pr-nombres" maxlength="60" placeholder="Ej. FRAN, 2 K RUN, HYROX, MAX HSPU" required>' +
       '<div class="three"><div><label for="pr-t">Tipo</label><select id="pr-t"><option>Kilos</option><option>Tiempo</option><option>Reps</option><option>Calorías</option><option>Distancia</option></select></div>' +
@@ -137,6 +187,7 @@
       '<div id="pr-tw" hidden><label for="pr-tt-m">Tiempo</label>' + campoTiempo('pr-tt', '') + '</div>' +
       '<input id="pr-nt" maxlength="200" placeholder="Nota (opcional)">' +
       '<button class="btn" type="submit" id="pr-ok">Añadir marca</button></form>';
+    return lista + '<details class="reg-marca" id="s-marcas-reg"><summary class="reg-sum">＋ Registrar marca</summary><div class="reg-body">' + registrar + '</div></details>';
   }
   // v0.33.2 · por la cola sin conexión (antes fallaba sin red); si el servidor no devuelve la lista (en cola / operación repetida) se añade en local
   function guardarMarcaApi(m) {
@@ -1586,57 +1637,6 @@
     if (btn) btn.disabled = false;
     pintar();
   }
-
-
-  // ---------- v0.20 · Competis (copia de COMPETIS PROPUESTAS) con seguimiento en Google Calendar ----------
-  /** v0.24 · texto para compartir una competi por WhatsApp (wa.me abre la app con el mensaje listo; eliges a quién). */
-  function textoCompetiWa(x) {
-    var url = x.WEB || x.WODBUSTER || x.INSTAGRAM || '', ins = x['FECHA INSCRIPCIÓN'] || x['APERTURA INSCRIPCIÓN'];
-    return ['🏆 *' + x.NOMBRE + '*', '📅 ' + x.INICIO + (x.FIN && x.FIN !== x.INICIO ? ' – ' + x.FIN : ''), '📍 ' + [x.CIUDAD, x.PROVINCIA].filter(Boolean).join(', '),
-      x['CATEGORÍAS'] ? '👥 ' + x['CATEGORÍAS'] : '', ins ? '📝 Inscripción: ' + ins : '', x.CLASIFICATORIO ? '🎯 Clasificatorio: ' + x.CLASIFICATORIO : '', x.PRECIO ? '💶 ' + x.PRECIO : '', url ? '🔗 ' + url : ''].filter(Boolean).join('\n');
-  }
-  // v0.26 · Aprendizaje: preguntas (deathnote) sobre tus cambios y lo que ya se ha aprendido
-  function renderAprendizaje() {
-    var A = S.apr, html = cabeceraVista('Aprendizaje', 'Menú');
-    if (!A) {
-      $app.innerHTML = html + '<div class="hint">Cargando…</div>'; document.getElementById('atras').onclick = function () { abrirAjustes(); };
-      api({ action: 'aprendizaje' }).then(ok).then(function (r) { S.apr = r; S.aprR = {}; if (S.vista === 'aprendizaje') render(); }).catch(function (e) { toast(mensajeError(e.message)); });
-      return;
-    }
-    var R = S.aprR = S.aprR || {};
-    html += '<div class="hint">Cada domingo comparo la semana que te propuse con la que hiciste. Tus respuestas pesan más que lo que yo observo: «solo esta vez» borra lo observado; «siempre» lo fija. Contesta todas y pulsa guardar.</div>';
-    html += '<h3 class="sec-t">Deathnote · ' + A.preguntas.length + ' pendientes</h3>';
-    if (!A.preguntas.length) html += '<div class="hint">No hay preguntas pendientes. Llegan el domingo por la noche si has cambiado algo de lo que te propuse.</div>';
-    html += A.preguntas.map(function (q) { var r = R[q.id] || {};
-      return '<section class="dn-q" data-q="' + esc(q.id) + '"><div class="hint">Semana del ' + esc(etqDia(q.lunes)) + ' · ' + esc(q.bloque || '') + '</div><b>' + esc(q.pregunta) + '</b>' +
-        (q.opciones.length ? '<div class="zonas">' + q.opciones.map(function (o) { return '<button type="button" class="zona" data-op="' + esc(o) + '" aria-pressed="' + (r.respuesta === o) + '">' + esc(o) + '</button>'; }).join('') + '</div>' : '') +
-        '<input type="text" data-com placeholder="' + (q.opciones.length ? 'Comentario (opcional): el porqué con tus palabras' : 'Tu respuesta') + '" value="' + esc(r.comentario || '') + '">' +
-        '<button class="btn-ghost" type="button" data-desc>No preguntar esto</button></section>'; }).join('');
-    if (A.preguntas.length) html += '<button class="btn btn-primary" type="button" id="dn-ok">Guardar respuestas</button>';
-    html += '<h3 class="sec-t">Lo aprendido · ' + A.reglas.filter(function (x) { return x.firme; }).length + ' reglas firmes</h3><div class="hint">Peso positivo = lo prefieres; negativo = lo evitas. Las que aún no llegan a ±1,5 son observaciones sueltas y no mueven nada. Con el interruptor «activa» dejas de aplicar una regla sin borrarla.</div>' +
-      (A.reglas.length ? A.reglas.map(function (x) { return '<div class="dn-r" style="opacity:' + (x.activa === false ? 0.4 : x.firme ? 1 : 0.55) + '"><b>' + (x.peso > 0 ? '+' : '') + esc(x.peso) + '</b><span>' + esc(x.texto) + (x.origen === 'respuesta' ? ' ✓' : '') + '</span>' +
-        (x.clave ? '<label class="sw" title="Regla activa"><input type="checkbox" data-regla="' + esc(x.clave) + '"' + (x.activa === false ? '' : ' checked') + '><span>activa</span></label>' : '') + '</div>'; }).join('') : '<div class="hint">Todavía nada: hace falta al menos una semana comparada.</div>') +
-      '<button class="btn" type="button" id="dn-an">Analizar ahora la semana en curso</button>';
-    $app.innerHTML = html; document.getElementById('atras').onclick = function () { abrirAjustes(); };
-    $app.querySelectorAll('.dn-q').forEach(function (sec) { var id = sec.dataset.q;
-      sec.querySelectorAll('[data-op]').forEach(function (b) { b.onclick = function () { var ya = b.getAttribute('aria-pressed') === 'true'; sec.querySelectorAll('[data-op]').forEach(function (y) { y.setAttribute('aria-pressed', 'false'); }); if (!ya) b.setAttribute('aria-pressed', 'true'); R[id] = R[id] || {}; R[id].respuesta = ya ? '' : b.dataset.op; }; });
-      sec.querySelector('[data-com]').oninput = function () { R[id] = R[id] || {}; R[id].comentario = this.value; };
-      sec.querySelector('[data-desc]').onclick = function () { R[id] = { descartar: true }; sec.style.opacity = 0.35; };
-    });
-    $app.querySelectorAll('[data-regla]').forEach(function (c) { c.onchange = function () {
-      c.disabled = true;
-      api({ action: 'regla_activa', clave: c.dataset.regla, activa: c.checked }).then(ok).then(function (r) { S.apr = r; render(); toast(c.checked ? 'Regla activada' : 'Regla desactivada'); }).catch(function (e) { c.checked = !c.checked; c.disabled = false; toast(mensajeError(e.message)); });
-    }; });
-    var okb = document.getElementById('dn-ok');
-    if (okb) okb.onclick = function () {
-      var l = Object.keys(R).map(function (k) { return { id: k, respuesta: R[k].respuesta || '', comentario: R[k].comentario || '', descartar: !!R[k].descartar }; }).filter(function (x) { return x.respuesta || x.comentario || x.descartar; });
-      if (!l.length) { toast('Contesta al menos una'); return; }
-      okb.disabled = true; okb.textContent = 'Guardando…';
-      api({ action: 'deathnote_responder', respuestas: l }).then(ok).then(function (r) { S.apr = r; S.aprR = {}; render(); toast(r.guardadas + ' respuestas aplicadas a la programación'); }).catch(falloApi(okb));
-    };
-    document.getElementById('dn-an').onclick = function () { var b = this; b.disabled = true; b.textContent = 'Analizando…';
-      api({ action: 'aprendizaje_analizar' }).then(ok).then(function (r) { S.apr = r; render(); toast('Análisis: ' + r.resultado); }).catch(falloApi(b)); };
-  }
   // v0.27 · Modo operación capilar: fecha, autorizaciones de la clínica, fases, registro diario, referencias y WOD de la WPD
   function renderOperacion() {
     var V = S.opv, html = cabeceraVista('Modo operación', 'Menú');
@@ -1696,291 +1696,4 @@
     document.getElementById('opw').onsubmit = function (ev) { ev.preventDefault(); var t = val('ow-t'); if (!t) { toast('Pega el WOD'); return; } var b = document.getElementById('ow-ok'); b.disabled = true; b.textContent = 'Analizando…';
       api({ action: 'op_wpd', texto: t, fecha: val('ow-f'), turno: valSeg('ow-tu') || 'AM' }).then(ok).then(function (r) { if (r.semana) aplicarSemana(r.semana); S.opv = null; render();
         toast((r.p ? 'Sustituye ' + r.p + (r.sustituido ? ' («' + r.sustituido + '»)' : '') : 'Sin P: cuenta como intensidad de metcon') + (r.avisos.length ? ' · ⚠ ' + r.avisos[0] : '')); }).catch(falloApi(b)); };
-  }
-  function renderCompetis() {
-    var html = cabeceraVista('Competis', 'Menú');
-    if (!S.competis) {
-      $app.innerHTML = html + '<div class="hint">Cargando competis…</div>';
-      document.getElementById('atras').onclick = function () { abrirAjustes(); };
-      api({ action: 'competis' }).then(ok).then(function (r) { S.competis = r.competis; S._compCopia = r.copia; if (S.vista === 'competis') render(); }).catch(function (e) { toast(mensajeError(e.message)); });
-      return;
-    }
-    // v0.23 · filtros combinables (mismo criterio que la pestaña APP · COMPETIS del Sheet): fechas, ámbito, clasificatorio, niveles, formato, texto
-    var F = S._cf || (S._cf = leer('rte-comp-filtros') || {});
-    ['ambito', 'clasif', 'niveles', 'formatos'].forEach(function (k) { if (!Array.isArray(F[k])) F[k] = []; });
-    var filtro = S._compFiltro || 'proximas', hoyC = (S.data && S.data.hoy) || hoyLocal();
-    var en = function (v, l) { return !l.length || String(v || '').split(/\s*,\s*/).some(function (x) { return l.indexOf(x) >= 0; }); };
-    var tx = norm(F.texto || '').trim();
-    var L = S.competis.filter(function (x) {
-      // v0.33 · ESTADO del buscador: Propuesta / Siguiendo / Inscrito / Descartada
-      if (filtro === 'seguimiento' ? x.SEGUIMIENTO !== 'Sí' : filtro === 'inscritas' ? x.ESTADO !== 'Inscrito' : filtro === 'descartadas' ? x.ESTADO !== 'Descartada' : filtro === 'proximas' && (x._pasada || x.ESTADO === 'Descartada')) return false;
-      if (F.desde && (!x._fin || x._fin < F.desde)) return false;
-      if (F.hasta && (!x._iso || x._iso > F.hasta)) return false;
-      if (F.insDesde && (!x._ins || x._ins < F.insDesde)) return false;
-      if (F.insHasta && (!x._ins || x._ins > F.insHasta)) return false;
-      if (!en(x['ÁMBITO'], F.ambito) || !en(x['CON CLASIFICATORIO'], F.clasif) || !en(x.NIVELES, F.niveles) || !en(x.FORMATO, F.formatos)) return false;
-      if (tx && norm([x.NOMBRE, x.CIUDAD, x.PROVINCIA, x['CATEGORÍAS'], x.NOTAS].join(' ')).indexOf(tx) < 0) return false;
-      return true;
-    });
-    var nAct = ['desde', 'hasta', 'insDesde', 'insHasta', 'texto'].filter(function (k) { return F[k]; }).length + ['ambito', 'clasif', 'niveles', 'formatos'].filter(function (k) { return F[k].length; }).length;
-    var chips = function (k, ops) { return '<div class="dchips">' + ops.map(function (o) { return '<button type="button" data-cfk="' + k + '" data-cfv="' + esc(o) + '" aria-pressed="' + (F[k].indexOf(o) >= 0) + '">' + esc(o) + '</button>'; }).join('') + '</div>'; };
-    var panel = '<details class="cf"' + (S._cfOpen ? ' open' : '') + '><summary>🔎 Filtros' + (nAct ? ' · <b>' + nAct + ' activos</b>' : '') + ' · ' + L.length + ' de ' + S.competis.length + '</summary><div class="exp-body">' +
-      '<div class="two"><div><label for="cf-d">Competi desde</label><input type="date" id="cf-d" value="' + esc(F.desde || '') + '"></div><div><label for="cf-h">hasta</label><input type="date" id="cf-h" value="' + esc(F.hasta || '') + '"></div></div>' +
-      '<div class="two"><div><label for="cf-id">Inscripción desde</label><input type="date" id="cf-id" value="' + esc(F.insDesde || '') + '"></div><div><label for="cf-ih">hasta</label><input type="date" id="cf-ih" value="' + esc(F.insHasta || '') + '"></div></div>' +
-      '<label>Dónde</label>' + chips('ambito', ['Andalucía', 'España', 'Internacional']) +
-      '<label>Clasificatorio</label>' + chips('clasif', ['Sí', 'No', 'Sin dato']) +
-      '<label>Niveles (cualquiera de los marcados)</label>' + chips('niveles', ['Elite', 'RX', 'Advance', 'Intermedio', 'Escalado', 'Rookie', 'Open', 'Máster', 'Teens']) +
-      '<label>Formato</label>' + chips('formatos', ['Individual', 'Parejas', 'Tríos', 'Equipos']) +
-      '<label for="cf-t">Texto</label><input id="cf-t" placeholder="nombre, ciudad, categoría…" value="' + esc(F.texto || '') + '">' +
-      '<div class="hint">Se combinan todos (Y). Dentro de cada grupo de botones vale cualquiera (O). Con fecha de inscripción, solo salen las que tienen fecha.</div>' +
-      '<button class="btn-ghost sm" type="button" id="cf-x">Limpiar filtros</button></div></details>';
-    var lnk = function (u, t) { u = urlSegura(u); return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + t + '</a>' : ''; };
-    html += '<details class="set fichas" id="fichas-d"' + (S._fichasOpen ? ' open' : '') + '><summary>🗂 Mis fichas</summary><div class="set-body" id="fichas-body"><div class="hint">Cargando…</div></div></details>';
-    html += '<section class="me" style="display:block"><div class="seg" id="cp-f">' + [['proximas', 'Próximas'], ['seguimiento', 'Siguiendo'], ['inscritas', 'Inscrito'], ['descartadas', 'Descartadas'], ['todas', 'Todas']].map(function (o) { return '<button type="button" data-cpf="' + o[0] + '" aria-pressed="' + (filtro === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="hint">Las busca cada lunes la app de Gabi (España y Europa) y el buscador de Road To Elite (lunes 15:00): copia las de Gabi, añade las de sus EVENTOS y de calendarios públicos, y completa cada ficha con su web y WODBuster (Gemini gratis). ' + esc(S._compCopia || '') + '</div>' +
-      '<div class="comp-b"><button class="btn-ghost sm" type="button" id="cp-copiar">↻ Actualizar desde la app de Gabi</button><button class="btn-ghost sm" type="button" id="cp-buscar">🔎 Buscar competis ahora</button></div>' + panel + '</section>';
-    html += L.length ? L.map(function (x) {
-      var seg = x.SEGUIMIENTO === 'Sí', est = x.ESTADO || (seg ? 'Siguiendo' : 'Propuesta'), ins = est === 'Inscrito', desc = est === 'Descartada';
-      var fecha = x._porConfirmar ? 'Por confirmar' + (x['ÚLTIMA CONOCIDA'] ? ' · última conocida: ' + x['ÚLTIMA CONOCIDA'] : '') : (x.FECHA || (x.INICIO + (x.FIN && x.FIN !== x.INICIO ? ' – ' + x.FIN : '')));
-      var insI = x['INSCRIPCIÓN INICIO'] || x['FECHA INSCRIPCIÓN'] || x['APERTURA INSCRIPCIÓN'], insF = x['INSCRIPCIÓN FIN'];
-      var fila = function (t, v, pre) { return v ? '<div class="comp-f"><span class="part-lbl">' + t + '</span><div' + (pre ? ' class="pre"' : '') + '>' + esc(v) + '</div></div>' : ''; };
-      var grupos = {}; (x._est || []).forEach(function (e) { (grupos[e.bloque || 'Otros'] = grupos[e.bloque || 'Otros'] || []).push(e); });
-      var estHtml = (x._est || []).length ? '<div class="comp-f"><span class="part-lbl">Bloques por estímulos · marca los que quieras preparar</span>' + Object.keys(grupos).map(function (g) {
-        return '<div class="hint"><b>' + esc(g) + '</b></div>' + grupos[g].map(function (e) { return '<label class="sh-b"><input type="checkbox" data-cest="' + esc(x.ID) + '" value="' + esc(e.c) + '" checked><span>' + esc(e.nombre) + '</span></label>'; }).join('');
-      }).join('') + '<button class="btn sm" type="button" data-cbloq="' + esc(x.ID) + '">⊕ Preparar bloques (semana que viene)</button></div>' : '<div class="hint">Estímulos: sin WODs ni estándares conocidos todavía.</div>';
-      var ficha = '<details class="cf"><summary>🗂 Ficha completa</summary><div class="exp-body">' +
-        fila('Lugar', x.LUGAR || [x.CIUDAD, x.PROVINCIA].filter(Boolean).join(', ')) + fila('Categorías', x['CATEGORÍAS']) + fila('Precios', x.PRECIOS || x.PRECIO) +
-        fila('Estándares', x['ESTÁNDARES'], true) + fila('WODs de ediciones pasadas', x['WODS PASADOS'], true) + estHtml +
-        '<div class="comp-l">' + [lnk(x.WEB, 'Web oficial'), lnk(x.WODBUSTER, 'WODBuster'), lnk(x.INSTAGRAM, 'Instagram'), lnk(x.FUENTE, 'Fuente')].filter(Boolean).join(' · ') + '</div>' +
-        (x.ACTUALIZADO ? '<div class="hint">Ficha actualizada ' + esc(x.ACTUALIZADO) + (x.BUSCADOR ? ' · ' + esc(String(x.BUSCADOR).split(' · ')[0]) : '') + '</div>' : '') +
-        '<button class="btn-ghost sm" type="button" data-cficha="' + esc(x.ID) + '">↻ Completar ficha ahora</button></div></details>';
-      return '<div class="comp' + (seg ? ' on' : '') + (x._pasada || desc ? ' pasada' : '') + '"><div class="comp-h"><b>' + esc(x.NOMBRE) + '</b><span class="tag">' + esc(ins ? '✅ Inscrito' : est) + '</span></div>' +
-        '<div class="comp-tags">' + [x['ÁMBITO'], x['CON CLASIFICATORIO'] === 'Sí' ? '🎯 Clasificatorio' : '', x.NIVELES, x.FORMATO].filter(Boolean).map(function (t) { return '<span class="ctag' + (t === 'Andalucía' ? ' and' : '') + '">' + esc(t) + '</span>'; }).join('') + '</div>' +
-        '<div class="hint">📅 ' + esc(fecha) + ' · 📍 ' + esc(x.LUGAR || [x.CIUDAD, x.PROVINCIA].filter(Boolean).join(', ')) + '</div>' +
-        (insI || insF ? '<div class="hint">📝 Inscripción: ' + esc(insI || '¿?') + (insF ? ' → ' + esc(insF) : '') + (x['INSCRIPCIÓN'] ? ' · ' + esc(x['INSCRIPCIÓN']) : '') + '</div>' : '') +
-        (x.CLASIFICATORIO ? '<div class="hint">🎯 Clasificatorio: ' + esc(x.CLASIFICATORIO) + (x['FECHA CLASIFICATORIO'] ? ' · ' + esc(x['FECHA CLASIFICATORIO']) : '') + (x['CLASIFICATORIO (hecho)'] ? ' · ' + esc(x['CLASIFICATORIO (hecho)']) : '') + '</div>' : '') +
-        (ins && x['GABI INSCRIPCIÓN'] ? '<div class="hint">App de Gabi: ' + esc(x['GABI INSCRIPCIÓN']) + (x['CATEGORÍA ELEGIDA'] ? ' · categoría ' + esc(x['CATEGORÍA ELEGIDA']) : '') + '</div>' : '') +
-        (x.NOTAS ? '<div class="hint"><i>' + esc(x.NOTAS) + '</i></div>' : '') +
-        '<div class="comp-l">' + [lnk(x.WEB, 'Web'), lnk(x.WODBUSTER, 'WODBuster'), lnk(x.INSTAGRAM, 'Instagram')].filter(Boolean).join(' · ') + '</div>' + ficha +
-        '<div class="comp-b">' + (desc ? '<button class="btn sm" type="button" data-cestado="' + esc(x.ID) + '" data-v="Propuesta">↺ Recuperar</button>' :
-          (ins ? '' : '<button class="btn ' + (seg ? '' : 'btn-primary ') + 'sm" type="button" data-cseg="' + esc(x.ID) + '">' + (seg ? 'Quitar seguimiento' : '★ Seguir (al calendario)') + '</button>') +
-          '<button class="btn ' + (ins ? '' : 'btn-primary ') + 'sm" type="button" data-cins="' + esc(x.ID) + '">' + (ins ? '✅ Inscrito · repasar' : '✍ Me inscribo') + '</button>' +
-          '<button class="btn-ghost sm" type="button" data-cestado="' + esc(x.ID) + '" data-v="Descartada">✕ Descartar</button>') +
-        '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(textoCompetiWa(x)) + '">🟢 WhatsApp</a></div></div>';
-    }).join('') : '<div class="empty">No hay competis en esta vista.</div>';
-    $app.innerHTML = html;
-    document.getElementById('atras').onclick = function () { abrirAjustes(); };
-    document.getElementById('fichas-d').addEventListener('toggle', function () { S._fichasOpen = this.open; if (this.open) cargarFichas(); });
-    if (S._fichasOpen) cargarFichas();
-    $app.querySelectorAll('[data-cpf]').forEach(function (b) { b.onclick = function () { S._compFiltro = b.dataset.cpf; render(); }; });
-    var guardaF = function () { guardar('rte-comp-filtros', F); S._cfOpen = true; render(); };
-    $app.querySelector('details.cf').addEventListener('toggle', function () { S._cfOpen = this.open; });
-    $app.querySelectorAll('[data-cfk]').forEach(function (b) { b.onclick = function () { var l = F[b.dataset.cfk], k = l.indexOf(b.dataset.cfv); if (k >= 0) l.splice(k, 1); else l.push(b.dataset.cfv); guardaF(); }; });
-    [['cf-d', 'desde'], ['cf-h', 'hasta'], ['cf-id', 'insDesde'], ['cf-ih', 'insHasta']].forEach(function (p) { document.getElementById(p[0]).onchange = function () { F[p[1]] = this.value || ''; guardaF(); }; });
-    document.getElementById('cf-t').onchange = function () { F.texto = this.value.trim(); guardaF(); };
-    document.getElementById('cf-x').onclick = function () { S._cf = { ambito: [], clasif: [], niveles: [], formatos: [] }; F = S._cf; guardaF(); };
-    document.getElementById('cp-copiar').onclick = function () { var b = this; b.disabled = true; api({ action: 'competis_copiar' }).then(ok).then(function (r) { S.competis = r.competis; S._compCopia = r.copia; render(); toast('Competis actualizadas desde la app de Gabi'); }).catch(falloApi(b)); };
-    // v0.33 · buscador: buscar ahora, completar ficha, descartar/recuperar, «Me inscribo» y preparar bloques por estímulos
-    var trasCompetis = function (r) { S.competis = r.competis; if (r.preguntas) S.data.competisPreguntas = r.preguntas; render(); };
-    document.getElementById('cp-buscar').onclick = function () { var b = this; b.disabled = true; b.textContent = 'Buscando…'; api({ action: 'competis_buscar' }).then(ok).then(function (r) { S._compCopia = r.copia; trasCompetis(r); var x = r.resultado || {}; toast('Buscador: +' + ((x.gabi || 0) + (x.eventos || 0) + (x.calendarios || 0)) + ' nuevas · ' + (x.fichas || 0) + ' fichas'); }).catch(falloApi(b)); };
-    $app.querySelectorAll('[data-cficha]').forEach(function (b) { b.onclick = function () { b.disabled = true; b.textContent = 'Leyendo su web…'; api({ action: 'competi_ficha', id: b.dataset.cficha }).then(ok).then(function (r) { trasCompetis(r); toast('Ficha actualizada'); }).catch(falloApi(b)); }; });
-    $app.querySelectorAll('[data-cestado]').forEach(function (b) { b.onclick = function () { var v = b.dataset.v; b.disabled = true; api({ action: 'competi_estado', id: b.dataset.cestado, estado: v }).then(ok).then(function (r) { trasCompetis(r); toast(v === 'Descartada' ? 'Descartada · fuera de tu calendario' : 'Recuperada como propuesta'); }).catch(falloApi(b)); }; });
-    $app.querySelectorAll('[data-cbloq]').forEach(function (b) { b.onclick = function () {
-      var cods = Array.prototype.slice.call($app.querySelectorAll('[data-cest="' + b.dataset.cbloq + '"]')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
-      if (!cods.length) { toast('Marca al menos un estímulo'); return; }
-      b.disabled = true; api({ action: 'competi_bloques', id: b.dataset.cbloq, codigos: cods }).then(ok).then(function (r) { b.disabled = false; toast(r.n ? r.n + ' bloques pedidos para la semana del ' + etqDia(r.lunes) + ' (refuerzos)' : 'Ya estaban pedidos para esa semana'); }).catch(falloApi(b)); }; });
-    $app.querySelectorAll('[data-cins]').forEach(function (b) { b.onclick = function () {
-      var x = S.competis.filter(function (c) { return c.ID === b.dataset.cins; })[0]; if (!x) return;
-      var cats = String(x['CATEGORÍAS'] || '').split(/\s*[,;\/]\s*/).map(function (c) { return c.replace(/\(.*?\)/g, '').trim(); }).filter(Boolean);
-      abrirHoja('<div class="row"><h2>Me inscribo · ' + esc(x.NOMBRE) + '</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
-        '<form id="cif" class="avf"><div class="hint">Se añade a tu Google Calendar (la competi' + (x._porConfirmar ? ', cuando haya fecha,' : '') + ' y la inscripción de hoy) y a la app de Gabi: la competi entra en tus EVENTOS (solo tu perfil). Si Gabi aún no la ha aprobado en su app, queda pendiente y se reintenta cada lunes. La categoría o el equipo los eliges luego en su app.</div>' +
-        '<label for="ci-cat">Categoría</label>' + (cats.length ? '<select id="ci-cat"><option value="">—</option>' + cats.map(function (c) { return '<option' + (c === x['CATEGORÍA ELEGIDA'] ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' : '<input id="ci-cat" maxlength="60" placeholder="RX, Elite, parejas…" value="' + esc(x['CATEGORÍA ELEGIDA'] || '') + '">') +
-        '<label for="ci-f">Día de la inscripción</label><input type="date" id="ci-f" value="' + esc((S.data && S.data.hoy) || hoyLocal()) + '">' +
-        '<button class="btn btn-primary" type="submit" id="ci-ok">' + (x.ESTADO === 'Inscrito' ? 'Volver a comprobar' : 'Me inscribo') + '</button></form>');
-      document.getElementById('cif').onsubmit = function (ev) { ev.preventDefault(); var bb = document.getElementById('ci-ok'); bb.disabled = true; bb.textContent = 'Inscribiendo…';
-        api({ action: 'competi_inscribir', id: x.ID, categoria: val('ci-cat'), fecha: val('ci-f') }).then(ok).then(function (r) { cerrarHoja(); trasCompetis(r); toast('Inscrito · calendario ✓ · app de Gabi: ' + String(r.gabi || '').split(' · ')[0]); }).catch(falloApi(bb)); };
-    }; });
-    $app.querySelectorAll('[data-cseg]').forEach(function (b) { b.onclick = function () {
-      var x = S.competis.filter(function (c) { return c.ID === b.dataset.cseg; })[0];
-      if (x.SEGUIMIENTO === 'Sí') { b.disabled = true; api({ action: 'competi_seguir', id: x.ID, seguir: false }).then(ok).then(function (r) { S.competis = r.competis; S.data.competisPreguntas = r.preguntas; render(); toast('Quitada del seguimiento y del calendario'); }).catch(falloApi(b)); return; }
-      var aIn = function (v) { var i = aIso(v); return i || ''; };
-      abrirHoja('<div class="row"><h2>Seguir · ' + esc(x.NOMBRE) + '</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
-        '<form id="cpf" class="avf"><div class="hint">Van a tu Google Calendar: la competi (' + esc(x.INICIO) + '), la apertura de inscripción y el clasificatorio. Cuando llegue cada fecha te preguntaré si lo hiciste; si dices que no, se quita todo.</div>' +
-        '<label for="cp-ins">Apertura de inscripción</label><input type="date" id="cp-ins" value="' + esc(aIn(x['FECHA INSCRIPCIÓN'] || x['APERTURA INSCRIPCIÓN'])) + '">' +
-        '<label for="cp-cla">Clasificatorio' + (x.CLASIFICATORIO ? ' (' + esc(x.CLASIFICATORIO) + ')' : '') + '</label><input type="date" id="cp-cla" value="' + esc(aIn(x['FECHA CLASIFICATORIO'])) + '">' +
-        '<div class="hint">Déjalo vacío si no hay o no se sabe aún.</div><button class="btn btn-primary" type="submit" id="cp-ok">Seguir y añadir al calendario</button></form>');
-      document.getElementById('cpf').onsubmit = function (ev) { ev.preventDefault(); var bb = document.getElementById('cp-ok'); bb.disabled = true; bb.textContent = 'Añadiendo…';
-        api({ action: 'competi_seguir', id: x.ID, seguir: true, inscripcion: val('cp-ins'), clasificatorio: val('cp-cla') }).then(ok).then(function (r) { S.competis = r.competis; S.data.competisPreguntas = r.preguntas; cerrarHoja(); render(); toast('En seguimiento · añadida a tu calendario'); }).catch(falloApi(bb)); };
-    }; });
-  }
-
-  // =====================================================================
-  //  v0.29 · MODO SESIÓN, RENDIMIENTO, RESUMEN DEL LUNES, FICHAS, SALUD, FEEDBACK DE AYER
-  // =====================================================================
-  /** Modo sesión: pantalla completa, un bloque cada vez, crono, lb↔kg discreto y valoración al final. */
-  function abrirSesion(i) {
-    var x = S.data.dias[i]; if (!x) return;
-    var lista = bloquesCompartibles(x); if (!lista.length) { toast('Este día no tiene bloques'); return; }
-    var st = { k: 0, t0: 0, acum: 0, corre: false, uni: leer('rte-uni') || 'kg', iv: null };
-    var conv = function (txt) {
-      return esc(txt).replace(/(\d+(?:[.,]\d+)?)(\s?)(kg|lb|lbs)\b/gi, function (m, n, sp, u) {
-        var v = parseFloat(n.replace(',', '.')), es = /kg/i.test(u) ? 'kg' : 'lb';
-        if (es === st.uni) return m;
-        var r = es === 'kg' ? v * 2.20462 : v / 2.20462; return '<b class="conv" title="' + m + '">' + (Math.round(r * 2) / 2) + sp + st.uni + '</b>';
-      });
-    };
-    var mmss = function (s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); };
-    var t = function () { return st.acum + (st.corre ? (Date.now() - st.t0) / 1000 : 0); };
-    var el = document.createElement('div'); el.className = 'ses-full'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Modo sesión');
-    document.body.appendChild(el); document.body.classList.add('ses-on');
-    try { if (el.requestFullscreen) el.requestFullscreen().catch(function () {}); } catch (e) {}
-    var wake = null; try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () {}); } catch (e) {}
-    var cerrar = function () { clearInterval(st.iv); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} try { if (wake) wake.release(); } catch (e) {} el.remove(); document.body.classList.remove('ses-on'); };
-    var pintar = function () {
-      var fin = st.k >= lista.length, b = lista[st.k] || {};
-      var cuerpo = fin ? '<h2>¿Cómo ha ido la sesión?</h2><div class="hint">Se guarda en cada bloque del día que no tenga registro.</div>' +
-          '<div class="seg" role="group" id="ses-res">' + ['Completado', 'A medias', 'No salió'].map(function (r, j) { return '<button type="button" data-sr="' + r + '" aria-pressed="' + (j === 0) + '">' + r + '</button>'; }).join('') + '</div>' +
-          '<label>RPE</label><div class="chips" id="ses-rpe">' + [5, 6, 7, 8, 9, 10].map(function (k) { return '<button type="button" class="rpe-chip" style="--c:' + rpeColor(String(k)) + '" data-srp="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
-          '<textarea class="inp" id="ses-not" rows="3" placeholder="Cargas, parciales, sensaciones (opcional)"></textarea>' +
-          '<button class="btn btn-primary" type="button" id="ses-ok">Guardar y salir</button>'
-        : '<div class="ses-n">' + (st.k + 1) + ' / ' + lista.length + (b.turno === 'AM' ? ' · ☀️ mañana' : '') + '</div><h2>' + esc((b.n ? b.n + ' · ' : '') + b.titulo) + '</h2>' +
-          ejerciciosDe(b, true).map(function (p) { return (p.etiqueta ? '<h3>' + esc(p.etiqueta) + '</h3>' : '') + '<div class="ses-txt">' + p.lineas.map(conv).join('<br>') + '</div>'; }).join('');
-      el.innerHTML = '<div class="ses-top"><button class="btn-ghost" type="button" id="ses-x">✕ Salir</button><button class="ses-uni" type="button" id="ses-uni" aria-label="Cambiar unidades">' + (st.uni === 'kg' ? 'kg' : 'lb') + '</button></div>' +
-        '<div class="ses-body">' + cuerpo + '</div>' +
-        '<div class="ses-crono"><span id="ses-t">' + mmss(t()) + '</span><button class="btn sm" type="button" id="ses-go">' + (st.corre ? '⏸' : '▶') + '</button><button class="btn sm" type="button" id="ses-0">↺</button></div>' +
-        '<div class="ses-nav"><button class="btn" type="button" id="ses-a"' + (st.k ? '' : ' disabled') + '>‹ Anterior</button><button class="btn btn-primary" type="button" id="ses-s"' + (fin ? ' disabled' : '') + '>' + (st.k === lista.length - 1 ? 'Terminar ›' : 'Siguiente ›') + '</button></div>';
-      document.getElementById('ses-x').onclick = cerrar;
-      document.getElementById('ses-uni').onclick = function () { st.uni = st.uni === 'kg' ? 'lb' : 'kg'; guardar('rte-uni', st.uni); pintar(); };
-      document.getElementById('ses-go').onclick = function () { if (st.corre) { st.acum = t(); st.corre = false; } else { st.t0 = Date.now(); st.corre = true; } pintar(); };
-      document.getElementById('ses-0').onclick = function () { st.acum = 0; st.t0 = Date.now(); pintar(); };
-      document.getElementById('ses-a').onclick = function () { st.k = Math.max(0, st.k - 1); pintar(); };
-      document.getElementById('ses-s').onclick = function () { st.k++; pintar(); };
-      if (fin) {
-        el.querySelectorAll('[data-sr]').forEach(function (bb) { bb.onclick = function () { el.querySelectorAll('[data-sr]').forEach(function (y) { y.setAttribute('aria-pressed', String(y === bb)); }); }; });
-        el.querySelectorAll('[data-srp]').forEach(function (bb) { bb.onclick = function () { el.querySelectorAll('[data-srp]').forEach(function (y) { y.classList.toggle('on', y === bb); }); }; });
-        document.getElementById('ses-ok').onclick = function () {
-          var bt = this; bt.disabled = true; bt.textContent = 'Guardando…';
-          var res = (el.querySelector('[data-sr][aria-pressed="true"]') || {}).dataset || {}, rp = (el.querySelector('[data-srp].on') || {}).dataset || {}, nota = document.getElementById('ses-not').value.trim();
-          var hechos = {}; (S.data.registro || []).forEach(function (y) { if (y.FECHA === aTxt(x.iso)) hechos[y.ID_PLAN] = 1; });
-          var pend = lista.filter(function (b) { var id = b.idPlan || b.id; return id && !hechos[id]; });
-          var minutos = Math.round(t() / 60);
-          var cadena = pend.reduce(function (p, b) {
-            var reg = { FECHA: aTxt(x.iso), ID_PLAN: b.idPlan || b.id, BLOQUE: b.titulo, HECHO: res.sr === 'A medias' ? 'Parcial' : res.sr === 'No salió' ? 'Parcial' : 'Sí', RESULTADO: res.sr || 'Completado', RPE: rp.srp || '', FEEDBACK: nota, NOTAS: minutos ? 'Modo sesión · ' + minutos + '′' : 'Modo sesión' };
-            return p.then(function () { return apiGuardar({ action: 'registrar', registro: reg }).then(ok).then(function (r) { S.data.registro = (S.data.registro || []).concat([r.registro || reg]); }); });
-          }, Promise.resolve());
-          cadena.then(function () { cerrar(); render(); toast(pend.length ? 'Sesión guardada en ' + pend.length + ' bloques' : 'Todo estaba ya registrado'); }).catch(falloApi(bt));
-        };
-      }
-    };
-    st.iv = setInterval(function () { var s = document.getElementById('ses-t'); if (s && st.corre) s.textContent = mmss(t()); }, 500);
-    pintar();
-  }
-
-  function guardarFeedbackAyer(btn) {
-    var F = S.fbAy || {}, L = (S.data.feedbackAyer || []).filter(function (e) { return F[e.id] && (F[e.id].res || F[e.id].txt); });
-    if (!L.length) { toast('Marca al menos un resultado'); return; }
-    btn.disabled = true; btn.textContent = 'Guardando…';
-    L.reduce(function (p, e) { var v = F[e.id]; return p.then(function () { return api({ action: 'feedback_extra', id: e.id, fecha: e.fecha, resultado: v.res || '', rpe: v.rpe || '', feedback: v.txt || '' }).then(ok); }); }, Promise.resolve())
-      .then(function () { var ids = L.map(function (e) { return e.id; }); S.data.feedbackAyer = S.data.feedbackAyer.filter(function (e) { return ids.indexOf(e.id) < 0; }); S.fbAy = {}; render(); toast('Gracias · la próxima dosis se ajusta con esto'); })
-      .catch(falloApi(btn));
-  }
-
-  function renderRendimiento() {
-    var R = S.rend, html = cabeceraVista('Rendimiento', 'Menú');
-    var vuelta = function () { document.getElementById('atras').onclick = function () { abrirAjustes(); }; };
-    if (!R) { $app.innerHTML = html + '<div class="hint">Cargando…</div>'; vuelta(); api({ action: 'rendimiento' }).then(ok).then(function (r) { S.rend = r; if (S.vista === 'rendimiento') render(); }).catch(function (e) { toast(mensajeError(e.message)); }); return; }
-    var fl = { mejora: '↑', empeora: '↓', igual: '=' };
-    html += '<section class="card"><h2>Indicadores</h2>' + (R.indicadores || []).map(function (i) {
-      return '<div class="rend-i"><div><b>' + esc(i.nombre) + '</b>' + (i.ultimo ? ' · ' + esc(i.ultimo.txt || i.ultimo.v) + ' <span class="hint">' + esc(i.ultimo.fecha ? diaMes(i.ultimo.fecha) : '') + '</span>' : ' <span class="hint">sin datos</span>') +
-        (i.tendencia ? ' <span class="tend ' + esc(i.tendencia) + '">' + (fl[i.tendencia] || '') + '</span>' : '') + (i.mejor ? ' <span class="hint">· mejor ' + esc(i.mejor.txt || i.mejor.v) + '</span>' : '') + '</div>' +
-        (i.alerta ? '<div class="warn">⚠ ' + esc(i.alerta) + '</div>' : '') +
-        '<div class="rend-f"><input class="inp" data-rv="' + esc(i.clave) + '" placeholder="Nuevo (' + esc(i.unidad || '') + ')"><button class="btn sm" type="button" data-rg="' + esc(i.clave) + '">Guardar</button></div></div>';
-    }).join('') + '</section>';
-    var rt = R.ritmos || {};
-    html += '<section class="card"><h2>Ritmos de carrera</h2><div>' + esc(rt.texto || 'Aún sin ritmos: haz el test de 2 km.') + '</div>' +
-      (rt.propuesta ? '<div class="warn">Propuesta nueva desde tu último test: Z2 ' + esc((rt.propuesta.z2 || []).join('–')) + ' · Z4 ' + esc(rt.propuesta.z4 || '') + ' · Z5 ' + esc(rt.propuesta.z5 || '') + ' /km</div><button class="btn btn-primary sm" type="button" id="rt-ok">Confirmar ritmos</button>' : '') + '</section>';
-    var mu = R.murph || {};
-    html += '<section class="card"><h2>Murph con chaleco</h2><label for="mu-f">Fecha del Murph</label><input type="date" id="mu-f" value="' + esc(mu.fecha || '') + '"><button class="btn sm" type="button" id="mu-ok">Guardar fecha</button>' +
-      (mu.sesiones && mu.sesiones.length ? '<ul>' + mu.sesiones.map(function (s) { return '<li>' + esc(s.fecha ? diaMes(s.fecha) : '') + ' · ' + esc(s.titulo || s.texto || '') + '</li>'; }).join('') + '</ul>' : '<div class="hint">Con la fecha, la app reparte 3 ensayos con chaleco separados por semanas.</div>') + '</section>';
-    html += '<section class="card"><h2>Metcons de referencia</h2>' + ((R.metconsRef || []).length ? (R.metconsRef || []).map(function (m, k) {
-      return '<div class="rend-i"><b>' + esc(m.titulo) + '</b> <span class="hint">' + esc(m.motivo || m.fuente || '') + '</span><div class="rend-f"><input type="date" class="inp" data-rfd="' + k + '"><button class="btn sm" type="button" data-rf="' + k + '">Programar</button></div></div>'; }).join('') : '<div class="hint">Aún no hay referencias.</div>') + '</section>';
-    if ((R.residuo || []).length) html += '<section class="card"><h2>Lo que más cansancio te deja al día siguiente</h2><ul>' + R.residuo.map(function (x) { return '<li>' + esc(x.nombre || x.codigo || '') + (x.delta != null ? ' · +' + esc(x.delta) : '') + '</li>'; }).join('') + '</ul></section>';
-    var gm = R.garmin || {};
-    html += '<section class="card"><h2>Garmin</h2>' + (gm.configurado ? '<div class="hint">Cada mañana trae solo los días con carrera o ergómetro: las carreras a tu registro de carrera y el ergómetro a los datos del bloque.</div>' +
-        (gm.estado ? '<div>' + esc(gm.estado) + '</div>' : '<div class="hint">Aún sin sincronizar.</div>') +
-        '<div class="rend-f"><input type="date" class="inp" id="gm-d" value="' + esc(S.data.hoy) + '"><button class="btn sm" type="button" id="gm-ok">Traer ese día</button></div>'
-      : '<div class="hint">Falta la clave personal de Garmin (gratis): créala en Garmin Connect › Ajustes › Personal API y guárdala en Apps Script › Propiedades del script como GARMIN_KEY.</div>') + '</section>';
-    var sv = R.strava || {};
-    if (sv.configurado || sv.conectado) html += '<section class="card"><h2>Strava</h2>' + (sv.conectado ? '<div>Conectado' + (sv.ultima ? ' · última ' + esc(sv.ultima) : '') + '</div><button class="btn sm" type="button" id="sv-sync">Sincronizar ahora</button>' :
-      sv.url ? '<a class="btn btn-primary sm" target="_blank" rel="noopener" href="' + esc(sv.url) + '">Conectar Strava</a><div class="hint">Requiere la suscripción de Strava. Se abre Strava, autorizas y vuelves.</div>' : '<div class="hint">' + esc(sv.motivo || 'Falta configurar la app de Strava (Client ID y secreto).') + '</div>') + '</section>';
-    $app.innerHTML = html; vuelta();
-    var re = function (p) { return p.then(ok).then(function (r) { if (r.indicadores) S.rend = r; else S.rend = null; render(); return r; }); };
-    $app.querySelectorAll('[data-rg]').forEach(function (b) { b.onclick = function () { var v = $app.querySelector('[data-rv="' + b.dataset.rg + '"]').value.trim(); if (!v) return; b.disabled = true; re(api({ action: 'rendimiento_guardar', clave: b.dataset.rg, valor: v, fecha: aTxt(S.data.hoy) })).then(function () { toast('Guardado'); }).catch(falloApi(b)); }; });
-    var q = function (id) { return document.getElementById(id); };
-    if (q('rt-ok')) q('rt-ok').onclick = function () { var b = this; b.disabled = true; api({ action: 'ritmos_confirmar' }).then(ok).then(function () { S.rend = null; render(); toast('Ritmos confirmados: irán en tus carreras'); }).catch(falloApi(b)); };
-    q('mu-ok').onclick = function () { var b = this; b.disabled = true; api({ action: 'murph_fecha', fecha: q('mu-f').value }).then(ok).then(function () { S.rend = null; render(); toast('Fecha del Murph guardada'); }).catch(falloApi(b)); };
-    $app.querySelectorAll('[data-rf]').forEach(function (b) { b.onclick = function () { var m = R.metconsRef[+b.dataset.rf], iso = $app.querySelector('[data-rfd="' + b.dataset.rf + '"]').value; if (!iso) { toast('Elige el día'); return; } b.disabled = true;
-      api({ action: 'referencia_programar', titulo: m.titulo, texto: m.texto || '', iso: iso, turno: 'PM' }).then(ok).then(function (r) { if (r.semana) aplicarSemana(r.semana); toast('En borrador para el ' + diaMes(iso) + ': apruébalo en Reorganizar/Extras'); }).catch(falloApi(b)); }; });
-    if (q('gm-ok')) q('gm-ok').onclick = function () { var b = this; b.disabled = true; b.textContent = 'Trayendo…'; api({ action: 'garmin_sync', iso: q('gm-d').value }).then(ok).then(function (r) { if (r.ok === false) { toast('Garmin: ' + (r.motivo || 'error')); b.disabled = false; b.textContent = 'Traer ese día'; return; } var d0 = (r.dias || [])[0] || {}; toast(d0.saltado ? 'Ese día no había carrera ni ergómetro en el plan' : (r.carrera || 0) + ' carreras · ' + (r.erg || 0) + ' ergómetro'); S.rend = null; render(); }).catch(falloApi(b)); };
-    if (q('sv-sync')) q('sv-sync').onclick = function () { var b = this; b.disabled = true; api({ action: 'strava_sync' }).then(ok).then(function (r) { toast((r.nuevas || 0) + ' nuevas · ' + (r.actualizadas || 0) + ' actualizadas'); S.rend = null; render(); }).catch(falloApi(b)); };
-  }
-
-  function renderResumenLunes() {
-    var R = S.res, html = cabeceraVista('Resumen del lunes', 'Menú');
-    if (!R) { $app.innerHTML = html + '<div class="hint">Cargando…</div>'; document.getElementById('atras').onclick = function () { abrirAjustes(); }; api({ action: 'resumen_lunes', lunes: S.data.semana }).then(ok).then(function (r) { S.res = r.resumen || {}; if (S.vista === 'resumen') render(); }).catch(function (e) { toast(mensajeError(e.message)); }); return; }
-    var lis = function (l) { return (l || []).length ? '<ul>' + l.map(function (t) { return '<li>' + esc(typeof t === 'string' ? t : (t.nombre ? t.nombre + ' · ' + (t.txt || '') + (t.tendencia ? ' (' + t.tendencia + ')' : '') : JSON.stringify(t))) + '</li>'; }).join('') + '</ul>' : '<div class="hint">—</div>'; };
-    var c = R.cumplimiento || {};
-    html += '<section class="card"><h2>Semana pasada</h2>' + (c.pct != null ? '<div class="big">' + esc(c.pct) + ' %</div><div class="hint">' + esc((c.hechos || 0) + ' de ' + (c.total || 0) + ' bloques') + '</div>' : '') + '</section>' +
-      '<section class="card"><h2>Decisiones de esta semana</h2>' + lis(R.decisiones) + '</section>' +
-      '<section class="card"><h2>Rendimiento</h2>' + lis(R.rendimiento) + '</section>' +
-      ((R.reglas || []).length ? '<section class="card"><h2>Reglas a revisar este mes</h2>' + lis(R.reglas.map(function (r) { return r.texto || r; })) + '<div class="hint">Actívalas o desactívalas en Aprendizaje.</div></section>' : '') +
-      (R.informe ? '<section class="card"><h2>Informe mensual</h2><div class="pre">' + esc(R.informe.texto || R.informe) + '</div></section>' : '') +
-      ((R.listaPreguntas || []).length ? '<section class="card"><h2>Preguntas de la semana</h2>' + lis(R.listaPreguntas) + '</section>' : '');
-    $app.innerHTML = html; document.getElementById('atras').onclick = function () { abrirAjustes(); };
-  }
-
-  function cargarSalud() {
-    var el = document.getElementById('salud-body'); if (!el) return;
-    api({ action: 'salud' }).then(ok).then(function (r) {
-      var s = r.salud || {}, L = s.tareas || s.lista || [];
-      el.innerHTML = (L.length ? L.map(function (t) { return '<div class="salud-i">' + (t.ok === false || t.atrasada ? '🔴' : t.ok === true ? '🟢' : '⚪') + ' <b>' + esc(t.nombre || t.tarea) + '</b> <span class="hint">' + esc([t.ultima, t.atrasada ? 'atrasada' : '', t.msg].filter(Boolean).join(' · ')) + '</span></div>'; }).join('') : '<div class="hint">Sin datos de tareas aún.</div>') +
-        (s.backup && (s.backup.fecha || s.backup.msg) ? '<div class="salud-i">' + (s.backup.ok ? '🟢' : '🔴') + ' <b>Copia de seguridad</b> <span class="hint">' + esc([s.backup.fecha, s.backup.kb != null ? s.backup.kb + ' KB' : '', s.backup.msg].filter(Boolean).join(' · ')) + '</span></div>' : '');
-    }).catch(function () { el.innerHTML = '<div class="err">No se pudo cargar.</div>'; });
-  }
-
-  function cargarFichas() {
-    var el = document.getElementById('fichas-body'); if (!el) return;
-    api({ action: 'fichas' }).then(ok).then(function (r) { S.fichas = r.fichas || []; pintarFichas(); }).catch(function () { el.innerHTML = '<div class="err">No se pudieron cargar.</div>'; });
-  }
-  function pintarFichas() {
-    var el = document.getElementById('fichas-body'); if (!el) return;
-    el.innerHTML = '<button class="btn btn-primary sm" type="button" id="fi-nueva">+ Ficha de un WOD de competición</button>' + (S.fichas || []).map(function (f) {
-      return '<div class="ficha"><b>' + esc(f.EVENTO || '') + '</b> <span class="hint">' + esc(f.FECHA || '') + (f['VALORACIÓN'] ? ' · ' + esc(f['VALORACIÓN']) : '') + (f.REFERENCIA === 'Sí' ? ' · ★ referencia' : '') + '</span>' +
-        '<div class="pre">' + esc(String(f.WOD || '').slice(0, 300)) + '</div>' + (f.RESULTADO ? '<div>Resultado: ' + esc(f.RESULTADO) + (f.PUESTO ? ' · puesto ' + esc(f.PUESTO) : '') + '</div>' : '') +
-        (f['ESTÍMULO QUE SALE'] ? '<div class="hint">➜ ' + esc(f['ESTÍMULO QUE SALE']) + '</div>' : '') + '</div>';
-    }).join('');
-    document.getElementById('fi-nueva').onclick = function () { abrirFichaCompeti(null); };
-  }
-  function abrirFichaCompeti(ev) {
-    ev = ev || {};
-    {
-      abrirHoja('<div class="row"><h2>Ficha de competición</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div><form id="fif" class="avf">' +
-        '<label for="fi-e">Competición</label><input id="fi-e" required value="' + esc(ev.EVENTO || '') + '"><label for="fi-f">Fecha</label><input type="date" id="fi-f" value="' + esc(aIso(ev.INICIO) || S.data.hoy) + '">' +
-        '<label for="fi-w">WOD</label><textarea id="fi-w" rows="4" required></textarea><label for="fi-r">Resultado</label><input id="fi-r"><label for="fi-p">Puesto</label><input id="fi-p" inputmode="numeric">' +
-        '<label>Valoración</label>' + segHtml('fi-v', [['Bien', 'Bien'], ['Regular', 'Regular'], ['Mal', 'Mal']], 'Regular') +
-        '<label>Qué falló</label>' + segHtml('fi-fa', [['Motor', 'Motor'], ['Skill', 'Skill'], ['Fuerza', 'Fuerza'], ['Estrategia', 'Estrategia'], ['Ninguno', 'Nada']], 'Ninguno') +
-        '<label for="fi-q">Detalle</label><textarea id="fi-q" rows="2" placeholder="Ej.: C2B se rompieron en la ronda 3"></textarea>' +
-        '<div class="hint">Si la valoras «Mal», pasa a ser WOD de referencia y la app programa el estímulo que sale.</div><button class="btn btn-primary" type="submit" id="fi-ok">Guardar ficha</button></form>');
-      enlazarSeg('fi-v'); enlazarSeg('fi-fa');
-      document.getElementById('fif').onsubmit = function (ev) { ev.preventDefault(); var b = document.getElementById('fi-ok'); b.disabled = true;
-        api({ action: 'ficha_guardar', ficha: { EVENTO: val('fi-e'), FECHA: aTxt(val('fi-f')), WOD: val('fi-w'), RESULTADO: val('fi-r'), PUESTO: val('fi-p'), 'VALORACIÓN': valSeg('fi-v'), FALLO: valSeg('fi-fa'), 'QUÉ FALLÓ': val('fi-q') } })
-          .then(ok).then(function (r) { S.fichas = r.fichas; cerrarHoja(); pintarFichas(); toast(r.ficha && r.ficha.REFERENCIA === 'Sí' ? 'Ficha guardada · pasa a WOD de referencia' : 'Ficha guardada'); }).catch(falloApi(b)); };
-    }
-  }
-  function abrirPlanCompeti(id, b) {
-    if (b) b.disabled = true;
-    api({ action: 'plan_competi', id: id }).then(ok).then(function (r) { if (b) b.disabled = false;
-      var p = r.plan || {}, txt = typeof p === 'string' ? p : (p.texto || JSON.stringify(p, null, 1));
-      abrirHoja('<div class="row"><h2>Plan del día</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div><div class="pre">' + esc(txt) + '</div><a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(txt) + '">Enviar a WhatsApp</a>');
-    }).catch(falloApi(b));
   }

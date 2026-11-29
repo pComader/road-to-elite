@@ -68,7 +68,7 @@ function doPost(e) {
     var res; try { res = accion_(a, body, user); } finally { if (!esSoloLectura_(a)) try { invalidarSemana_(); } catch (eI) {} }
     if (op && res && res.ok) cacheOp.put(op, '1', 21600);
     var ms = Date.now() - t0;
-    if (ms > 4000) Logger.log('LENTO · ' + a + ' · ' + ms + ' ms');
+    if (ms > 4000) { Logger.log('LENTO · ' + a + ' · ' + ms + ' ms'); try { lentoGuardar_(a, ms); } catch (eL) { Logger.log('LENTO · no se pudo guardar en Motor: ' + eL); } }   // v0.35 · también en Motor › SALUD · LENTOS
     res._ms = ms;
     return json_(res);
   } catch (err) {
@@ -207,6 +207,7 @@ function accion_(a, body, user) {
       case 'aviso_visto': avisoVisto_(body.id); return json_({ ok: true, config: leerConfig_() });
       case 'evento_aprobar': var ea = listar_(HOJAS.EVENTOS).filter(function (r) { return r.ID === String(body.id); })[0]; if (!ea) throw new Error('no_encontrado');
                          actualizarFila_(HOJAS.EVENTOS, ea._fila, { ESTADO: body.aprobar ? 'Por decidir' : 'Ignorado' }); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
+      case 'uso':        return json_(usoRegistrar_(body));   // v0.35 · registro de uso de la app (19_uso_salud.gs)
       case 'pedir_claude': pedirClaude_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver || body.lunes) });
     }
     return json_({ ok: false, error: 'accion_desconocida' });

@@ -1028,3 +1028,34 @@ section.card h2{font-size:16px;margin:0 0 8px}
 section.card .warn,.rend-i .warn{border-left:3px solid #e0a800;padding:4px 8px;margin:6px 0;background:color-mix(in srgb,#e0a800 12%,var(--surface));border-radius:6px}
 .block.clase{border:2px solid #22c55e!important;border-left:6px solid #22c55e!important}
 .b-state.clase{color:#15803d;font-weight:700;font-size:12px}
+:root{--barra:0px}
+body.con-barra{--barra:56px;padding-bottom:calc(56px + env(safe-area-inset-bottom,0px))}
+body.con-reloj,body:has(.ses-full){--barra:0px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:15;height:calc(56px + env(safe-area-inset-bottom,0px));box-sizing:border-box;padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);display:flex;justify-content:center;background:var(--surface);border-top:1px solid var(--line)}
+.tabbar[hidden]{display:none}
+.tabbar button{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 0;max-width:140px;min-width:0;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted);-webkit-tap-highlight-color:transparent}
+.tabbar button svg{width:24px;height:24px;display:block}
+.tabbar button span{font-family:var(--f-board);font-weight:600;font-size:10.5px;letter-spacing:.02em;text-transform:uppercase;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabbar button.on{color:var(--accent)}
+.tabbar button:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:8px}
+body.con-reloj .tabbar,body:has(.ses-full) .tabbar{display:none}
+.toast{bottom:calc(20px + var(--barra) + env(safe-area-inset-bottom,0px))}
+.calc{bottom:calc(12px + var(--barra) + env(safe-area-inset-bottom,0px))}
+.fus-bar{bottom:calc(10px + var(--barra))}
+body.con-barra.con-reloj-mini{padding-bottom:calc(84px + 56px + env(safe-area-inset-bottom,0px))}
+body.con-barra .reloj.mini{bottom:calc(var(--barra) + env(safe-area-inset-bottom,0px));padding-bottom:0}
+.herr-rm{grid-column:1/-1}
+.rm-tool{display:flex;flex-direction:column;gap:8px}
+.rm-tool label{font-size:13px;font-weight:600;color:var(--muted)}
+.rm-tool select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-size:16px}
+.rm-row{grid-template-columns:1fr}
+.rm-res{background:var(--surface-2);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.rm-kg{font-family:var(--f-display);font-weight:800;font-size:44px;line-height:1;color:var(--accent)}
+.rm-kg small{font-size:22px;color:var(--fg)}
+.rm-kg span{font:600 16px var(--f-board);color:var(--muted)}
+.rm-disc{font-family:var(--f-board);font-weight:600;font-size:18px}
+.marcas-card{display:flex;flex-direction:column;gap:8px;padding:12px 16px 14px}
+.set-h{margin:0;display:flex;align-items:center;gap:8px;font-family:var(--f-display);font-weight:800;font-size:19px;text-transform:uppercase;letter-spacing:.02em;color:var(--fg)}
+.reg-marca{border:1px solid var(--accent);border-radius:12px;padding:0 12px;background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.reg-sum{color:var(--accent);font-weight:700;font-size:15px;padding:11px 0}
+.reg-body{display:flex;flex-direction:column;gap:8px;padding-bottom:12px}

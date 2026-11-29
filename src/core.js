@@ -207,6 +207,7 @@
   function api(cuerpo, reintento) {
     var u = auth.currentUser;
     if (!u) return Promise.reject(new Error('sin_sesion'));
+    if (cuerpo.action !== 'uso') usoVolcar();      // v0.35 · el uso contado viaja agrupado con la siguiente llamada
     var mostrar = !reintento && !/^(semana|inicio|marcas|videos|eventos|plantillas|wods|metas|cobertura|analisis|carrera_lista|chequeos|descuentos|webs)$/.test(cuerpo.action);
     if (mostrar) barraCarga(1);
     var fin = function (x) { if (mostrar) barraCarga(-1); return x; }, mal = function (e) { if (mostrar) barraCarga(-1); throw e; };
@@ -469,17 +470,18 @@
       api(JSON.parse(JSON.stringify(c[0].cuerpo))).then(function (r) {
         if (!r.ok && ERR_SESION[r.error]) return fin();            // se queda en la cola: se envía al volver a entrar
         var c2 = leer('rte-cola') || [], x = c2.shift();
-        if (r.ok) n++;
+        if (r.ok) { if (x.cuerpo.action !== 'uso') n++; }
+        else if (x.cuerpo.action === 'uso') { /* el uso es opcional: si el servidor no lo acepta (aún sin la versión nueva) se descarta */ }
         else { fallos++; var er = leer('rte-cola-err') || []; er.push({ t: x.t, cuerpo: x.cuerpo, error: r.detalle || r.error }); guardarSeguro('rte-cola-err', er); }
         guardarSeguro('rte-cola', c2); sig();
       }).catch(function () { fin(); });                             // sigue sin red: se reintenta luego
     })();
   }
-  function nPendientes() { return (leer('rte-cola') || []).length + (leer('rte-cola-err') || []).length; }
+  function nPendientes() { return (leer('rte-cola') || []).filter(function (x) { return x.cuerpo.action !== 'uso'; }).length + (leer('rte-cola-err') || []).length; }
   function pintarPendientes() { var b = document.getElementById('cola-btn'), n = nPendientes(); if (b) { b.hidden = !n; b.querySelector('b').textContent = n; b.classList.toggle('err', !!(leer('rte-cola-err') || []).length); } }
   var NOMBRE_OP = { registrar: 'Registro', carrera: 'Carrera', chequeo: 'Chequeo', marca: 'Marca' };
   function abrirCola() {
-    var c = leer('rte-cola') || [], er = leer('rte-cola-err') || [];
+    var c = (leer('rte-cola') || []).filter(function (x) { return x.cuerpo.action !== 'uso'; }), er = leer('rte-cola-err') || [];
     var fila = function (x, i, conError) {
       var b = x.cuerpo, q = b.registro || b.carrera || b.chequeo || b.marca || {};
       return '<div class="pr-row cola-row"><span>' + horaCorta(x.t) + '</span><b>' + esc(NOMBRE_OP[b.action] || b.action) + ' · ' + esc(q.BLOQUE || q['SESIÓN'] || q.MOVIMIENTO || q.FECHA || '') + '</b>' +
@@ -558,6 +560,7 @@
 
   // ---------- acceso: solo Google y solo tu cuenta ----------
   function pantallaLogin(msg) {
+    pintarBarra(true);
     $app.innerHTML = '<section class="login"><div class="logo-e">E</div><div class="brand">Road To Elite</div>' +
       '<p>Fabrik + extras + carrera.</p>' +
       '<button class="btn btn-primary" id="gbtn" type="button">Entrar con Google</button>' +
@@ -575,6 +578,7 @@
   // ---------- vista principal ----------
   function render() {
     var d = S.data;
+    pintarBarra();
     var abiertos = [].map.call(document.querySelectorAll('#app details'), function (x) { return x.open; });
     var claveP = (S.vista || 'semana') + '|' + (d && d.semana) + '|' + S.dia;
     var mismoDia = S._pintado === claveP && !S._abrir;
@@ -605,6 +609,7 @@
     if (S.vista === 'operacion') return renderOperacion();
     if (S.vista === 'rendimiento') return renderRendimiento();
     if (S.vista === 'resumen') return renderResumenLunes();
+    if (S.vista === 'nutri') return renderNutri();
     TM.reg = []; S._autoChq = null;
     var aviso = avisosArriba(d);
     $app.innerHTML = cabecera(d) + bannerInstalar() + aviso + ciclo(d) + semana(d) + '<main class="day" id="day">' + dia(d, d.dias[S.dia]) + '</main>' +
@@ -620,7 +625,7 @@
       '<span class="lbl">' + esc(lbl) + '</span>' +
       '<button class="icon-btn" id="next" type="button" aria-label="Semana siguiente">›</button>' +
       ((d.semana !== lunesIso(d.hoy) || d.dias[S.dia].iso !== d.hoy) ? '<button class="hoy-btn" id="ir-hoy" type="button">Hoy</button>' : '') +
-      '</div>' + '<button class="cola-btn" id="cola-btn" type="button" aria-label="Pendientes de enviar"' + (nPendientes() ? '' : ' hidden') + '>⟳ <b>' + nPendientes() + '</b></button>' + miniAnillo(d) + botonCalc() + '<button class="who" id="perfil" type="button" aria-label="Menú">P</button></header>';
+      '</div>' + '<button class="cola-btn" id="cola-btn" type="button" aria-label="Pendientes de enviar"' + (nPendientes() ? '' : ' hidden') + '>⟳ <b>' + nPendientes() + '</b></button>' + miniAnillo(d) + '</header>';
   }
 
   /** Cobertura de la semana en la cabecera: programado (anillo) · toca para ver las metas. */
@@ -632,12 +637,13 @@
       '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="' + r + '" class="ring-bg"/><circle cx="16" cy="16" r="' + r + '" class="ring-fg' + (p >= 100 ? ' full' : '') +
       '" stroke-dasharray="' + (c * p / 100).toFixed(1) + ' ' + c.toFixed(1) + '"/></svg><b>' + p + '</b></button>';
   }
+  /** Va a la semana de ese lunes: primero la copia local y luego el servidor. */
+  function irSemana(l) { if (!pintarCopia(l, navigator.onLine ? 'Actualizando…' : 'Sin conexión')) { S.aviso = 'Cargando…'; render(); } if (navigator.onLine) cargar(l); }
   function enlazarCabecera() {
     var d = S.data;
-    var ir = function (l) { if (!pintarCopia(l, navigator.onLine ? 'Actualizando…' : 'Sin conexión')) { S.aviso = 'Cargando…'; render(); } if (navigator.onLine) cargar(l); };
+    var ir = irSemana;
     document.getElementById('prev').onclick = function () { ir(sumarDias(d.semana, -7)); };
     document.getElementById('next').onclick = function () { ir(sumarDias(d.semana, 7)); };
-    document.getElementById('perfil').onclick = function () { abrirAjustes(); };
     var hoyB = document.getElementById('ir-hoy');
     if (hoyB) hoyB.onclick = function () { var l = lunesIso(d.hoy); if (l === d.semana) { S.dia = diaInicial(); render(); window.scrollTo({ top: 0 }); } else ir(l); };
     var cb = document.getElementById('cola-btn'); if (cb) { cb.onclick = abrirCola; pintarPendientes(); }
@@ -1532,7 +1538,7 @@
   function volverSemana() { S.vista = null; render(); window.scrollTo({ top: 0 }); }
   function cabeceraVista(titulo, atras) {
     return '<header class="top"><button class="btn-ghost" type="button" id="atras">‹ ' + esc(atras) + '</button>' +
-      '<span class="view-title">' + esc(titulo) + '</span>' + botonCalc() + '</header>';
+      '<span class="view-title">' + esc(titulo) + '</span></header>';
   }
   function urlSegura(u) { return /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : ''; }
   function mensajeError(m) {
@@ -1669,12 +1675,105 @@
   var LB = 0.45359237;
   var ICO_CALC = '<span class="calc-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13.5V9.5M9.5 3.5h5M18 7l1.5-1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>kg</span>';
   function botonCalc() { return '<button class="icon-btn calc-btn" type="button" data-calc aria-label="Herramientas: calculadora lb/kg y timer libre">' + ICO_CALC + '</button>'; }
-  /** Botón de herramientas: elegir calculadora o timer libre. */
+  // ---------- v0.35 · barra inferior fija (DN-29-09/10/12) ----------
+  //   La barra (<nav id="tabbar"> en index.html) está FUERA de #app: no se repinta con cada render, solo se marca el botón activo.
+  var VISTAS_MENU = { ajustes: 1, cobertura: 1, calendario: 1, hoja: 1, extras: 1, reest: 1, competis: 1, aprendizaje: 1, operacion: 1, rendimiento: 1, resumen: 1 };
+  function barraActiva() { return S.vista === 'nutri' ? 'nutri' : VISTAS_MENU[S.vista] ? 'menu' : 'semana'; }
+  function pintarBarra(ocultar) {
+    var nav = document.getElementById('tabbar'); if (!nav) return;
+    var ver = !ocultar && !!S.data, act = barraActiva();
+    nav.hidden = !ver; document.body.classList.toggle('con-barra', ver);
+    [].forEach.call(nav.querySelectorAll('[data-barra]'), function (b) {
+      var on = b.dataset.barra === act;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+  }
+  (function () {
+    var nav = document.getElementById('tabbar'); if (!nav) return;
+    nav.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-barra]'); if (!b || !S.data) return;
+      var k = b.dataset.barra, d = S.data;
+      usoContar('barra:' + k);
+      if (k === 'semana') {
+        if (S.vista) { S.vista = null; render(); window.scrollTo({ top: 0 }); return; }                 // venías de otra vista: vuelves a la semana
+        var l = lunesIso(d.hoy);                                                                          // ya estabas en Semana: vuelve a hoy
+        if (l === d.semana) { S.dia = diaInicial(); render(); window.scrollTo({ top: 0 }); } else irSemana(l);
+      } else if (k === 'herr') abrirHerramientas();
+      else if (k === 'menu') abrirAjustes();
+      else if (k === 'nutri') { cerrarHoja(); S.vista = 'nutri'; render(); window.scrollTo({ top: 0 }); }
+    });
+  })();
+  /** Alimentación: la dibuja el módulo diferido m-nutri.js (window.RTE_NUTRI.render(contenedor, ctx)); si aún no existe, avisa. */
+  function renderNutri() {
+    $app.innerHTML = cabeceraVista('Alimentación', 'Semana') + '<div id="nutri-root"></div>';
+    document.getElementById('atras').onclick = volverSemana;
+    var raiz = document.getElementById('nutri-root');
+    var vacio = function () { if (S.vista === 'nutri' && raiz.isConnected) raiz.innerHTML = '<div class="empty">Alimentación · llegando en esta versión</div>'; };
+    cargarMod('nutri').then(function () {
+      if (S.vista !== 'nutri' || !raiz.isConnected) return;
+      if (window.RTE_NUTRI && typeof window.RTE_NUTRI.render === 'function') window.RTE_NUTRI.render(raiz, { api: api, S: S, toast: toast, esc: esc });
+      else vacio();
+    }).catch(vacio);
+  }
+
+  // ---------- v0.35 · registro de uso (DN-29-14): cuenta aperturas de opciones del menú, botones de la barra y herramientas ----------
+  //   Se guarda en localStorage («rte-uso»: día|clave → { n veces, p primera hora, u última }) y se envía agrupado por la cola sin conexión (action «uso»).
+  function usoContar(clave) {
+    if (!clave) return;
+    try {
+      var t = new Date(), hm = pad2(t.getHours()) + ':' + pad2(t.getMinutes()), u = leer('rte-uso') || {}, k = hoyLocal() + '|' + clave, x = u[k] || { n: 0, p: hm };
+      x.n++; x.u = hm; u[k] = x; guardar('rte-uso', u);
+    } catch (e) {}
+  }
+  var USO_T = 0;
+  /** Pasa lo contado a la cola (persistente, con «op» único) y la vacía. Sin forzar, como mucho una vez por minuto (se llama desde cada api()). */
+  function usoVolcar(forzar) {
+    try {
+      var u = leer('rte-uso'), ks = u ? Object.keys(u).slice(0, 80) : [];
+      if (!ks.length || !auth.currentUser || (!forzar && Date.now() - USO_T < 60000)) return;
+      USO_T = Date.now();
+      var usos = ks.map(function (k) { var i = k.indexOf('|'); return { f: k.slice(0, i), c: k.slice(i + 1), n: u[k].n, p: u[k].p, u: u[k].u }; });
+      var c = leer('rte-cola') || []; c.push({ t: Date.now(), cuerpo: { action: 'uso', op: uid(), usos: usos } });
+      if (!guardarSeguro('rte-cola', c)) return;
+      ks.forEach(function (k) { delete u[k]; }); guardar('rte-uso', u);
+      vaciarCola();
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') usoVolcar(true); });
+  window.addEventListener('pagehide', function () { usoVolcar(true); });
+
+  /** Botón de herramientas: calculadora lb/kg, timer libre y % de RM. */
   function abrirHerramientas() {
     if (document.getElementById('calc')) { toggleCalc(); return; }
     abrirHoja('<div class="row"><h2>Herramientas</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div><div class="herr">' +
       '<button type="button" class="herr-op" data-herr="calc"><span class="herr-ico">lb<i>⇄</i>kg</span><b>Calculadora</b><span>Libras ⇄ kilos</span></button>' +
-      '<button type="button" class="herr-op" data-herr="timer"><span class="herr-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13.5V9.5M9.5 3.5h5M18 7l1.5-1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Timer libre</b><span>For time, AMRAP, EMOM, Tabata…</span></button></div>');
+      '<button type="button" class="herr-op" data-herr="timer"><span class="herr-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13.5V9.5M9.5 3.5h5M18 7l1.5-1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Timer libre</b><span>For time, AMRAP, EMOM, Tabata…</span></button>' +
+      '<button type="button" class="herr-op herr-rm" data-herr="rm"><span class="herr-ico">%<i>→</i>kg</span><b>% de RM</b><span>Kilos y discos por lado</span></button></div>');
+  }
+  /** % de RM: eliges un movimiento de tus marcas y un % → kilos (al 0,5 más cercano, como en las pizarras) y discos por lado. */
+  function abrirPorcentajeRM() {
+    var m = marcasKilos(), nombres = Object.keys(m).sort();
+    var cab = '<div class="row"><h2>% de RM</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>';
+    if (!nombres.length) { abrirHoja(cab + '<div class="hint">Aún no tienes marcas en kilos. Registra un 1RM en Menú › Marcas y vuelve aquí.</div><button class="btn" type="button" data-herr-volver>‹ Herramientas</button>'); return; }
+    var ult = leer('rte-rm-ult') || {}, mov0 = m[ult.mov] ? ult.mov : nombres[0], pct0 = ult.pct > 0 ? ult.pct : 80;
+    abrirHoja(cab + '<div class="rm-tool"><label for="rm-mov">Movimiento</label><select id="rm-mov" class="inp">' + nombres.map(function (k) {
+      return '<option value="' + esc(k) + '"' + (k === mov0 ? ' selected' : '') + '>' + esc(cap(k)) + ' · ' + esc(fmtNum(m[k])) + ' kg</option>'; }).join('') + '</select>' +
+      '<label for="rm-pct">Porcentaje</label><div class="calc-row rm-row"><label><input id="rm-pct" inputmode="decimal" autocomplete="off" value="' + pct0 + '"><span>%</span></label></div>' +
+      '<div class="calc-chips" id="rm-chips">' + [50, 60, 65, 70, 75, 80, 85, 90, 95, 100].map(function (n) { return '<button type="button" data-rm-pct="' + n + '">' + n + '%</button>'; }).join('') + '</div>' +
+      '<div class="rm-res" id="rm-res" aria-live="polite"></div></div><button class="btn" type="button" data-herr-volver>‹ Herramientas</button>');
+    var sel = document.getElementById('rm-mov'), inp = document.getElementById('rm-pct'), res = document.getElementById('rm-res');
+    var calc = function () {
+      var rm = m[sel.value], p = leerNum(inp.value);
+      if (!(p > 0) || p > 150) { res.innerHTML = '<div class="hint">Pon un porcentaje entre 1 y 150.</div>'; return; }
+      var kg = Math.round(rm * p / 100 * 2) / 2;
+      res.innerHTML = '<div class="rm-kg">' + esc(fmtNum(kg)) + ' <small>kg</small>' + (enLb() ? ' <span>≈ ' + aLb(kg) + ' lb</span>' : '') + '</div>' +
+        '<div class="rm-disc"><b>Discos</b> ' + esc(discosLado(kg)) + '</div><div class="hint">' + esc(fmtNum(p)) + '% de ' + esc(fmtNum(rm)) + ' kg (' + esc(cap(sel.value)) + ')' + (enLb() ? ' · barra 45 lb' : ' · barra 20 kg') + '</div>';
+      guardar('rte-rm-ult', { mov: sel.value, pct: p });
+    };
+    sel.onchange = calc; inp.oninput = calc;
+    [].forEach.call(document.querySelectorAll('[data-rm-pct]'), function (b) { b.onclick = function () { inp.value = b.dataset.rmPct; calc(); }; });
+    calc();
   }
   function redondear(x) { return Math.round(x * 10) / 10; }
   function fmtNum(x) { return isFinite(x) ? String(redondear(x)).replace('.', ',') : ''; }
@@ -2046,15 +2145,20 @@
   function ok(r) { if (!r.ok) throw new Error(r.detalle || r.error); return r; }
 
   // ---------- módulos con carga diferida: el menú y el timer se descargan después de pintar la semana ----------
-  var MODS = { menu: 'm-menu.js', timer: 'm-timer.js' }, MOD_P = {};
+  // v0.35 · competis (comp), aprendizaje (apr) y rendimiento/sesión/resumen/salud (rend) salen del menú; nutri = vista Alimentación (la construye otro módulo).
+  //   comp, apr y rend usan funciones auxiliares del menú (segHtml, etqDia, bloquesCompartibles…): cargan «menu» antes.
+  var MODS = { menu: 'm-menu.js', timer: 'm-timer.js', comp: 'm-comp.js', apr: 'm-apr.js', rend: 'm-rend.js', nutri: 'm-nutri.js' }, MOD_P = {},
+    MOD_DEPS = { comp: ['menu'], apr: ['menu'], rend: ['menu'] };
   function cargarMod(m) {
-    if (!MOD_P[m]) MOD_P[m] = new Promise(function (bien, mal) {
-      var s = document.createElement('script');
-      s.src = MODS[m] + '?v=' + encodeURIComponent(WEB_VERSION);
-      s.onload = function () { bien(); };
-      s.onerror = function () { delete MOD_P[m]; mal(new Error('modulo_no_disponible')); };
-      document.head.appendChild(s);
-    });
+    if (!MOD_P[m]) MOD_P[m] = Promise.all((MOD_DEPS[m] || []).map(cargarMod)).then(function () {
+      return new Promise(function (bien, mal) {
+        var s = document.createElement('script');
+        s.src = MODS[m] + '?v=' + encodeURIComponent(WEB_VERSION);
+        s.onload = function () { bien(); };
+        s.onerror = function () { delete MOD_P[m]; mal(new Error('modulo_no_disponible')); };
+        document.head.appendChild(s);
+      });
+    }).catch(function (e) { delete MOD_P[m]; throw e; });
     return MOD_P[m];
   }
   /** Devuelve una función que carga el módulo la primera vez y luego llama a la de verdad (que sustituye a esta). */
@@ -2069,8 +2173,8 @@
     renderCalendario = perezoso('menu', 'renderCalendario'), abrirFormEvento = perezoso('menu', 'abrirFormEvento'), pintarDescuentos = perezoso('menu', 'pintarDescuentos'),
     pintarWebs = perezoso('menu', 'pintarWebs'), abrirFase = perezoso('menu', 'abrirFase'), abrirTimerLibre = perezoso('timer', 'abrirTimerLibre'),
     abrirChequeo = perezoso('menu', 'abrirChequeo'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirNuevoBloque = perezoso('menu', 'abrirNuevoBloque'), abrirEditarPendiente = perezoso('menu', 'abrirEditarPendiente'), guardarComoPlantilla = perezoso('menu', 'guardarComoPlantilla'),
-    renderHoja = perezoso('menu', 'renderHoja'), renderExtras = perezoso('menu', 'renderExtras'), renderReest = perezoso('menu', 'renderReest'), renderCompetis = perezoso('menu', 'renderCompetis'), renderAprendizaje = perezoso('menu', 'renderAprendizaje'), renderOperacion = perezoso('menu', 'renderOperacion'), abrirMaterialNuevo = perezoso('menu', 'abrirMaterialNuevo'), abrirCompartir = perezoso('menu', 'abrirCompartir'), abrirPreviaExtras = perezoso('menu', 'abrirPreviaExtras'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirGuardarWod = perezoso('menu', 'abrirGuardarWod'), guardarRendimiento = perezoso('menu', 'guardarRendimiento'),
-    renderRendimiento = perezoso('menu', 'renderRendimiento'), renderResumenLunes = perezoso('menu', 'renderResumenLunes'), abrirSesion = perezoso('menu', 'abrirSesion'), abrirCalendario = perezoso('menu', 'abrirCalendario'), guardarFeedbackAyer = perezoso('menu', 'guardarFeedbackAyer');
+    renderHoja = perezoso('menu', 'renderHoja'), renderExtras = perezoso('menu', 'renderExtras'), renderReest = perezoso('menu', 'renderReest'), renderCompetis = perezoso('comp', 'renderCompetis'), abrirFichaCompeti = perezoso('comp', 'abrirFichaCompeti'), abrirPlanCompeti = perezoso('comp', 'abrirPlanCompeti'), renderAprendizaje = perezoso('apr', 'renderAprendizaje'), renderOperacion = perezoso('menu', 'renderOperacion'), abrirMaterialNuevo = perezoso('menu', 'abrirMaterialNuevo'), abrirCompartir = perezoso('menu', 'abrirCompartir'), abrirPreviaExtras = perezoso('menu', 'abrirPreviaExtras'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirGuardarWod = perezoso('menu', 'abrirGuardarWod'), guardarRendimiento = perezoso('menu', 'guardarRendimiento'),
+    renderRendimiento = perezoso('rend', 'renderRendimiento'), cargarSalud = perezoso('rend', 'cargarSalud'), renderResumenLunes = perezoso('rend', 'renderResumenLunes'), abrirSesion = perezoso('rend', 'abrirSesion'), abrirCalendario = perezoso('menu', 'abrirCalendario'), guardarFeedbackAyer = perezoso('rend', 'guardarFeedbackAyer');
   // El botón ▶ de cada parte: si el timer aún no se ha descargado, se descarga y se abre su editor.
   document.addEventListener('click', function (e) {
     if (window.tmAbrirEditor) return;
@@ -2223,7 +2327,12 @@
     if ((b = t.closest('[data-fase]'))) { abrirFase(+b.dataset.fase); return; }
     if ((b = t.closest('[data-tema]'))) { guardar('rte-tema', b.dataset.tema); aplicarTema(b.dataset.tema); S._abrir = 's-tema'; render(); return; }
     if (t.closest('[data-calc]')) { abrirHerramientas(); return; }
-    if ((b = t.closest('[data-herr]'))) { if (b.dataset.herr === 'calc') { cerrarHoja(); toggleCalc(true); } else abrirTimerLibre(); return; }
+    if ((b = t.closest('[data-herr]'))) {
+      usoContar('herr:' + b.dataset.herr);
+      if (b.dataset.herr === 'calc') { cerrarHoja(); toggleCalc(true); } else if (b.dataset.herr === 'rm') abrirPorcentajeRM(); else abrirTimerLibre();
+      return;
+    }
+    if (t.closest('[data-herr-volver]')) { abrirHerramientas(); return; }
     if (t.closest('[data-calc-cerrar]')) { toggleCalc(); return; }
     if ((b = t.closest('[data-lb]'))) { var lb = document.getElementById('calc-lb'); lb.value = b.dataset.lb; lb.oninput(); return; }
     if (t.closest('[data-instalar]')) { instalar(); return; }

@@ -24,6 +24,13 @@
   <div class="splash"><div class="logo-e">E</div><div class="hint">Cargando…</div></div>
 </div>
 <div class="scrim" id="scrim" hidden></div>
+<!-- v0.35 · barra inferior fija: fuera de #app para que no se repinte con cada render (core.js: pintarBarra) -->
+<nav class="tabbar" id="tabbar" aria-label="Navegación principal" hidden>
+  <button type="button" data-barra="semana"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Semana</span></button>
+  <button type="button" data-barra="herr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17v3h3l5.3-5.3a4 4 0 0 0 5.2-5.2l-2.7 2.7-2.3-.4-.4-2.3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Herramientas</span></button>
+  <button type="button" data-barra="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Menú</span></button>
+  <button type="button" data-barra="nutri"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4.5-3.5 8H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Alimentación</span></button>
+</nav>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" defer></script>
