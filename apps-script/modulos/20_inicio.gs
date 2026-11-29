@@ -379,7 +379,8 @@ function inicioObjetivoSesion_(s, ctx) {
 function inicioFilaDia_(iso, ctx, opts) {
   opts = opts || {};
   var ses = inicioSesionesDia_(iso, ctx), dn = diaDe_(iso), cabDia = dn + ' ' + isoAFecha(iso).slice(0, 5);
-  var hAM = String(ctx.cfg.hora_am || '').trim(), hPM = String(ctx.cfg.hora_pm || '').trim();
+  var hz = (typeof horarioEntreno_ === 'function') ? horarioEntreno_(iso) : null;   // v0.35.1 · horarios por temporada
+  var hAM = String((hz && hz.am) || ctx.cfg.hora_am || ctx.cfg.nut_hora_am || '').trim(), hPM = String((hz && hz.pm) || ctx.cfg.hora_pm || ctx.cfg.nut_hora_pm || '').trim();
   var A = [inicioSegs_(cabDia)];
   if (!ses.length) return { iso: iso, cel: [A, [inicioSegs_('—')], [inicioSegs_('Descanso')], [inicioSegs_('—')], [inicioSegs_('Recuperación: sueño, movilidad suave y comida de recuperación')], [inicioSegs_('—')], [inicioSegs_(inicioCombustibleTxt_(iso, ctx.nutri))]], claves: { pend: false, orig: [] }, sesiones: [] };
   var B = [], C = [], D = [], E = [], F = [], pend = false, orig = [];

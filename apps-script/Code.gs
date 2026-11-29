@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.35.0',
+  VERSION: '0.35.1',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -10737,7 +10737,7 @@ function nutriCfg_(c) {
   return {
     altura: nutNum_(c.nut_altura_cm, 0), edad: nutNum_(c.nut_edad, 0), sexo: /^M|^F/i.test(String(c.nut_sexo || '')) ? 'M' : 'H', grasa: nutNum_(c.nut_grasa_pct, 0),
     pesoCfg: nutNum_(c.nut_peso_kg, 0) || nutNum_(c.peso_kg, 90), factor: nutNum_(c.nut_factor_actividad, 1.45),
-    ajLJ: nutPct_(c.nut_ajuste_lj, 0.12), ajVD: nutPct_(c.nut_ajuste_vd, 0.17),
+    ajLJ: nutPct_(c.nut_ajuste_lj, 0), ajVD: nutPct_(c.nut_ajuste_vd, 0),   // v0.35.1 · Pablo 29/11: sin recorte fijo; solo el ajuste por tendencia de peso (cada 3 pesadas)
     protKg: nutNum_(c.nut_proteina_g_kg, 2.0), grasaKg: nutNum_(c.nut_grasa_g_kg, 0.9),
     gScoop: nutNum_(c.nut_proteina_g_scoop, 25), scoops: nutNum_(c.nut_batido_scoops, 2), proteina: String(c.nut_proteina || 'proteína vegetal (guisante o soja)'),
     creatina: nutNum_(c.nut_creatina_g, 5) || 5, suplementos: String(c.nut_suplementos || '').split(/\s*[,;]\s*/).filter(Boolean),
@@ -11005,6 +11005,7 @@ function nutriRegistroDia_(iso) {
 /** Todo lo que necesita el cálculo de un día, leído del Sheet (una lectura por pestaña gracias a MEMO). */
 function nutriEntrada_(iso) {
   var cfg = nutriCfg_(), pe = nutriPesoEstado_(iso, cfg), pl = nutriPlatos_();
+  var hz = horarioEntreno_(iso); if (hz) { cfg.am = nutMin_(hz.am, cfg.am); cfg.pm = nutMin_(hz.pm, cfg.pm); }   // v0.35.1 · horarios por temporada
   if (pe.sudorLh) cfg.sudorLh = pe.sudorLh;
   var filas = filasActivasDia_(iso);
   return { iso: iso, hoy: hoyIso_(), cfg: cfg, peso: pe.kg, pesoFuente: pe.fuente, pesoEstado: pe, ajustePeso: pe.ajusteKcal, filas: filas, registro: nutriRegistroDia_(iso),
@@ -11198,7 +11199,7 @@ function nutriPreparar_() {
   // genéricos (los datos personales los pone Pablo en el Sheet: nut_altura_cm, nut_edad, nut_alergias, nut_cafeina, nut_alcohol, nut_suplementos…)
   def('nut_altura_cm', '', 'Altura en cm (Mifflin-St Jeor)'); def('nut_edad', '', 'Edad en años (Mifflin-St Jeor)'); def('nut_sexo', 'H', 'H o M (Mifflin-St Jeor)');
   def('nut_grasa_pct', '', '% de grasa (si lo pones se usa Cunningham)'); def('nut_factor_actividad', 1.45, 'Factor de actividad diaria sin entrenar (REE × factor)');
-  def('nut_ajuste_lj', 0.12, 'Recorte sobre el total de lunes a jueves (0,12 = 12 %)'); def('nut_ajuste_vd', 0.17, 'Recorte sobre el total de viernes a domingo (0,17 = 17 %)');
+  def('nut_ajuste_lj', 0, 'Recorte sobre el total de lunes a jueves (0,12 = 12 %)'); def('nut_ajuste_vd', 0, 'Recorte sobre el total de viernes a domingo (0,17 = 17 %)');
   def('nut_proteina_g_kg', 2, 'Proteína g/kg (incluye siempre el batido)'); def('nut_grasa_g_kg', 0.9, 'Grasa g/kg (0,8–1,0; nunca < 0,6)');
   def('nut_proteina', 'proteína vegetal (guisante o soja)', 'Proteína del batido'); def('nut_proteina_g_scoop', 25, 'Gramos de proteína por scoop'); def('nut_batido_scoops', 2, 'Scoops por batido');
   def('nut_creatina_g', 5, 'Creatina monohidrato al día (dosis fija)'); def('nut_suplementos', '', 'Suplementos habituales separados por comas (la app no inventa dosis)');
@@ -11247,6 +11248,15 @@ function nutriApi_(a, b) {
       ponerConfig_(b.clave, v); return paquete();
   }
   return { ok: false, error: 'accion_desconocida' };
+}
+
+// ===================== v0.35.1 · Horarios de entrenamiento por temporada (Pablo 29/11/2026) =====================
+/** APP · CONFIG › horarios_entreno = «AAAA-MM-DD|HH:MM AM|HH:MM PM; …». Devuelve el tramo vigente en iso (el último con fecha ≤ iso) o null. */
+function horarioEntreno_(iso) {
+  var t = String((leerConfig_() || {}).horarios_entreno || '').trim(); if (!t) return null;
+  var r = null;
+  t.split(';').forEach(function (x) { var p = x.split('|').map(function (y) { return y.trim(); }); if (p.length >= 3 && p[0] <= iso && (!r || p[0] >= r.desde)) r = { desde: p[0], am: p[1], pm: p[2] }; });
+  return r;
 }
 
 // ===================== v0.35 · USO DE LA APP (DN-29-14/15) Y TAREAS LENTAS (DN-29-18) =====================
@@ -11746,7 +11756,8 @@ function inicioObjetivoSesion_(s, ctx) {
 function inicioFilaDia_(iso, ctx, opts) {
   opts = opts || {};
   var ses = inicioSesionesDia_(iso, ctx), dn = diaDe_(iso), cabDia = dn + ' ' + isoAFecha(iso).slice(0, 5);
-  var hAM = String(ctx.cfg.hora_am || '').trim(), hPM = String(ctx.cfg.hora_pm || '').trim();
+  var hz = (typeof horarioEntreno_ === 'function') ? horarioEntreno_(iso) : null;   // v0.35.1 · horarios por temporada
+  var hAM = String((hz && hz.am) || ctx.cfg.hora_am || ctx.cfg.nut_hora_am || '').trim(), hPM = String((hz && hz.pm) || ctx.cfg.hora_pm || ctx.cfg.nut_hora_pm || '').trim();
   var A = [inicioSegs_(cabDia)];
   if (!ses.length) return { iso: iso, cel: [A, [inicioSegs_('—')], [inicioSegs_('Descanso')], [inicioSegs_('—')], [inicioSegs_('Recuperación: sueño, movilidad suave y comida de recuperación')], [inicioSegs_('—')], [inicioSegs_(inicioCombustibleTxt_(iso, ctx.nutri))]], claves: { pend: false, orig: [] }, sesiones: [] };
   var B = [], C = [], D = [], E = [], F = [], pend = false, orig = [];
