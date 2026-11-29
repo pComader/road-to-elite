@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.35.1',
+  VERSION: '0.36.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -177,7 +177,8 @@ function accion_(a, body, user) {
       case 'plan_competi': return json_({ ok: true, plan: planCompeti_(body.id) });
       case 'resumen_lunes': return json_({ ok: true, resumen: resumenLunesDatos_(body.lunes) });
       case 'salud': return json_({ ok: true, salud: saludEstado_() });
-      case 'feedback_extra': return json_({ ok: true, registro: feedbackExtra_(body) });
+      case 'sueno':      return json_({ ok: true, sueno: suenoGuardar_(body) });   // v0.36 · DN-27-55 · sueño ≥8 h (21_pendientes_v036.gs)
+      case 'feedback_extra': var fxr = feedbackExtra_(body); return json_({ ok: true, registro: fxr, pool: POOL_SUG_ });
       case 'registrar_dia': var nRd = registrarDia_(body.iso); return json_({ ok: true, n: nRd, semana: semanaCompleta_(body.iso) });
       case 'regla_activa': reglaActiva_(body.clave, !!body.activa); return json_(Object.assign({ ok: true }, datosAprendizaje_()));
       case 'lesion_zonas': return json_({ ok: true, zonas: ZONAS_LESION_ });

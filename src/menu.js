@@ -1131,14 +1131,17 @@
         '<label for="nb-in">Intensidad</label><input id="nb-in" maxlength="40" placeholder="RPE 6–7">' +
         '<label for="nb-pq">Por qué va aquí</label><textarea id="nb-pq" rows="2"></textarea>' +
         '<div class="hint">Entra en BORRADOR: cuenta en la cobertura como borrador hasta que apruebes el plan.</div>' +
-        '<button class="btn btn-primary" type="submit" id="nb-ok">Añadir</button></form>');
+        '<div id="nb-avis"></div><button class="btn btn-primary" type="submit" id="nb-ok">Añadir</button></form>');
+      // v0.36 · DN-27-13 · aviso si el bloque nuevo es un sprint V01 o un Z6–Z8 y el día lo perjudica
+      var avisoNb = function () { var el = document.getElementById('nb-avis'), L = avisosColocacion(iso, { titulo: val('nb-ti'), origen: val('nb-or'), intensidad: val('nb-in'), codigos: val('nb-cd').toUpperCase() }); if (el) el.innerHTML = htmlAvisoColocacion(L); return L.length; }, nbVisto = false;
+      ['nb-ti', 'nb-or', 'nb-in', 'nb-cd'].forEach(function (id) { var e2 = document.getElementById(id); if (e2) { e2.addEventListener('change', avisoNb); e2.addEventListener('input', avisoNb); } });
       document.getElementById('nb-gen').onclick = function () {
         var de = val('nb-de'), g = this; if (!de) { toast('Escribe los estímulos que quieres'); return; }
         g.disabled = true; g.textContent = 'Diseñando…';
         api({ action: 'metcon_generar', deseo: de, min: +val('nb-dm') || 0, lunes: S.data.semana }).then(ok).then(function (r) {
           g.disabled = false; g.textContent = 'Generar otra vez';
           var b = r.metcon.bloque, put = function (id, v) { var el = document.getElementById(id); if (el && v != null) el.value = v; };
-          put('nb-ti', b['TÍTULO']); put('nb-co', b.CONTENIDO); put('nb-mi', b.MIN); put('nb-cd', b['CÓDIGOS']); put('nb-in', b.INTENSIDAD); put('nb-pq', b['POR QUÉ (cursiva)']); put('nb-or', 'EXTRA');
+          put('nb-ti', b['TÍTULO']); put('nb-co', b.CONTENIDO); put('nb-mi', b.MIN); put('nb-cd', b['CÓDIGOS']); put('nb-in', b.INTENSIDAD); put('nb-pq', b['POR QUÉ (cursiva)']); put('nb-or', 'EXTRA'); avisoNb();
           S._plElegida = { 'CIENCIA (técnica · fisiología · biología)': b['CIENCIA (técnica · fisiología · biología)'], INTERFERENCIAS: b.INTERFERENCIAS };
           var en = r.metcon.entendido, lst = [].concat(en.movimientos, en.ergs).filter(Boolean);
           document.getElementById('nb-dr').innerHTML = 'Entendido: ' + esc(lst.join(', ') || '—') + (en.intercalar ? ' · intercalar ' + esc(en.intercalar) : '') + (r.metcon.referencia ? ' · estructura de <b>' + esc(r.metcon.referencia) + '</b>' : '') +
@@ -1149,12 +1152,14 @@
       if (pl) pl.onchange = function () {
         var p = pls[+pl.value]; if (!p) return;
         var put = function (id, v) { var el = document.getElementById(id); if (el && v != null) el.value = v; };
-        put('nb-or', p.ORIGEN || 'EXTRA'); put('nb-ti', p['TÍTULO']); put('nb-co', p.CONTENIDO); put('nb-mi', p.MIN); put('nb-ca', p.CANTIDAD); put('nb-cd', p['CÓDIGOS']); put('nb-in', p.INTENSIDAD); put('nb-pq', p['POR QUÉ (cursiva)']);
+        put('nb-or', p.ORIGEN || 'EXTRA'); put('nb-ti', p['TÍTULO']); put('nb-co', p.CONTENIDO); put('nb-mi', p.MIN); put('nb-ca', p.CANTIDAD); put('nb-cd', p['CÓDIGOS']); put('nb-in', p.INTENSIDAD); put('nb-pq', p['POR QUÉ (cursiva)']); avisoNb();
         S._plElegida = p;
       };
       document.getElementById('nbf').onsubmit = function (ev) {
         ev.preventDefault();
-        var p = S._plElegida || {}, b = document.getElementById('nb-ok'); b.disabled = true;
+        var p = S._plElegida || {}, b = document.getElementById('nb-ok');
+        if (avisoNb() && !nbVisto) { nbVisto = true; b.textContent = 'Añadirlo así de todas formas'; toast('⚠ Revisa el aviso en rojo antes de añadir'); return; }
+        b.disabled = true;
         var bl = { fecha: iso, TURNO: val('nb-tu'), ORIGEN: val('nb-or'), 'TÍTULO': val('nb-ti'), CONTENIDO: val('nb-co'), MIN: val('nb-mi'), CANTIDAD: val('nb-ca'), 'CÓDIGOS': val('nb-cd').toUpperCase(),
           INTENSIDAD: val('nb-in'), 'POR QUÉ (cursiva)': val('nb-pq'), 'CIENCIA (técnica · fisiología · biología)': p['CIENCIA (técnica · fisiología · biología)'] || '', INTERFERENCIAS: p.INTERFERENCIAS || '' };
         S._plElegida = null;
@@ -1347,7 +1352,7 @@
         '<div class="three"><div><label for="eb-mi">Min</label><input id="eb-mi" inputmode="numeric" value="' + esc(r.MIN || '') + '"></div><div><label for="eb-in">Intensidad</label><input id="eb-in" value="' + esc(r.INTENSIDAD || '') + '"></div>' +
         '<div><label for="eb-cd">Códigos</label><input id="eb-cd" value="' + esc(r['CÓDIGOS'] || '') + '"></div></div>') +
       htmlIntercambio(b, x, idb) +
-      '<button class="btn btn-primary" type="submit" id="eb-ok">Guardar cambios</button>' + (/^PROGRAMADO$/.test(norm(b.estado)) || (!b.extra && !b.estado) ? '<div class="hint">Mover de día, turno u orden mantiene el bloque aprobado. Si cambias su contenido, vuelve a borrador para que lo apruebes.</div>' : '') +
+      '<div id="eb-avis"></div><button class="btn btn-primary" type="submit" id="eb-ok">Guardar cambios</button>' + (/^PROGRAMADO$/.test(norm(b.estado)) || (!b.extra && !b.estado) ? '<div class="hint">Mover de día, turno u orden mantiene el bloque aprobado. Si cambias su contenido, vuelve a borrador para que lo apruebes.</div>' : '') +
       '<div class="two-btn">' + (fab || norm(b.estado) === 'SIN HUECO' ? '' : '<button class="btn" type="button" id="eb-q">' + (norm(b.estado) === 'BORRADOR' ? 'Quitar borrador' : 'No hacer') + '</button>') +
       '<button class="btn" type="button" id="eb-pd">' + (norm(b.estado) === 'SIN HUECO' ? 'Dejar en pendientes' : 'No hacer · a pendientes') + '</button></div></form>');
     var cacheP = null, claveP = '';
@@ -1387,8 +1392,14 @@
       se.onchange = function () { document.getElementById('eb-o').value = se.value; };
       if (iso !== x.iso || tu !== b.turno) document.getElementById('eb-o').value = se.value;
     };
-    opciones();
-    document.getElementById('eb-f').onchange = function () { opciones(); pedir(); }; document.getElementById('eb-t').onchange = function () { opciones(); pedir(); };
+    // v0.36 · DN-27-13 · aviso llamativo si se mueve un sprint de velocidad (V01) o un Z6–Z8 a un día donde perjudica
+    var avisoCol = function () {
+      var el = document.getElementById('eb-avis'); if (!el) return 0;
+      var iso = val('eb-f'), L = iso !== x.iso || val('eb-t') !== b.turno ? avisosColocacion(iso, { titulo: val('eb-ti') || b.titulo, origen: b.origen, intensidad: val('eb-in') || b.intensidad, codigos: val('eb-cd') || b.codigos || '', id: idb }) : [];
+      el.innerHTML = htmlAvisoColocacion(L); return L.length;
+    }, avisoVisto = '';
+    opciones(); avisoCol();
+    document.getElementById('eb-f').onchange = function () { opciones(); pedir(); avisoCol(); }; document.getElementById('eb-t').onchange = function () { opciones(); pedir(); avisoCol(); };
     pedir();
     var fin = function (r2, msg) { aplicarSemana(r2.semana); cerrarHoja(); render(); toast(msg); };
     $scrim.querySelectorAll('[data-swap]').forEach(function (bt) {
@@ -1399,7 +1410,10 @@
       };
     });
     document.getElementById('ebf').onsubmit = function (ev) {
-      ev.preventDefault(); var bt = document.getElementById('eb-ok'); bt.disabled = true;
+      ev.preventDefault(); var bt = document.getElementById('eb-ok');
+      var clvA = val('eb-f') + '|' + val('eb-t');
+      if (avisoCol() && avisoVisto !== clvA) { avisoVisto = clvA; bt.textContent = 'Colocarlo así de todas formas'; toast('⚠ Revisa el aviso en rojo antes de guardar'); var av = document.getElementById('eb-avis'); if (av && av.scrollIntoView) av.scrollIntoView({ block: 'center' }); return; }
+      bt.disabled = true;
       var c = { FECHA: aTxt(val('eb-f')), TURNO: val('eb-t'), ORDEN: val('eb-o') };
       if (!fab) { c['TÍTULO'] = val('eb-ti'); c.CONTENIDO = val('eb-co'); c.MIN = val('eb-mi'); c.INTENSIDAD = val('eb-in'); c['CÓDIGOS'] = val('eb-cd').toUpperCase(); }
       else if (document.getElementById('eb-co') && (val('eb-co') !== String(r.CONTENIDO || '').trim() || val('eb-ti') !== String(r['TÍTULO'] || b.titulo).trim())) { c['TÍTULO'] = val('eb-ti'); c.CONTENIDO = val('eb-co'); }

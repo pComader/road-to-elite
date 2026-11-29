@@ -357,7 +357,7 @@
   /** v0.14 · Reestructurar: la semana adaptada por defecto y la original para el selector «Original | Adaptada». */
   function construirDatos(sem) {
     var d = construirDatos0(sem);
-    d.activacion = (sem && sem.activacion) || {}; d.feedbackAyer = (sem && sem.feedbackAyer) || []; d.inicio = (sem && sem.inicio) || null;   // v0.29 · activación 6–8′ por turno · feedback de los extras de ayer
+    d.activacion = (sem && sem.activacion) || {}; d.feedbackAyer = (sem && sem.feedbackAyer) || []; d.inicio = (sem && sem.inicio) || null; d.sueno = (sem && sem.sueno) || {};   // v0.29 · activación 6–8′ por turno · feedback de los extras de ayer
     return d;
   }
   function construirDatos0(sem) {
@@ -662,12 +662,11 @@
     if (S.vista === 'rendimiento') return renderRendimiento();
     if (S.vista === 'resumen') return renderResumenLunes();
     if (S.vista === 'nutri') return renderNutri();
-    TM.reg = []; S._autoChq = null;
+    TM.reg = [];
     var aviso = avisosArriba(d);
     $app.innerHTML = cabecera(d) + bannerInstalar() + aviso + ciclo(d) + semana(d) + '<main class="day" id="day">' + dia(d, d.dias[S.dia]) + '</main>' +
       (S.aviso ? '<div class="stale">' + esc(S.aviso) + '</div>' : '');
     enlazarCabecera();
-    if (false && S._autoChq && $scrim.hidden) { var iq = S._autoChq; guardar('rte-chq-' + iq, 1); setTimeout(function () { abrirChequeo(iq); }, 350); }   // se abre solo una vez al abrir la sesión del día
   }
 
   function cabecera(d) {
@@ -728,15 +727,130 @@
     if (/\b(ERG|ERGO|REMO|ROW|BIKE|BICI|SKI|ASSAULT|ECHO)\b/.test(norm(b.titulo || ''))) return false;
     return b.extra && (norm(b.origen) === 'CARRERA' || /\b(W01|W02|W04|R02|R03)\b/.test(t));
   }
+  // ---------- v0.36 · marco del día (naranja = SNC · azul = carrera/Z2), P1–P4 y aviso de colocación ----------
+  var NO_ACT = /NO HACER|CANCELADO|OCULTO|SUSTITUIDO|SIN HUECO|PROPUESTA/;
+  /** DN-27-06 · bloque de «MOTOR · ESTÍMULOS IA» (códigos IA1/IA2). */
+  function esIA(b) { return !!b.extra && /\bIA\d\b/.test(b.codigos || ''); }
+  function htmlMotivoIA(b) {
+    var q = String(b.porque || ''), el = q.match(/Elegido por:\s*([^|]*?)(?:\s*\|\s*Colocado:|$)/i), co = q.match(/Colocado:\s*(.*)$/i);
+    var elegido = el ? el[1].trim() : '', colocado = co ? co[1].trim() : '';
+    if (!elegido && !colocado) { elegido = q.replace(/^Estímulo IA \d\s*·?\s*/i, '').split(/\. Lo define/)[0].trim(); }
+    return '<div class="b-ia"><b>🧠 Estímulo IA</b>' + (elegido ? '<span><i>Por qué este:</i> ' + esc(elegido) + '</span>' : '') + (colocado ? '<span><i>Por qué aquí:</i> ' + esc(colocado) + '</span>' : '') + '</div>';
+  }
+  function bloqueActivo(b) { return !b.opOculto && !NO_ACT.test(norm(b.estado || '')); }
+  function textoBloque(b, soloMain) {
+    return norm((b.titulo || '') + ' ' + (b.partes || []).filter(function (p) { return !soloMain || p.tipo === 'main'; }).map(function (p) { return (p.etiqueta || '') + ' ' + (p.texto || ''); }).join(' '));
+  }
+  /** RPE del metcon de Fabrik (el de la sesión, DN-27-04): el del bloque o, si falta, el del día. */
+  function rpeMetcon(b, x) { return b.extra || !esMetcon(b) ? null : rpeNum(b.rpe || (x && x.rpe)); }
+  var MK_SNC = new WeakMap(), MK_P = new WeakMap();
+  /** Motivo por el que el bloque fatiga mucho el SNC (cadena) o '' si no. */
+  function motivoSNC(b, x) {
+    var k = (b.estado || '') + '|' + (b.rpe || '') + '|' + (x && x.rpe || '') + '|' + (b.opOculto || '');
+    var c = MK_SNC.get(b); if (c && c[0] === k) return c[1];   // caché por bloque: la semana se repinta a cada toque de día y los textos son largos
+    var r = motivoSNC0(b, x); MK_SNC.set(b, [k, r]); return r;
+  }
+  function motivoSNC0(b, x) {
+    if (!bloqueActivo(b)) return '';
+    if (b.extra) {
+      var c = b.codigos || '', t = norm((b.titulo || '') + ' ' + (b.origen || '') + ' ' + (b.intensidad || ''));
+      if (/\bV01\b/.test(c) || /VELOCIDAD|SPRINTS? DE VELOC/.test(t)) return 'sprint de velocidad';
+      if (/\b(R01|R04)\b/.test(c) || /Z6|Z7|Z8|\bP[1-4]\b/.test(t)) return 'Z6–Z8 / P1–P4';
+      if (/COMPETICI|GRABA|WOD LEAGUE|WPD/.test(t)) return 'competición / grabación';
+      return '';
+    }
+    var r = rpeMetcon(b, x);
+    if (r != null) return r >= 8 ? 'metcon RPE ' + r : '';
+    var tx = textoBloque(b, true), m, re = /(\d{2,3})\s*%/g;
+    while ((m = re.exec(tx))) if (+m[1] >= 85 && +m[1] <= 110) return 'fuerza/haltero al ' + m[1] + ' %';
+    if (/RPE\s*(9|10)\b/.test(tx)) return 'fuerza/haltero a RPE ≥9';
+    return '';
+  }
+  /** ¿Bloque de carrera, ergo de calidad o Z2? (marco azul) */
+  function esBloqueAzul(b) {
+    if (!bloqueActivo(b)) return false;
+    if (b.extra) {
+      if (/\bV01\b/.test(b.codigos || '')) return false;
+      return norm(b.origen) === 'CARRERA' || /\b(W01|W02|W03|W04|R02|R03)\b/.test(b.codigos || '') || /Z2|CALIDAD/.test(norm(b.intensidad || ''));
+    }
+    return /z\s*2/i.test(b.rpe || '') && esMetcon(b);
+  }
+  /** {snc: [motivos], run: bool} del día. */
+  function marcoDia(x) {
+    var snc = [], run = false;
+    x.bloques.forEach(function (b) { var m = motivoSNC(b, x); if (m) snc.push(m); if (esBloqueAzul(b)) run = true; });
+    return { snc: snc, run: run };
+  }
+  /** P1–P4 al que se asocia un metcon de Fabrik ('' si no encaja). P1 potencia con fatiga local · P2 sprints repetidos · P3 contraste · P4 umbral con picos. */
+  function protocoloP(b) {
+    var c = MK_P.get(b); if (c == null) { c = protocoloP0(b); MK_P.set(b, c); }
+    return c;
+  }
+  function protocoloP0(b) {
+    if (b.extra || !esMetcon(b)) return '';
+    var t = textoBloque(b, true), rpe = rpeNum(b.rpe);
+    var erg = /\bCALS?\b|CALORI|\bROW\b|SKI|BIKE|ECHO|ASSAULT/.test(t);
+    var barra = /WALL ?BALLS?|\bWB\b|CLEAN|SNATCH|THRUSTER|LUNGE|STOH|SHOULDER TO|JERK/.test(t);
+    var every = /EVERY\s*\d+\s*['′’]?\s*[X×]\s*[3-6]\b|E\s?\d\s?M\s?O?M\s*[X×]\s*[3-6]\b/.test(t);
+    var alterna = /EMOM/.test(t) && /IMPAR|\bPAR\b|\bODD\b|\bEVEN\b|ALTERN/.test(t) && /SNATCH|CLEAN|THRUSTER|STOH|SHOULDER TO|JERK|MUSCLE|BURPEE/.test(t);
+    var sprints = /\d+\s*[X×]\s*\d{1,2}\s*["″”]|ALL[- ]?OUT|SPRINTS?\b/.test(t) && erg && /\b(1|2|3)\s*['′’]\s*(Z1|REST|DESC|SUAVE)|REST|DESCANSO|\/\s*\d/.test(t);
+    var contraste = /CONTRAST|CONTRASTE|JUMP|SALTO/.test(t) && /CLEAN|SNATCH|JERK|SQUAT/.test(t) && /SPRINT|JUMP|SALTO/.test(t) && !(rpe >= 8);
+    var picos = /EVERY\s*\d+\s*['′’]\s*\d+(?:\/\d+)?\s*CAL/.test(t) && /AMRAP|EMOM|ROUNDS?/.test(t);   // trabajo controlado + pico de calorías cada N′
+    if (every && erg && barra) return 'P1';
+    if (alterna || picos) return 'P4';
+    if (sprints) return 'P2';
+    if (contraste) return 'P3';
+    return '';
+  }
+  var CIENCIA_P = {
+    P1: 'P1 · potencia con fatiga local. Biología: el ergómetro dispara la glucólisis y llena el músculo de H⁺ y lactato; la pausa larga recarga fosfocreatina, así que repites potencia con la fatiga local puesta (más transportadores MCT1/MCT4 y mejor tolerancia al ácido). Interferencia en CrossFit: dura poco, por eso interfiere poco con la fuerza, pero la fatiga local resta calidad al haltero o a la pierna pesada que vengan justo después (hipótesis, no dato).',
+    P2: 'P2 · sprints repetidos. Biología: esfuerzos de 10–20″ con pausa incompleta vacían fosfocreatina y obligan a resintetizarla con metabolismo oxidativo (mejor RSA y recuperación entre picos). Interferencia en CrossFit: alta carga neuromuscular y metabólica; compite con el sprint de velocidad, el Z6–Z8 y la calidad de carrera, que piden ≥48 h de separación (hipótesis, no dato).',
+    P3: 'P3 · contraste de potencia sin glucolítico. Biología: fuerza o salto seguido de un esfuerzo explosivo breve aprovecha la potenciación post-activación sin acumular ácido. Interferencia en CrossFit: mínima, es potencia con poca fatiga; encaja antes de la calidad de carrera o en fresco, nunca al final de una sesión agotadora (hipótesis, no dato).',
+    P4: 'P4 · umbral con picos. Biología: alternar trabajo controlado a umbral con picos entrena a oxidar el lactato como combustible mientras sigues produciendo potencia. Interferencia en CrossFit: carga aeróbica y de técnica en fatiga relevante; cuenta como día duro y exige ≥48 h de otro intenso (hipótesis, no dato).'
+  };
+  var DIAS_ES = { LUNES: 'lunes', MARTES: 'martes', MIERCOLES: 'miércoles', JUEVES: 'jueves', VIERNES: 'viernes', SABADO: 'sábado', DOMINGO: 'domingo' };
+  /** Tipo de lo que se coloca: 'V01' (sprint de velocidad), 'Z68' (Z6–Z8) o '' si no hay que avisar. */
+  function tipoColocacion(c) {
+    var t = norm((c.titulo || '') + ' ' + (c.origen || '') + ' ' + (c.intensidad || '')), cd = c.codigos || '';
+    if (/\bV01\b/.test(cd) || /SPRINT.*VELOC|VELOCIDAD MAX/.test(t)) return 'V01';
+    if (/\b(R01|R04)\b/.test(cd) || /Z6|Z7|Z8/.test(t)) return 'Z68';
+    return '';
+  }
+  /** DN-27-13 · avisos si un sprint V01 o un Z6–Z8 cae donde perjudica. c = {titulo, origen, intensidad, codigos, id}; devuelve lista de frases. */
+  function avisosColocacion(iso, c) {
+    var tipo = tipoColocacion(c), dd = S.data && S.data.dias; if (!tipo || !dd) return [];
+    var i = -1; dd.forEach(function (x, k) { if (x.iso === iso) i = k; }); if (i < 0) return [];
+    var out = [], nom = tipo === 'V01' ? 'El sprint de velocidad' : 'El Z6–Z8';
+    var otros = function (x) { return x.bloques.filter(function (b) { return bloqueActivo(b) && (b.extra ? b.id : b.idPlan) !== c.id; }); };
+    var dia = function (x) { return DIAS_ES[x.nombre] || x.nombre.toLowerCase(); };
+    if (i > 0) otros(dd[i - 1]).forEach(function (b) { var r = rpeMetcon(b, dd[i - 1]); if (r != null && r >= 8) out.push(nom + ' va el día después del metcon de RPE ' + r + ' del ' + dia(dd[i - 1]) + ': el SNC y los isquiotibiales no han recuperado.'); });
+    if (i < 6) otros(dd[i + 1]).forEach(function (b) {
+      var t = norm(b.titulo + ' ' + (b.codigos || ''));
+      if (b.extra && (/\b(W04|R02|R03)\b/.test(b.codigos || '') || /CALIDAD/.test(norm(b.intensidad || '')))) out.push(nom + ' va la víspera de la calidad de carrera (' + dia(dd[i + 1]) + '): llegarías cansado a la sesión clave.');
+      else if (b.extra && (/\bW01\b/.test(b.codigos || '') || /LARG/.test(t))) out.push(nom + ' va la víspera de la carrera larga (' + dia(dd[i + 1]) + '): piernas cargadas para la sesión más larga.');
+    });
+    var intenso = function (b, x) { return motivoSNC(b, x) || (b.extra && /\b(W04|R02|R03)\b/.test(b.codigos || '')); };
+    var cerca = [];
+    [i - 1, i, i + 1].forEach(function (k) { if (k < 0 || k > 6) return; otros(dd[k]).forEach(function (b) { var m = intenso(b, dd[k]); if (m) { var t = (typeof m === 'string' ? m : 'calidad de carrera') + ' · ' + (k === i ? 'ese día' : dia(dd[k])); if (cerca.indexOf(t) < 0) cerca.push(t); } }); });
+    if (cerca.length) out.push(nom + ' queda a menos de 48 h de otro intenso: ' + cerca.join('; ') + '.');
+    var p2 = dd.some(function (x) { return otros(x).some(function (b) { return protocoloP(b) === 'P2' || (b.extra && /\bP2\b/.test(norm(b.titulo))); }); });
+    if (p2) out.push('Esta semana ya hay un P2 (sprints repetidos): sumarle ' + (tipo === 'V01' ? 'velocidad máxima' : 'otro Z6–Z8') + ' repite el mismo estímulo neuromuscular.');
+    return out.filter(function (t, k, a) { return a.indexOf(t) === k; });
+  }
+  function htmlAvisoColocacion(lista) {
+    return lista.length ? '<div class="aviso-coloc" role="alert"><b>⚠ Cuidado con dónde lo pones</b><ul>' + lista.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul><span>Motivo: la velocidad máxima y el Z6–Z8 piden el SNC fresco; con fatiga previa baja la calidad del estímulo y sube el riesgo de lesión.</span></div>' : '';
+  }
   function semana(d) {
-    var hayCarrera = d.dias.some(function (x) { return x.bloques.some(esBloqueCarrera); });
-    return '<nav class="week" aria-label="Días">' + d.dias.map(function (x, i) {
-      var vacio = !x.bloques.length, corre = x.bloques.some(esBloqueCarrera);
-      return '<button class="day-btn' + (vacio ? ' rest' : '') + (corre ? ' carrera' : '') + '" type="button" data-dia="' + i + '" aria-pressed="' + (i === S.dia) + '" style="--c:' + rpeColor(x.rpe) + '">' +
+    var hayMarco = false;
+    var html = '<nav class="week" aria-label="Días">' + d.dias.map(function (x, i) {
+      var vacio = !x.bloques.length, m = marcoDia(x), cls = m.snc.length && m.run ? ' ambos' : m.snc.length ? ' snc' : m.run ? ' carrera' : '';
+      if (cls) hayMarco = true;
+      return '<button class="day-btn' + (vacio ? ' rest' : '') + cls + '" type="button" data-dia="' + i + '" aria-pressed="' + (i === S.dia) + '" style="--c:' + rpeColor(x.rpe) + '"' + (m.snc.length ? ' title="' + esc(m.snc.join(' · ')) + '"' : '') + '>' +
         '<span class="d">' + CORTO_DIA[x.nombre] + '</span><span class="n">' + diaMes(x.iso) + '</span>' +
         (x.rpe ? '<span class="r">' + esc(x.rpe) + '</span>' : x.bloques.some(function (b) { return b.extra; }) && !x.fabrik ? '<span class="r ex">EX</span>' : '<span class="r" style="visibility:hidden">–</span>') +
         '<span class="dot' + (x.iso === d.hoy ? '' : ' off') + (x.doble ? ' doble' : '') + '"></span>' + ((x.eventos || []).length ? '<span class="evdot" title="Evento"></span>' : '') + '</button>';
-    }).join('') + '</nav>' + (hayCarrera ? '<div class="leyenda-sem"><i></i>Días con carrera</div>' : '');
+    }).join('') + '</nav>';
+    return html + (hayMarco ? '<div class="leyenda-sem"><i class="lg-snc"></i>Fatiga el SNC<i class="lg-run"></i>Carrera / Z2 / ergo<i class="lg-amb"></i>Ambos</div>' : '');
   }
 
   // ---------- chequeo de la mañana (APP · CHEQUEO) ----------
@@ -795,7 +909,7 @@
         x.doble ? '<div class="rpe-pill" style="--c:var(--accent)"><b>×2</b><span>Sesión doble</span></div>' : '') + '</div>';
     if (x.foco && x.foco.length) html += '<div class="focus">' + x.foco.map(function (f) { return '<span>' + esc(cap(f)) + '</span>'; }).join('') + '</div>';
     if (S.dia === diaInicial()) html += htmlCuentaAtras(d);
-    html += htmlOperacion(d, x) + htmlChequeo(d, x) + htmlCombustible(x) + htmlFeedbackAyer(d, x);   // v0.28 · la batería vuelve, muda: solo recoge datos   // v0.26 · sin chequeo diario · v0.27 · modo operación
+    html += htmlOperacion(d, x) + htmlChequeo(d, x) + htmlCombustible(x) + htmlSueno(d, x) + htmlFeedbackAyer(d, x);   // v0.28 · la batería vuelve, muda: solo recoge datos   // v0.26 · sin chequeo diario · v0.27 · modo operación
     if (cambiado && (d.reest || []).some(function (r) { return r.modo === 'Viaje'; }) && !(S.verOrig && S.verOrig[x.iso])) html += '<button class="btn-ghost sm reest-mat" type="button" data-matnuevo="' + x.iso + '">＋ Tengo material nuevo hoy</button>';
     var fc = (d.fabrikCambios || []).filter(function (c) { return x.fabrik && norm(c.dia) === norm(x.fabrik); })[0];
     if (fc) html += '<div class="unpub warn">⚠ Fabrik ' + (fc.nuevo ? 'ha subido este día' : 'ha cambiado este día') + ' después de aprobar la semana' + (fc.aprobado ? ' (' + esc(fc.aprobado) + ')' : '') + '. Revisa si choca con tus extras; si hace falta, «Ha surgido algo».</div>';
@@ -823,6 +937,17 @@
     return html;
   }
 
+  /** v0.36 · DN-27-55 · meta de sueño ≥8 h: sí/no diario, opcional. */
+  function htmlSueno(d, x) {
+    if (x.iso > d.hoy) return '';
+    var v = (d.sueno || {})[x.iso] || '';
+    return '<div class="sueno-dia"><span>😴 ¿Dormiste ≥8 h?</span><div class="seg" role="group" aria-label="Sueño de 8 horas o más">' +
+      ['Sí', 'No'].map(function (o) { return '<button type="button" data-sueno="' + x.iso + '|' + o + '" aria-pressed="' + (v === o) + '">' + o + '</button>'; }).join('') + '</div><span class="hint">opcional</span></div>';
+  }
+  function guardarSueno(iso, v) {
+    var m = S.data.sueno = S.data.sueno || {}, antes = m[iso]; m[iso] = antes === v ? '' : v; render();
+    apiGuardar({ action: 'sueno', iso: iso, ok: m[iso] }).then(ok).catch(function (er) { m[iso] = antes; render(); toast(mensajeError(er.message)); });
+  }
   /** v0.11 · Combustible e hidratación del día: desplegable aparte de la sesión. */
   function htmlCombustible(x) {
     var c = x.combustible; if (!c || !c.items) return '';
@@ -911,23 +1036,22 @@
 
     var gk = b.extra ? x.iso + '|' + b.id : sumarDias(d.semana, DIAS7.indexOf(b.fabrikDia || x.nombre)) + '|' + b.n, gr = (d.grabacion || {})[gk];
     var cam = gr && gr.reels && gr.reels.length ? '<span class="b-cam" title="Encaja en un reel">📷</span>' : '';
+    var pP = protocoloP(b);
     var cab = b.extra ?
       '<div class="b-head"><span class="b-num ex">+</span><span class="b-title">' + esc(b.titulo) + '</span>' + cam +
         (b.intensidad ? '<span class="b-rpe" style="--c:' + claseIntensidad(b.intensidad) + '">' + esc(b.intensidad.replace(/[🟢🔵🟠🔴]\s*/gu, '') || '●') + '</span>' : '') + '</div>' +
         '<div class="b-tags"><span class="tag ex">EXTRA</span>' + (b.min ? '<span class="tag">⏱ ' + esc(b.min) + '′</span>' : '') +
-        (b.codigos ? '<span class="tag">' + esc(nombresCodigos(b.codigos)) + '</span>' : '') + (norm(b.estado) === 'BORRADOR' ? '<span class="tag draft">Borrador</span>' : '') + '</div>' :
-      '<div class="b-head"><span class="b-num">' + (b.n || '•') + '</span><span class="b-title">' + esc(b.titulo) + '</span>' + cam +
+        (esIA(b) ? '<span class="tag ia">Estímulo IA</span>' : '') + (b.codigos ? '<span class="tag">' + esc(nombresCodigos(b.codigos)) + '</span>' : '') + (norm(b.estado) === 'BORRADOR' ? '<span class="tag draft">Borrador</span>' : '') + '</div>' :
+      '<div class="b-head"><span class="b-num">' + (b.n || '•') + '</span><span class="b-title">' + esc(b.titulo) + (pP ? ' <span class="b-p" title="Protocolo al que se asocia">(' + pP + ')</span>' : '') + '</span>' + cam +
         (b.rpe ? '<span class="b-rpe" style="--c:' + rpeColor(b.rpe) + '">RPE ' + esc(b.rpe) + '</span>' : '') + '</div>';
 
     var est = norm(b.estado), tagEst = est === 'NO HACER' ? '<div class="b-state no">No hacer · pasa a pendientes <button type="button" class="btn-ghost sm" data-reactivar="' + esc(idPlanDe(x, b)) + '">↺ Volver a programar</button></div>' :
       est === 'PROPUESTA' ? '<div class="b-state prop">Propuesta de cambio · pendiente de tu aprobación</div>' :
       est === 'PROPUESTA · NO HACER' ? '<div class="b-state prop">Propuesta: no hacer este bloque</div>' : '';
     if (b.clave) tagEst += '<div class="b-clave">🎯 Clave para tus carencias · ' + esc(b.clave) + '</div>';
+    if (esIA(b)) tagEst += htmlMotivoIA(b);
     if (b.editado && !b.extra) tagEst += '<div class="b-state">✎ Editado por ti: la recarga de Fabrik no lo cambia.</div>';
     if (b.refCambio) tagEst += '<div class="b-state warn">⚠ Este hueco de Fabrik era «' + esc(b.refCambio) + '» cuando se programó: el orden ha cambiado. Revisa el bloque antes de entrenar.</div>';
-    var chq = null;
-    if (chq && /Ámbar|Rojo/.test(chq['SEMÁFORO']) && (/Z6|CALIDAD|Z4|Z5/.test(norm(b.origen + ' ' + b.titulo + ' ' + (b.codigos || ''))) || /R01|R02|R03|W04/.test(b.codigos || '')))
-      tagEst += '<div class="b-state ' + (chq['SEMÁFORO'] === 'Rojo' ? 'no' : 'warn') + '">Semáforo ' + esc(chq['SEMÁFORO'].toLowerCase()) + ' hoy: ' + esc(String(chq['RECOMENDACIÓN'] || '').split('. ')[0]) + '.</div>';
     var grab = gr ? '<details class="grab"><summary>📷 Grabación' + (gr.reels.length ? ' · ' + esc(gr.reels.map(function (r) { return r.idea; }).join(' · ')) : ' · story') + '</summary><div class="exp-body">' +
       gr.reels.map(function (r) { return '<div class="grab-i"><b>📷 Reel · ' + esc(r.idea) + '</b>' + (r.formato ? '<span class="hint">' + esc(r.formato) + '</span>' : '') + (r.hook ? '<span class="hint">Hook: ' + esc(r.hook) + '</span>' : '') + '<span>Ángulo: ' + esc(r.angulo) + '</span></div>'; }).join('') +
       (gr.story ? '<div class="grab-i"><b>' + esc(gr.story.tipo) + '</b><span>Ángulo: ' + esc(gr.story.angulo) + '</span><span>' + esc(gr.story.materiales) + '</span></div>' : '') + '</div></details>' : '';
@@ -937,7 +1061,8 @@
     var puedeCambiar = b.extra && /^(BORRADOR|PROGRAMADO)$/.test(est) && !/FUSION|CARRERA|COMPETI/.test(norm(b.origen || '')) && !esBloqueCarrera(b);
     var accExtra = b.extra && !/^PROPUESTA/.test(est) ? '<div class="b-acc">' + botonMover + (puedeCambiar ? '<button type="button" class="btn-ghost sm" data-cambiar-est="' + esc(b.id) + '">⇄ Estímulo</button>' : '') + (norm(b.origen) === 'FUSION' ? '<button type="button" class="btn-ghost sm" data-desfusionar="' + esc(b.id) + '">↶ Deshacer fusión</button>' : '') + (est === 'BORRADOR' ? '<button type="button" class="btn-ghost sm" data-borrar-bloque="' + esc(b.id) + '">Quitar borrador</button>' : '') +
       '<button type="button" class="btn-ghost sm" data-plantilla="' + esc(b.id) + '">☆ Guardar como plantilla</button></div>' : (botonMover ? '<div class="b-acc">' + botonMover + '</div>' : '');
-    var sci = (b.porque || b.ciencia || b.interf) ? '<details class="sci"><summary>Por qué aquí · ciencia · interferencias</summary><div class="exp-body">' +
+    var sci = (b.porque || b.ciencia || b.interf || pP) ? '<details class="sci"><summary>Por qué aquí · ciencia · interferencias</summary><div class="exp-body">' +
+      (pP ? '<div class="part-lbl">Protocolo ' + pP + '</div><p class="why-t">' + esc(CIENCIA_P[pP]) + '</p>' : '') +
       (b.porque ? '<div class="part-lbl">Por qué va aquí</div><p class="why-t">' + esc(b.porque) + '</p>' : '') +
       (b.ciencia ? '<div class="part-lbl">Explicación técnica, fisiológica y biológica</div><div class="prose-n">' + esc(b.ciencia) + '</div>' : '') +
       (b.interf ? '<div class="part-lbl">Posibles interferencias</div><div class="prose-n">' + esc(b.interf) + '</div>' : '') + '</div></details>' : '';
@@ -1805,7 +1930,6 @@
   // ---------- calculadora lb ⇄ kg (ventana flotante, no tapa ni cambia la pantalla) ----------
   var LB = 0.45359237;
   var ICO_CALC = '<span class="calc-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13.5V9.5M9.5 3.5h5M18 7l1.5-1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>kg</span>';
-  function botonCalc() { return '<button class="icon-btn calc-btn" type="button" data-calc aria-label="Herramientas: calculadora lb/kg y timer libre">' + ICO_CALC + '</button>'; }
   // ---------- v0.35 · barra inferior fija (DN-29-09/10/12) ----------
   //   La barra (<nav id="tabbar"> en index.html) está FUERA de #app: no se repinta con cada render, solo se marca el botón activo.
   var VISTAS_MENU = { ajustes: 1, cobertura: 1, calendario: 1, hoja: 1, extras: 1, reest: 1, competis: 1, aprendizaje: 1, operacion: 1, rendimiento: 1, resumen: 1 };
@@ -2425,6 +2549,7 @@
     if ((b = t.closest('[data-guardar-wod]'))) { abrirGuardarWod(JSON.parse(b.dataset.guardarWod)); return; }
     if ((b = t.closest('[data-rend-guardar]'))) { guardarRendimiento(b, false); return; }
     if ((b = t.closest('[data-rend-restaurar]'))) { guardarRendimiento(b, true); return; }
+    if ((b = t.closest('[data-sueno]'))) { var ps = b.dataset.sueno.split('|'); guardarSueno(ps[0], ps[1]); return; }
     if ((b = t.closest('[data-nuevo-bloque]'))) { abrirNuevoBloque(b.dataset.nuevoBloque); return; }
     if ((b = t.closest('[data-plantilla]'))) { guardarComoPlantilla(b.dataset.plantilla); return; }
     if ((b = t.closest('[data-borrar-bloque]'))) {

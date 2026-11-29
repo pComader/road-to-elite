@@ -1171,3 +1171,25 @@ border:1px solid color-mix(in srgb,var(--ia-rojo) 45%,transparent);background:co
 .pct-ia-n .pct-acc{display:flex;gap:6px}
 .pct-ia-n .pct-ok{background:var(--ia-rojo);color:#fff;border-color:var(--ia-rojo)}
 .pr-row.vig b{color:var(--accent)}
+.day-btn.snc{box-shadow:inset 0 0 0 2px #f0883e}
+.day-btn.snc[aria-pressed=true]{box-shadow:inset 0 0 0 3px #f0883e}
+.day-btn.ambos::after{content:"";position:absolute;inset:0;border-radius:12px;padding:2px;pointer-events:none;background:linear-gradient(90deg,#f0883e 50%,#2f81f7 50%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.day-btn.ambos[aria-pressed=true]::after{padding:3px}
+.leyenda-sem i{margin-left:8px}.leyenda-sem i:first-child{margin-left:0}
+.leyenda-sem .lg-snc{box-shadow:inset 0 0 0 2px #f0883e}
+.leyenda-sem .lg-amb{box-shadow:none;background:linear-gradient(90deg,#f0883e 50%,#2f81f7 50%)}
+.b-p{font-weight:600;font-size:.8em;opacity:.45;white-space:nowrap}
+.tag.ia{border-color:var(--you);color:var(--you)}
+.b-ia{margin:6px 0 2px;padding:8px 10px;border-radius:10px;border-left:4px solid var(--you);background:color-mix(in srgb,var(--you) 10%,transparent);display:flex;flex-direction:column;gap:3px;font-size:13px}
+.b-ia i{font-style:normal;font-weight:700;color:var(--muted)}
+.aviso-coloc{margin:8px 0;padding:10px 12px;border-radius:12px;border:2px solid var(--danger);background:color-mix(in srgb,var(--danger) 14%,var(--surface));color:var(--fg);font-size:14px}
+.aviso-coloc b{display:block;margin-bottom:4px;color:var(--rojo-txt);font-size:15px}
+.aviso-coloc ul{margin:0 0 6px 18px;padding:0}.aviso-coloc span{display:block;font-size:12px;color:var(--muted)}
+.panel10{display:grid;grid-template-columns:1fr;gap:8px}
+.p10-i{border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.p10-i.vacio{border-style:dashed;opacity:.9}
+.p10-i b{font-size:14px}.p10-v{font-family:var(--f-display);font-weight:800;font-size:22px}
+.p10-i .how{font-size:12px;color:var(--muted)}
+.tend.mejora{color:var(--rpe-low)}.tend.empeora{color:var(--rpe-high)}
+.sueno-dia{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;font-size:14px}
+.sueno-dia .seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}

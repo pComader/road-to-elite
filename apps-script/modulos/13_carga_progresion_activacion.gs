@@ -74,7 +74,7 @@ function factorMeta_(m, desde, ambito) {
 /** Semana del ciclo de Fabrik → carácter de los extras. */
 function cicloExtras_(lunes) {
   if (cicloExtras_.c && cicloExtras_.c.lunes === lunes) return cicloExtras_.c;
-  var sem = 0, nombre = ''; try { var f = faseDe_(sumarDias(lunes, 2), estructura_(fabrik_())); sem = +f.semana || 0; nombre = f.nombre || ''; } catch (e) {}
+  var sem = 0, nombre = ''; try { var f = faseDe_(sumarDias(lunes, 2), estructuraEjec_()); sem = +f.semana || 0; nombre = f.nombre || ''; } catch (e) {}
   if (!sem) sem = (Math.round((Date.parse(lunes) - Date.parse('2026-11-02')) / 6048e5) % 4 + 4) % 4 + 1;   // sin dato de Fabrik: contador propio de 4 semanas
   var k = ((sem - 1) % 4) + 1;
   var o = k <= 2 ? { k: k, modo: 'TÉCNICA', texto: 'CICLO S' + k + '/4 · TÉCNICA CON DÉFICIT: rango completo, tempo controlado y descanso entero. Sin fatiga inducida.' } :
@@ -141,13 +141,18 @@ function feedbackAyer_(hoy) {
   return listar_(HOJAS.PLAN).filter(function (r) { return celdaIso_(r.FECHA) === ayer && r.ESTADO === 'PROGRAMADO' && norm(r.ORIGEN) !== 'FABRIK' && !esCarreraFila_(r) && !conRes[r.ID] && codigosDe_(r['CÓDIGOS']).length; })
     .slice(0, 5).map(function (r) { return { id: r.ID, fecha: ayer, titulo: r['TÍTULO'] || r.BLOQUE, codigos: r['CÓDIGOS'] || '' }; });
 }
+var POOL_SUG_ = null;
 function feedbackExtra_(b) {
+  POOL_SUG_ = null;
   var res = RESULTADOS_.indexOf(b.resultado) >= 0 ? b.resultado : ''; if (!res && !b.feedback) throw new Error('faltan_datos');
   var iso = celdaIso_(b.fecha) || sumarDias(hoyIso_(), -1), p = listar_(HOJAS.PLAN).filter(function (r) { return r.ID === String(b.id || ''); })[0] || {};
   ['RESULTADO', 'FEEDBACK'].forEach(function (h) { asegurarColumna_(HOJAS.REGISTRO, h); });
   var ya = listar_(HOJAS.REGISTRO).filter(function (r) { return r.ID_PLAN === String(b.id) && celdaIso_(r.FECHA) === iso; })[0];
   var o = { FECHA: isoAFecha(iso), ID_PLAN: String(b.id || ''), BLOQUE: p['TÍTULO'] || p.BLOQUE || '', HECHO: res === 'A medias' ? 'Parcial' : 'Sí', RESULTADO: res, FEEDBACK: String(b.feedback || '').slice(0, 600) };
   if (b.rpe) o.RPE = String(b.rpe);
+  var sug = null; if (res === 'No salió') { try { poolSincronizar_(); sug = poolSugerir_(p['CÓDIGOS']); } catch (ePool) { Logger.log('Pool: ' + ePool); } }   // v0.36 · DN-27-01 · feedback negativo → sugerir otro movimiento del pool
+  POOL_SUG_ = sug;
+  if (sug) o.FEEDBACK = [o.FEEDBACK, 'Pool: prueba «' + sug.movimiento + '» (' + sug.carencia + ')'].filter(Boolean).join(' · ').slice(0, 600);
   if (ya) { if (ya.HECHO === 'No') delete o.HECHO; Object.keys(o).forEach(function (k) { if (o[k] === '' && k !== 'RESULTADO') delete o[k]; }); actualizarFila_(HOJAS.REGISTRO, ya._fila, o); MEMO = null; return Object.assign({}, ya, o); }
   return guardarRegistro_(o);
 }
@@ -346,7 +351,7 @@ var FAMILIAS_ = {
   'Comba': ['M33', 'M35', 'M32'],
   'Haltero técnico': ['M10', 'M11']
 };
-function familiaDe_(o) {
+function familiaDe_(o) {   // (v0.36 · la de 03 se llamaba igual y esta la tapaba: ahora es familiaPorLista_)
   var cs = codigosDe_(o['CÓDIGOS']);
   for (var k in FAMILIAS_) if (cs.some(function (c) { return FAMILIAS_[k].indexOf(c) >= 0; })) return k;
   return null;
@@ -691,7 +696,7 @@ function mbRot_(P, k, lunes) {
   var r = P.rot ? P.rot[k] : null; if (!r) return { c: [], p: '', pos: '' };
   var lista = Array.isArray(r) ? r : (r.c || []), par = Math.round(Date.parse(lunes) / 6048e5) % 2, out = [];
   lista.forEach(function (x) {
-    if (x === 'RF1*') { var vol = false; try { var f = faseDe_(sumarDias(lunes, 2), estructura_(fabrik_())); vol = /VOLUMEN/.test(norm(f.nombre)) && +f.semana >= 1 && +f.semana <= 2; } catch (e) {}
+    if (x === 'RF1*') { var vol = false; try { var f = faseDe_(sumarDias(lunes, 2), estructuraEjec_()); vol = /VOLUMEN/.test(norm(f.nombre)) && +f.semana >= 1 && +f.semana <= 2; } catch (e) {}
       out = out.concat(vol ? ['RF1'] : ['M05', 'C02']); return; }
     if (/\|/.test(x)) { var o = x.split('|'); out.push(o[par % o.length]); return; }
     out.push(x);
@@ -975,7 +980,7 @@ function mbEstimulosIA_(E) {
     var o = { ORIGEN: 'EXTRA', 'TÍTULO': (bMB ? bMB.mb + ' · ' : '') + 'ESTÍMULO IA ' + n + ' · ' + (col(r, 'NOMBRE') || c),
       CONTENIDO: cont + (col(r, 'OBJETIVO') ? '\n\nObjetivo: ' + col(r, 'OBJETIVO') : '') + '\n\nRegistra: ' + (col(r, 'CÓMO SE MIDE') || 'series, reps, kg, RPE y cómo salió'),
       INTENSIDAD: '🟢 Calidad', MIN: parseFloat(String(col(r, 'MIN')).replace(',', '.')) || 10, 'CÓDIGOS': c,
-      'POR QUÉ (cursiva)': 'Estímulo IA ' + n + (col(r, 'CARENCIA') ? ' · carencia: ' + col(r, 'CARENCIA') : '') + '. Lo define Claude en el libro Motor (MOTOR · ESTÍMULOS IA); el generador solo lo coloca (' + col(r, 'DÓNDE') + ').',
+      'POR QUÉ (cursiva)': 'Estímulo IA ' + n + '. Elegido por: ' + [col(r, 'CARENCIA') ? 'carencia ' + col(r, 'CARENCIA') : '', col(r, 'OBJETIVO') ? 'objetivo ' + col(r, 'OBJETIVO') : ''].filter(Boolean).join(' · ') + ' (lo define Claude en MOTOR · ESTÍMULOS IA) | Colocado: ' + (col(r, 'DÓNDE') || 'sin indicación') + (bMB ? ' · dentro de ' + bMB.mb : '') + '.',
       'CIENCIA (técnica · fisiología · biología)': col(r, 'CIENCIA') + (col(r, 'FUENTES') ? ' Fuentes: ' + col(r, 'FUENTES') : ''), _prio: 'microbloque' };
     var b = mbColocar_(E, o, { mb: bMB ? bMB.mb : 'IA' }, iso, turno, pos);
     b.ia = true; if (bMB) o.ORDEN = Math.round((ordenNum_(bMB.o.ORDEN) + (alInicio ? -0.05 : 0.05)) * 100) / 100;

@@ -188,7 +188,7 @@ function resumenLunesDatos_(lunes) {
   o.rendimiento = [];
   if (typeof rendimiento_ === 'function') {
     try {
-      var R = rendimiento_(), lista = Object.prototype.toString.call(R) === '[object Array]' ? R : (R && (R.indicadores || R.lista)) || [];
+      var R = rendimiento_(); o.panel = (R && R.panel) || []; var lista = Object.prototype.toString.call(R) === '[object Array]' ? R : (R && (R.indicadores || R.lista)) || [];
       lista.forEach(function (i) {
         if (i.ultimo && i.ultimo.fecha) { if (i.ultimo.fecha < ant || i.ultimo.fecha > antFin) return; i = { nombre: i.nombre, txt: i.ultimo.txt, tendencia: i.tendencia === 'mejora' ? 'sube' : i.tendencia === 'empeora' ? 'baja' : i.tendencia, fecha: i.ultimo.fecha }; }
         var f = celdaIso_(i.fecha || i.FECHA || ''); if (f && (f < ant || f > antFin)) return;
@@ -196,6 +196,7 @@ function resumenLunesDatos_(lunes) {
       });
     } catch (e) { Logger.log('resumenLunes rendimiento: ' + e); }
   }
+  try { o.sueno = suenoResumen_(ant); } catch (e) { o.sueno = null; }   // v0.36 · DN-27-55 · recuento de la semana pasada
   // carga
   try { o.carga = estadoCarga_(lunes); } catch (e) { o.carga = { media: 0, n: 0, sinDescanso: false, descarga: false }; }
   // decisiones (máx. 3)
