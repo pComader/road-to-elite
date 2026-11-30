@@ -221,7 +221,12 @@ function cargarFabrikSemana_(lunes) {
   var cat = catalogo_(), n = 0, act = 0;
   bloqueo_(function () {
     var plan = listar_(HOJAS.PLAN), porRef = {};
-    plan.forEach(function (r) { var d = celdaIso_(r.FECHA); if (norm(r.ORIGEN) === 'FABRIK' && d >= lunes && d <= sumarDias(lunes, 6)) porRef[norm(r.FABRIK_REF).replace(/\s+/g, '')] = r; });
+    // v0.37.2 · un bloque es «de esta semana» por su ID (F<lunes>-…), no por la fecha: un bloque de otra semana movido aquí
+    // (p. ej. un pendiente) ya no tapa al bloque nuevo con la misma referencia ni se sobrescribe con su contenido.
+    var pref = 'F' + lunes.replace(/-/g, '').slice(2) + '-';
+    plan.forEach(function (r) { var d = celdaIso_(r.FECHA), id = String(r.ID || ''); if (norm(r.ORIGEN) !== 'FABRIK') return;
+      var mia = id.indexOf(pref) === 0 || (!/^F\d{6}-/.test(id) && d >= lunes && d <= sumarDias(lunes, 6));
+      if (mia) porRef[norm(r.FABRIK_REF).replace(/\s+/g, '')] = r; });
     var sh = hojaMia_(HOJAS.PLAN), cab = cabeceras_(sh), nuevas = [];
     F.fabrik.dias.forEach(function (d) {
       d.bloques.forEach(function (b, k) {
