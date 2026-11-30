@@ -710,6 +710,8 @@ function generarExtras_(lunes, opts) {
   if (MBM) try { mbRellenar_(MBE); } catch (eRe) { Logger.log('Microbloques · relleno: ' + eRe); }   // v0.32 · 100 % de las metas semanales y la parte del mes
   try { ajustarNuevos_(nuevos, lunes, log); } catch (eAj) { Logger.log('ajustarNuevos: ' + eAj); }   // v0.28
   var FBR = null; try { FBR = fuerzaBaseSemana_({ lunes: lunes, ctx: ctx, colocar: colocar, candDe: candDe, nuevos: nuevos, log: log, sim: sim, permitidos: permitidos, OP: OP, MBE: MBE, plan: planGenL(), EXC: EXC }); } catch (eFb) { Logger.log('Fuerza base: ' + eFb); }   // v0.37 · progresión cíclica de fuerza base (22_fuerza_base.gs)
+  var DSR = null; try { DSR = dosisSemana_({ lunes: lunes, ctx: ctx, colocar: colocar, candDe: candDe, nuevos: nuevos, log: log, sim: sim, permitidos: permitidos, OP: OP, MBE: MBE, plan: planGenL(), EXC: EXC, cat: cat, esAuto: esAuto,
+    yaFB: FBR ? FBR.bloques.map(function (b) { return { iso: celdaIso_(b.FECHA), pierna: false }; }) : [] }); } catch (eDs) { Logger.log('Dosis: ' + eDs); }   // v0.39 · dosis eficaz SS > S > A (23_dosis.gs)
   try {   // v0.29 · ensayo de Murph con chaleco y test de WODs del taper
     var yaV29 = {}; planGenL().forEach(function (r) { var d = celdaIso_(r.FECHA); if (d >= lunes && d <= sumarDias(lunes, 6) && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) && /(^|\|)(MU1|CT1)(\||$)/.test(r['CÓDIGOS'] || '')) yaV29[codigosDe_(r['CÓDIGOS'])[0]] = 1; });
     murphBloquesSemana_(lunes).concat(taperBloques_(lunes)).forEach(function (b) {
@@ -725,7 +727,7 @@ function generarExtras_(lunes, opts) {
   var mensualesSemana = enSemana + nuevos.filter(function (o) { return o.ESTADO !== 'SIN HUECO' && codigosDe_(o['CÓDIGOS']).some(mensDe); }).length;
   var pct = total ? Math.round(mensualesSemana / total * 100) : 0;
   var colocados = nuevos.filter(function (o) { return o.ESTADO !== 'SIN HUECO'; });
-  var resumen = colocados.length + ' bloques en borrador · mensuales ' + mensualesSemana + '/' + total + ' (' + pct + ' %, objetivo 17–27 %)' +
+  var resumen = colocados.length + ' bloques en borrador' + (DSR && DSR.ss ? ' · % SS ' + Math.round(DSR.ss.prog * 100) + ' % · S ' + Math.round(DSR.s.prog * 100) + ' % · A ' + Math.round(DSR.a.prog * 100) + ' %' : '') +
     (sinHueco.length ? ' · sin hueco: ' + sinHueco.join(', ') : '') + (log.length ? ' · ' + log.join(' · ') : '');
   var previa = { modoAM: modoAM, mananas: ctx.dias.filter(function (d) { return d.am && !d.descanso; }).map(function (d) { return diaDe_(d.iso); }),
     endurance: colocados.filter(function (o) { return esEndurance(candDe(o)); }).map(function (o) { return o['TÍTULO'] + ' → ' + o['DÍA'] + ' ' + o.TURNO; }),
@@ -735,9 +737,12 @@ function generarExtras_(lunes, opts) {
     .map(function (r) { return { titulo: r['TÍTULO'], dia: diaDe_(celdaIso_(r.FECHA)), turno: r.TURNO, estado: r.ESTADO }; });
   previa.dias = diasSel || semanaIsos;
   previa.fuerzaBase = FBR ? { activas: FBR.activas, nuevas: FBR.nuevas.map(function (x) { return { codigo: x.codigo, ejercicio: x.ejercicio, semanas: x.semanas, motivo: x.motivo }; }), sustituidas: FBR.sustituidas } : null;
+  previa.dosis = DSR && DSR.ss ? { ss: Math.round(DSR.ss.prog * 100), s: Math.round(DSR.s.prog * 100), a: Math.round(DSR.a.prog * 100), pilares: DSR.ss.pilares.map(function (p) { return { est: p.est, pct: Math.round(p.prog * 100), semaforo: p.semaforo }; }),
+    anadidos: DSR.anadidos, accesorios: DSR.accesorios, ciclos: DSR.ciclos ? { activas: DSR.ciclos.activas, nuevas: DSR.ciclos.nuevas.map(function (x) { return { id: x.id, n: x.n, semanas: x.semanas, motivo: x.motivo }; }), ranking: DSR.ciclos.ranking.map(function (r) { return { id: r.id, est: r.est, p: r.p, txt: r.txt }; }), sustituidas: DSR.ciclos.sustituidas } : null,
+    hspu: DSR.hspu, hspuTope: DSR.hspuTope, intensos: DSR.intensos, avisos: DSR.avisos, recortes: DSR.recortes, cobertura: DSR.cobertura } : null;
   previa.microbloques = MBM ? { s: MBE.mb.SM.s, semanas: MBE.mb.SM.n, ocultos: MBE.mb.ocultos.map(function (r) { return r['TÍTULO']; }) } : null;
   if (sim) return previa;
-  nuevos.forEach(function (o) { delete o._prio; delete o._fabrikZ2; delete o._condicional; delete o._mb; delete o._fbc; });
+  nuevos.forEach(function (o) { delete o._prio; delete o._fabrikZ2; delete o._condicional; delete o._mb; delete o._fbc; delete o._ds; });
   if (sinR04) ponerConfig_('r04_' + lunes, sinR04, '2.ª P integrada: motivo por el que no se programó esa semana');
   if (EXC) ponerConfig_('excepcion_' + lunes, EXC, 'Semana sin requisito semanal: motivo');
   asegurarColumna_(HOJAS.PLAN, 'REFUERZO_ID'); asegurarColumna_(HOJAS.SEMANAS, 'BALANCE ESTÍMULOS'); asegurarColumna_(HOJAS.PLAN, 'ALTERNATIVAS');
@@ -808,7 +813,8 @@ function escribirBalance_(lunes, momento) {
   var txt = momento + ' ' + ahora_() + ' · Fabrik: ' + (cods(fab) || '—') + ' · Extras: ' + (cods(ext) || '—') +
     (sin.length ? ' · Sin hueco: ' + sin.map(function (r) { return r['TÍTULO']; }).join(', ') : '') +
     (nh.length ? ' · No hacer → pendientes: ' + nh.map(function (r) { return r['TÍTULO']; }).join(', ') : '') +
-    ' · Semana: ' + sem.cubiertas + '/' + sem.total + ' metas' + (sem.metas.filter(function (x) { return !x.cubierta; }).length ? ' (faltan: ' + sem.metas.filter(function (x) { return !x.cubierta; }).map(function (x) { return x.estimulo; }).join(', ') + ')' : '') +
+    (m.dosis ? ' · Semana: ' + dsTexto_(m.dosis.semana) + (m.dosis.semana.faltan.length ? ' (falta dosis: ' + m.dosis.semana.faltan.join(', ') + ')' : '') + ' · HSPU EXTRA ' + m.dosis.semana.hspuExtra + '/' + m.dosis.semana.hspuTope
+      : ' · Semana: ' + Math.round(sem.pctProg * 100) + ' %') +
     ' · Mes ' + mes.etiqueta + ': ' + Math.round(mes.pctProg * 100) + ' % programado, ' + Math.round(mes.pctReal * 100) + ' % hecho' +
     (momento === 'Cierre' ? ' · Hechos ' + reg.filter(function (r) { return r.HECHO === 'Sí'; }).length + '/' + vivos.filter(function (r) { return r.ESTADO === 'PROGRAMADO'; }).length + ' bloques' : '');
   asegurarColumna_(HOJAS.SEMANAS, 'BALANCE ESTÍMULOS');

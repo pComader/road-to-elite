@@ -148,7 +148,7 @@ var CAMPOS_META = ['ÁMBITO', 'PRIORIDAD', 'ESTÍMULO', 'META', 'META POR MES', 
 function guardarMeta_(m) {
   var o = permitidas_(m, CAMPOS_META);
   if (!o['ESTÍMULO'] || !o['ÁMBITO']) throw new Error('meta_incompleta');
-  if (['Semana', 'Mes'].indexOf(o['ÁMBITO']) < 0) throw new Error('ambito_no_valido');
+  if (['Semana', 'Mes', 'Pool'].indexOf(o['ÁMBITO']) < 0) throw new Error('ambito_no_valido');   // v0.39 · Pool = archivada (A y accesorios de S y SS)
   return bloqueo_(function () {
     var x = m.ID ? listar_(HOJAS.METAS).filter(function (r) { return r.ID === String(m.ID); })[0] : null;
     if (x) { actualizarFila_(HOJAS.METAS, x._fila, o); return x.ID; }

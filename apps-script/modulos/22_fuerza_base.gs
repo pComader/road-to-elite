@@ -232,7 +232,7 @@ function fbOpDia_(OP, e, iso) {
   if (!cfg.d0) return iso >= sumarDias(d0, -3) ? 'no' : 'ok';                     // fecha sin confirmar: se programa hasta la descarga prevista
   if (!f || f.clave === 'NORMAL' || f.clave === 'PREVIA') return 'ok';
   if (f.clave === 'DESCARGA' || f.clave === 'D0') return 'no';
-  var n = opPost_(f.clave), a = cfg.aut || {}, si = function (k) { return !!(a[k] && a[k].si); };
+  var n = opPost_(f.clave), a = cfg.aut || {}, si = function (k) { return opSi_(a, k, iso); };   // v0.39 · con fechas de la clínica, «sí desde esa fecha»
   if (n >= 4 && e.op.every(si)) return 'ok';
   return n >= 2 && si('ejercicio_ligero') ? 'sust' : 'no';
 }
@@ -393,7 +393,9 @@ function fuerzaBaseSemana_(E) {
       E.log.push('Fuerza base · ' + e.n + ' ' + et + ': Fabrik manda (' + fab.titulo + ' ' + isoAFecha(fab.iso).slice(0, 5) + ') → complemento' + (hc ? ' ' + hc.dia.slice(0, 3).toLowerCase() : ' sin hueco'));
       return 'Fabrik manda · ' + isoAFecha(fab.iso).slice(0, 5) + ' «' + fab.titulo + '» · ID ' + fab.id + (hc ? ' · complemento ' + oc.ID : '');
     }
-    var cont = 'PROGRESIÓN DE FUERZA BASE · ' + e.n.toUpperCase() + ' · ' + et.toUpperCase() + ' (ciclo ' + a.ciclo + ', ' + a.n + ' semanas)\n\n' + fbContenido_(e, a.k, a.n, a.base) + '\n\nRegistra: kg, series × reps y RPE de cada serie' + (a.k === a.n - 1 ? ' (el RPE del single decide el ciclo siguiente)' : '');
+    var rp = 1; try { rp = opRampa_(sumarDias(lunes, 3), e.op); } catch (eR) {}   // v0.39 · rampa 60 → 80 → 100 % desde la fecha de la clínica
+    var baseR = rp > 0 && rp < 1 ? fbKg_(a.base, rp) : a.base;
+    var cont = 'PROGRESIÓN DE FUERZA BASE · ' + e.n.toUpperCase() + ' · ' + et.toUpperCase() + ' (ciclo ' + a.ciclo + ', ' + a.n + ' semanas)' + (baseR !== a.base ? '\nRAMPA DE VUELTA ' + Math.round(rp * 100) + ' %: base ' + baseR + ' kg en vez de ' + a.base + ' kg (fecha de la clínica + rampa 60 → 80 → 100 %).' : '') + '\n\n' + fbContenido_(e, a.k, a.n, baseR) + '\n\nRegistra: kg, series × reps y RPE de cada serie' + (a.k === a.n - 1 ? ' (el RPE del single decide el ciclo siguiente)' : '');
     var o = bloque(e, 'FUERZA BASE · ' + e.n + ' · ' + et, cont, e.min, a.k === a.n - 1 ? '🟠 Fuerza · RPE 8–9' : '🟠 Fuerza', e.c, motivo);
     var h = fbHueco_(E, e, 'prog', null, yaFB);
     if (!h) { E.log.push('Fuerza base · ' + e.n + ' ' + et + ': sin hueco que respete la colocación'); return 'Sin hueco · ' + isoAFecha(lunes).slice(0, 5); }

@@ -408,12 +408,14 @@ function opFaseDe_(iso, cfg, fases) {
   return { clave: f.clave, nombre: f.nombre, dn: opDif_(iso, cfg.d0), pendiente: f.pendiente };
 }
 function opPost_(clave) { return /^POST/.test(clave) ? +clave.slice(4) : 0; }
+/** v0.39 · ¿Permiso k ese día? Con las fechas de la clínica (op_fecha_*), «sí desde esa fecha»; con op_aut_*, como siempre. */
+function opSi_(aut, k, iso) { var x = aut && aut[k]; return !!(x && x.si && (!x.porFecha || !x.fecha || !iso || iso >= x.fecha)); }
 /** Todo lo que el generador y la app necesitan de una semana. */
 function opSemana_(lunes) {
   var cfg = opCfg_(), fases = cfg.activo && cfg.d0 ? opFases_(cfg) : null, dias = {}, claves = [];
   for (var k = 0; k < 7; k++) { var iso = sumarDias(lunes, k); dias[iso] = opFaseDe_(iso, cfg, fases); claves.push(dias[iso].clave); }
   var fs = dias[sumarDias(lunes, 3)].clave;   // la semana se dosifica por la fase de su jueves
-  var intenso = cfg.aut.ejercicio_intenso.si, enModo = claves.some(function (c) { return c !== 'NORMAL'; });
+  var intenso = opSi_(cfg.aut, 'ejercicio_intenso', sumarDias(lunes, 3)), enModo = claves.some(function (c) { return c !== 'NORMAL'; });
   var residual = cfg.residual && !enModo && cfg.existe && lunes >= cfg.inicio && lunes <= cfg.residualHasta && cfg.taper.indexOf(lunes) < 0 && cfg.comp.indexOf(lunes) < 0 && !!cfg.d0 && lunes > cfg.d0;
   return { cfg: cfg, fases: fases, dias: dias, fase: fs, enModo: enModo, post: opPost_(fs), intenso: intenso,
     dosP: fs === 'PREVIA' || opPost_(fs) >= 5 || (opPost_(fs) === 4 && intenso) || residual, residual: residual, taper: cfg.residual && cfg.taper.indexOf(lunes) >= 0 && !!cfg.d0 };
@@ -425,10 +427,10 @@ function opPermite_(op, codigos, iso) {
   var algun = function (re) { return codigos.some(function (c) { return re.test(c); }); }, a = op.cfg.aut, n = opPost_(f.clave);
   if (f.clave === 'DESCARGA') return f.dn <= -2 && codigos.length > 0 && codigos.every(function (c) { return /^(W02|W03|W10)$/.test(c); });
   if (f.clave === 'D0' || n === 1 || n === 2) return false;
-  if (!a.impacto_carrera.si && algun(OP_COD_.impacto_carrera)) return false;
-  if (!a.apoyo_cabeza.si && algun(OP_COD_.apoyo_cabeza)) return false;
-  if (!a.inversiones.si && algun(OP_COD_.inversiones)) return false;
-  if (n === 3) return algun(/^(W03|OP2|W10)$/) || (a.impacto_carrera.si && algun(/^W02$/)) || (op.intenso && algun(/^OP3$/));
+  if (!opSi_(a, 'impacto_carrera', iso) && algun(OP_COD_.impacto_carrera)) return false;
+  if (!opSi_(a, 'apoyo_cabeza', iso) && algun(OP_COD_.apoyo_cabeza)) return false;
+  if (!opSi_(a, 'inversiones', iso) && algun(OP_COD_.inversiones)) return false;
+  if (n === 3) return algun(/^(W03|OP2|W10)$/) || (opSi_(a, 'impacto_carrera', iso) && algun(/^W02$/)) || (opSi_(a, 'ejercicio_intenso', iso) && algun(/^OP3$/));
   if (n === 4) return algun(/^(W01|W02|W03|W04|R02|R03|OP2|OP3|W10|R01|R04)$/);   // v0.28 · intensidad garantizada en cuanto hay autorización
   if (n === 5 && (algun(OP_COD_.inversiones) || algun(OP_COD_.apoyo_cabeza))) return false;   // el pino vuelve en POST-6 y las HSPU en POST-7
   if (n === 6 && algun(OP_COD_.apoyo_cabeza)) return false;

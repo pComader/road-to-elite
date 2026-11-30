@@ -682,9 +682,9 @@
   /** Cobertura de la semana en la cabecera: programado (anillo) · toca para ver las metas. */
   function miniAnillo(d) {
     var m = d.metas && d.metas.semana;
-    if (!m || !m.total) return '';
-    var p = Math.round(m.pctProg * 100), r = 13, c = 2 * Math.PI * r;
-    return '<button class="mini-ring" id="cob-mini" type="button" aria-label="Cobertura de la semana ' + p + '%">' +
+    if (!m || (!m.total && !m.porDosis)) return '';
+    var p = Math.round(m.pctProg * 100), r = 13, c = 2 * Math.PI * r;   // v0.39 · con dosis, pctProg = % SS
+    return '<button class="mini-ring" id="cob-mini" type="button" aria-label="' + (m.porDosis ? '% SS de la semana ' : 'Cobertura de la semana ') + p + '%">' +
       '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="' + r + '" class="ring-bg"/><circle cx="16" cy="16" r="' + r + '" class="ring-fg' + (p >= 100 ? ' full' : '') +
       '" stroke-dasharray="' + (c * p / 100).toFixed(1) + ' ' + c.toFixed(1) + '"/></svg><b>' + p + '</b></button>';
   }
