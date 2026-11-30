@@ -444,12 +444,12 @@ function ordenarHalteroJueves_(lunes, nuevos) {
   var ords = L.map(function (r) { return ordenNum_(r.ORDEN) || 0; }).sort(function (a, b) { return a - b; });
   L.sort(function (a, b) { return pos(a) - pos(b); }).forEach(function (r, i) { r.ORDEN = ords[i]; });
 }
-// ===================== v0.31.5 · WARM-UP DIARIO (regla de Pablo 19/11/2026; ampliado a 5 zonas el 23/11/2026) =====================
+// ===================== v0.31.5 · WARM-UP DIARIO (regla de Pablo 19/11/2026; ampliado a 5 zonas el 23/11/2026 y a 6 el 30/11/2026) =====================
 // REGLA (para cualquier IA): Pablo hace él su calentamiento general. Lo de Gabi (movilidad/activación) va plegado como información,
-// nunca como bloque principal. El ÚNICO bloque de warm-up del día es este, extra a Fabrik, antes de la primera sesión del día (≈5′):
-//   · TODOS los días 5 ejercicios: 1 cadera-tobillo · 1 cuello-trapecio · 1 manguito · 1 movilidad TORÁCICA · 1 fuerza de GLÚTEO MEDIO (el más crítico).
-//   · LUNES y MIÉRCOLES, versión isométrica (fortalecimiento): cadera-tobillo, cuello, manguito y glúteo medio en isométrico (la torácica sigue siendo movilidad).
-//   · Todos rotan cada día por día de la semana + semana, sin repetir el mismo ejercicio en días consecutivos (pools de ≥10 en torácica y glúteo).
+// nunca como bloque principal. El ÚNICO bloque de warm-up del día es este, extra a Fabrik, antes de la primera sesión del día (≈6′):
+//   · TODOS los días 6 ejercicios: 1 cadera-tobillo · 1 cuello-trapecio · 1 manguito · 1 movilidad TORÁCICA · 1 fuerza de GLÚTEO MEDIO (el más crítico) · 1 fuerza de CADERA y GLÚTEO MAYOR (30/11).
+//   · LUNES y MIÉRCOLES, versión isométrica (fortalecimiento): cadera-tobillo, cuello, manguito, glúteo medio y cadera/glúteo mayor en isométrico (la torácica sigue siendo movilidad).
+//   · Todos rotan cada día por día de la semana + semana, sin repetir el mismo ejercicio en días consecutivos (pools de ≥10 en torácica, glúteo medio y cadera/glúteo mayor).
 //   · Código W41 (warm-up diario, meta 7/sem) y W42 (fortalecimiento preventivo, meta 2/sem). No cuenta como extra (máx. 2–3 bloques por sesión).
 var WU_CADERA_ = [
   '90/90 de cadera con transiciones · 6+6 lentas', 'World\'s greatest stretch (zancada + rotación torácica) · 5+5', 'Couch stretch (flexor de cadera y recto femoral) · 45″ por lado',
@@ -486,17 +486,27 @@ var WU_F_GLUTEO_ = [   // v0.32.1 · glúteo medio ISOMÉTRICO para lunes y mié
   'Abducción isométrica contra la pared en apoyo unipodal · 3 × 15″ por lado', 'Banded squat hold con rodillas hacia fuera · 3 × 20″',
   'Copenhague corta (rodilla apoyada en el banco) · 2 × 15″ por lado', 'Puente de glúteo a una pierna isométrico con banda en las rodillas · 2 × 20″ por lado',
   'Abducción isométrica tumbado de lado, pierna a 30° · 2 × 20″ por lado'];
+var WU_CADERA_FUERZA_ = [   // v0.38 · fuerza de cadera y glúteo mayor, dinámicos (12); sin impacto ni flexión profunda de rodilla cargada
+  'Puente de glúteo a una pierna con pausa de 2″ arriba (sin banda) · 2 × 8+8', 'Hip airplane asistido (mano en la pared) · 2 × 6+6', 'Frog pump · 2 × 15',
+  'Aductor en lateral (elevación de la pierna de abajo) · 2 × 10+10', 'Step-up a cajón bajo (20 cm), subida controlada y bajada de 3″ · 2 × 6+6', 'Single-leg RDL sin peso con pausa de 2″ · 2 × 6+6',
+  'Banded hip extension de pie (patada atrás con banda) · 2 × 10+10', 'Hip flexor march con banda (psoas) · 2 × 8+8', 'Good morning con banda (bisagra de cadera) · 2 × 10',
+  'Hip thrust a dos piernas con la espalda en el banco y pausa de 2″ · 2 × 10', 'Patada de glúteo en cuadrupedia con banda (donkey kick) · 2 × 10+10', 'Pull-through con banda baja (bisagra de cadera) · 2 × 12'];
+var WU_F_CADERA_FUERZA_ = [   // v0.38 · fuerza de cadera y glúteo mayor ISOMÉTRICA para lunes y miércoles (11)
+  'Hip thrust isométrico con banda · 3 × 20″', 'Puente de glúteo isométrico con los pies en un banco bajo · 3 × 20″', 'Hip airplane isométrico en apoyo unipodal, mano en la pared · 2 × 15″ por lado',
+  'Aductor en lateral isométrico, pierna de abajo elevada · 2 × 20″ por lado', 'Frog pump isométrico (pausa arriba) · 3 × 15″', 'Step-up isométrico: pie en cajón bajo y empuje sostenido a mitad de subida · 2 × 15″ por lado',
+  'Single-leg RDL isométrico con banda a mitad de recorrido · 2 × 20″ por lado', 'Extensión de cadera isométrica de pie con banda (pierna atrás 20°) · 2 × 20″ por lado',
+  'Hip flexor isométrico: rodilla a 90° elevada con banda (psoas) · 2 × 15″ por lado', 'Good morning isométrico con banda a mitad de recorrido · 3 × 15″', 'Pull-through isométrico con banda baja · 3 × 15″'];
 function contenidoWarmup_(iso) {
   var d = Math.round(new Date(iso + 'T12:00:00Z').getTime() / 864e5), dow = (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7, sem = Math.floor((d - 4) / 7);   // dow 0 = lunes
   var pick = function (L, n) { return L[((n % L.length) + L.length) % L.length]; };
-  // v0.32.1 · ≈5′ y 5 zonas cada día (distintas cada día); lunes y miércoles, en versión isométrica / fortalecimiento (W41|W42); la torácica siempre es movilidad
+  // v0.38 · ≈6′ y 6 zonas cada día (distintas cada día); lunes y miércoles, en versión isométrica / fortalecimiento (W41|W42); la torácica siempre es movilidad
   var fuerte = dow === 0 || dow === 2, k = sem * 2 + (dow === 2 ? 1 : 0), r = d + 3 * sem;
   var tor = '\n4) Torácica: ' + pick(WU_TORACICA_, r);
-  var t = 'Antes de la primera sesión del día, ≈5′ (tu calentamiento general lo haces tú):\n' + (fuerte
+  var t = 'Antes de la primera sesión del día, ≈6′ (tu calentamiento general lo haces tú):\n' + (fuerte
     ? 'ISOMÉTRICO (lunes y miércoles):\n1) Cadera-tobillo: ' + pick(WU_F_CADERA_, k) + '\n2) Cuello-trapecio: ' + pick(WU_F_CUELLO_, k) + '\n3) Manguito: ' + pick(WU_F_MANGUITO_, k) + tor +
-      '\n5) Glúteo medio (clave): ' + pick(WU_F_GLUTEO_, k) + '\n\nSi el cuello está irritado: en el 2) solo isometría suave o se quita.'
+      '\n5) Glúteo medio (clave): ' + pick(WU_F_GLUTEO_, k) + '\n6) Fuerza de cadera y glúteo mayor: ' + pick(WU_F_CADERA_FUERZA_, k) + '\n\nSi el cuello está irritado: en el 2) solo isometría suave o se quita.'
     : '1) Cadera-tobillo: ' + pick(WU_CADERA_, r) + '\n2) Cuello-trapecio: ' + pick(WU_CUELLO_, r) + '\n3) Manguito: ' + pick(WU_MANGUITO_, r) + tor +
-      '\n5) Glúteo medio (clave): ' + pick(WU_GLUTEO_, r));
+      '\n5) Glúteo medio (clave): ' + pick(WU_GLUTEO_, r) + '\n6) Fuerza de cadera y glúteo mayor: ' + pick(WU_CADERA_FUERZA_, r));
   return { texto: t + '\n\nRegistra: qué zona notaste más cargada (0–10)', fuerte: fuerte, dow: dow };
 }
 // ===================== v0.33.1 · WARM-UP OH / SNATCH (regla fija de Pablo 23/11/2026) =====================
@@ -524,7 +534,7 @@ function contenidoWarmupOH_(iso, series) {
   var pick = function (L, n) { return L[((n % L.length) + L.length) % L.length]; };
   return 'Sustituye al warm-up diario de hoy. Antes de la sesión de ' + '{MOTIVO}' + ', ≈10–12′:\n' +
     '1) Torácica: ' + pick(WU_TORACICA_, sem * 5 + 2) + '\n2) Cadera con gomas: ' + pick(WU_CADERA_GOMAS_, sem) + '\n3) Glúteo medio: ' + pick(WU_GLUTEO_, sem * 3 + 1) +
-    '\n4) Rodilla-tobillo: ' + pick(WU_RODILLA_TOBILLO_, sem) +
+    '\n4) Rodilla-tobillo: ' + pick(WU_RODILLA_TOBILLO_, sem) + '\n5) Fuerza de cadera y glúteo mayor: ' + pick(WU_CADERA_FUERZA_, sem * 5 + 3) +
     '\n\nDespués, ' + series + ' series (sin descanso entre ejercicios, 60″ entre series):\n- 8 Lu raises con discos de 1–2,5 kg (pulgar arriba, brazos en Y)\n- 5 Sots press con PVC o barra vacía (fondo de sentadilla, codos bloqueados)\n- 5+5 windmill con KB ligera por encima de la cabeza (mirada a la KB)' +
     '\n\nRegistra: si alguna posición tiró del hombro o del cuello (0–10)';
 }
@@ -544,7 +554,7 @@ function warmupLunes_(lunes, nuevos, sello, permitidos, log) {   // el nombre se
       var delO = ses.filter(function (r) { return (r.TURNO === 'AM' ? 'AM' : 'PM') === oh.turno; });
       var duro = delO.some(function (r) { return /RPE\s*\D{0,3}\s*(8|9|10)/.test(String(r.INTENSIDAD || '')); }) || delO.length > 3;
       nuevos.push({ ID: nuevoId_(), FECHA: isoAFecha(iso), 'DÍA': DIAS[i], TURNO: oh.turno, ORDEN: Math.min.apply(null, delO.map(function (r) { return ordenNum_(r.ORDEN) || 50; })) - 1, ORIGEN: 'MOVILIDAD',
-        BLOQUE: 'Warm-up OH / snatch · torácica, cadera, glúteo medio, tobillo + Lu raises, Sots press y windmill', 'TÍTULO': 'Warm-up OH / snatch · torácica, cadera, glúteo medio, tobillo + Lu raises, Sots press y windmill',
+        BLOQUE: 'Warm-up OH / snatch · torácica, cadera, glúteo medio, glúteo mayor, tobillo + Lu raises, Sots press y windmill', 'TÍTULO': 'Warm-up OH / snatch · torácica, cadera, glúteo medio, glúteo mayor, tobillo + Lu raises, Sots press y windmill',
         CONTENIDO: contenidoWarmupOH_(iso, duro ? 3 : 4).replace('{MOTIVO}', oh.motivo), INTENSIDAD: '🟢 Movilidad', MIN: 12, 'CÓDIGOS': c.fuerte ? 'W41|W42|W10' : 'W41|W10',
         'POR QUÉ (cursiva)': 'Regla fija de Pablo (23/11/2026): un día por semana el warm-up diario se sustituye por este bloque de movilidad y estabilidad OH, el día de squat snatch o snatch balance (si no, snatch; si no, jerk). ' + (duro ? '3 series: la sesión es larga o intensa.' : '4 series: la sesión es corta o moderada.'),
         ESTADO: 'BORRADOR', GENERADO: sello, ACTUALIZADO: ahora_() });
@@ -552,9 +562,9 @@ function warmupLunes_(lunes, nuevos, sello, permitidos, log) {   // el nombre se
       continue;
     }
     nuevos.push({ ID: nuevoId_(), FECHA: isoAFecha(iso), 'DÍA': DIAS[i], TURNO: tu, ORDEN: orden, ORIGEN: 'MOVILIDAD',
-      BLOQUE: 'Warm-up diario · 5 zonas (glúteo medio, cadera, cuello, manguito, torácica)' + (c.fuerte ? ' · isométrico' : ''), 'TÍTULO': 'Warm-up diario · 5 zonas (glúteo medio, cadera, cuello, manguito, torácica)' + (c.fuerte ? ' · isométrico' : ''),
-      CONTENIDO: c.texto, INTENSIDAD: '🟢 Movilidad', MIN: 5, 'CÓDIGOS': c.fuerte ? 'W41|W42' : 'W41',
-      'POR QUÉ (cursiva)': 'Regla de Pablo (19/11, ampliada 23/11): cintilla, cuello-trapecio y manguito le han molestado más de una vez; se suman movilidad torácica y fuerza de glúteo medio (la más crítica). Cada día 5 ejercicios (uno de cada zona) en ≈5′, distintos cada día; lunes y miércoles, en versión isométrica de fortalecimiento.',
+      BLOQUE: 'Warm-up diario · 6 zonas (glúteo medio, cadera, glúteo mayor, cuello, manguito, torácica)' + (c.fuerte ? ' · isométrico' : ''), 'TÍTULO': 'Warm-up diario · 6 zonas (glúteo medio, cadera, glúteo mayor, cuello, manguito, torácica)' + (c.fuerte ? ' · isométrico' : ''),
+      CONTENIDO: c.texto, INTENSIDAD: '🟢 Movilidad', MIN: 6, 'CÓDIGOS': c.fuerte ? 'W41|W42' : 'W41',
+      'POR QUÉ (cursiva)': 'Regla de Pablo (19/11, ampliada 23/11 y 30/11): cintilla, cuello-trapecio y manguito le han molestado más de una vez; se suman movilidad torácica y fuerza de glúteo medio (la más crítica). 30/11: + fuerza de cadera y glúteo mayor. Cada día 6 ejercicios (uno de cada zona) en ≈6′, distintos cada día; lunes y miércoles, en versión isométrica de fortalecimiento.',
       ESTADO: 'BORRADOR', GENERADO: sello, ACTUALIZADO: ahora_() });
     if (log) log.push('Warm-up diario ' + iso);
   }
@@ -621,7 +631,10 @@ var MB_FALLBACK_ = {
   R03: ['Z5 · VO₂max', 0, 'Z5: 5×3′ fuerte / 2′ trote (o 30/30 × 12 en grupo). Mantén el ritmo en la última repetición.', '🟠 Calidad', 'CARRERA', 'Ritmo de cada serie, FC máx y RPE'],
   W40: ['Carrera comprometida', 0, '3 rondas: 800 m a ritmo de HYROX + 20 wall balls + 15 burpee broad jumps (transiciones rápidas, sin pararte a mirar el reloj).', '🟠 Calidad', 'CARRERA', 'Tiempo de cada tramo y de cada transición; FEEDBACK: qué ejercicios y qué transiciones hay que trabajar'],
   R01: ['Potencia Z6–Z8 (P1–P4)', 20, 'Protocolo P de la semana (ver variante arriba): esfuerzos máximos cortos con recuperación completa entre repeticiones. Si la potencia cae >15 %, se corta.', '🔴 Z6–Z8', 'Z6–Z8', 'W pico y media por esfuerzo, caída 1.º→último'],
-  W31: ['HSPU en fatiga', 8, 'EMOM 8′: impar 12/10 cal bike · par 5 kipping HSPU (tandas pequeñas desde la 1.ª ronda).', '🟠 Fatiga', 'EXTRA', 'Reps por ronda y fallos'],
+  W31: ['HSPU en fatiga', 8, 'EMOM 8′: impar 12/10 cal bike · par kipping HSPU en series de 2–3 con 30–45″ (clusters), al 25–40 % de tu máximo estricto en 1′; se corta antes del fallo o al romperse la técnica.', '🟠 Fatiga', 'EXTRA', 'Reps por ronda y fallos'],
+  W17: ['HSPU estricto / facing', 12, 'HSPU estricto con déficit 4–5 × 3 (RIR 2) + negativos 3 × 2 de 4–8″ + tríceps de bloqueo (pushdown con banda 2 × 15 o press de mitad superior 3 × 5) · 2′ entre series.', '🟢 Técnico', 'TÉCNICA', 'Reps por serie, déficit (cm) y RIR'],
+  W15: ['HSPU kipping técnico', 10, 'EMOM 8′: HSPU kipping en series de 2–3 con 30–45″ (clusters), al 25–40 % de tu máximo estricto en 1′; se corta antes del fallo o al romperse la técnica.', '🟢 Técnico', 'TÉCNICA', 'Reps por minuto y fallos'],
+  W16: ['HSPU kipping · capacidad', 10, 'HSPU kipping en series de 2–3 con 30–45″ (clusters), al 25–40 % de tu máximo estricto en 1′; se corta antes del fallo o al romperse la técnica. Sin subir el volumen semanal de HSPU.', '🟢 Técnico', 'TÉCNICA', 'Reps por serie y fallos'],
   M01: ['C2B en fatiga', 8, '3 rondas: 10 cal row + 8 C2B (tandas fijas) · 1′ entre rondas.', '🟠 Fatiga', 'EXTRA', 'Reps por ronda'],
   M59: ['Agarre · dead hang y farmer', 8, '3×(30″ dead hang + 30 m farmer carry pesado) / 60″.', '🟢 Calidad', 'EXTRA', 'Segundos, kg y metros'],
   M60: ['Core en fatiga · GHD / hollow rock', 8, '3×(12 GHD sit-ups controlados + 20 hollow rocks) dentro del EMOM.', '🟠 Fatiga', 'EXTRA', 'Reps y variante'],
@@ -633,6 +646,7 @@ var MB_FALLBACK_ = {
   W34: ['Split jerk pesado', 10, 'EMOM 6′: 1 split jerk al 85–88 % · pausa 2″ en recepción. Si la recepción se mueve, baja 5 %.', '🟠 Técnico pesado', 'TÉCNICA', '% del 1RM de jerk y calidad de la recepción'],
   M68: ['Split isométrico · recepción del jerk', 6, '3×20–30″ por lado en posición de recepción del jerk (barra en front rack o OH ligera) · 60″.', '🟢 Estabilidad', 'TÉCNICA', 'Segundos por lado y carga']
 };
+var MB_DOSIS_HSPU_ = { W17: /negativos/, W15: /clusters/, W16: /clusters/, W31: /clusters/ };
 // Notas de contenido (Pablo 23/11)
 var MB_NOTAS_ = {
   M55: 'Press OH ligero en fatiga = repeticiones muy altas con interferencia: elige 100 DU + 30 STOH, 20 burpees + 40 STOH o 30 WB + 30 STOH.',
@@ -685,6 +699,8 @@ function mbComp_(c, cat) {
   if (/^IA\d$/.test(c)) return null;
   var e = cat[c] || {}, f = MB_FALLBACK_[c] || [], cont = String(e.CONTENIDO || '').trim();
   if (!cont || /^Ver plan de carrera|^Protocolo de la semana/i.test(cont)) cont = f[2] || cont;
+  // v0.38 · dosis de HSPU con transferencia de fuerza y resistencia a la fatiga: si el catálogo trae la dosis antigua, manda la nueva
+  if (MB_DOSIS_HSPU_[c] && f[2] && !MB_DOSIS_HSPU_[c].test(cont)) cont = f[2];
   if (!cont) return null;
   return { cods: [c], nombre: e.NOMBRE || f[0] || c, contenido: (MB_NOTAS_[c] ? MB_NOTAS_[c] + '\n' : '') + cont, min: parseFloat(String(e.MIN || '').replace(',', '.')) || f[1] || 8,
     intensidad: e.INTENSIDAD || f[3] || '', registra: e['DATOS A REGISTRAR'] || f[5] || '', porque: e['POR QUÉ (cursiva)'] || '', ciencia: e['CIENCIA (técnica · fisiología · biología)'] || '', interf: e.INTERFERENCIAS || '' };

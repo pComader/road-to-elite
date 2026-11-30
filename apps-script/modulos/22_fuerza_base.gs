@@ -79,17 +79,17 @@ var FB_ = [
     interf: 'No el mismo día que BMU o C2B en fatiga.' },
   { c: 'FB08', n: 'Push press', p: 'Empuje vertical', prio: 2, tipo: 'barra', rm: 'PUSH PRESS', min: 18, carga: 'HOMBRO PIERNA SNC', cerca: 'hspu', op: ['ejercicio_intenso'],
     re: /\bPUSH PRESS/, no: /\bDB\b|DUAL|DUMBBELL|\bKB\b|PVC|SIN PESO|LIGERO|BEHIND THE NECK/,
-    acc: 'Torácica + manguito: 2 × 10 rotación externa con banda + extensión torácica en rodillo 8 respiraciones · jerk drive: dip vertical con pausa.',
+    acc: 'Torácica + manguito: 2 × 10 rotación externa con banda + extensión torácica en rodillo 8 respiraciones · jerk drive: dip vertical con pausa · jerk dip squat o jerk support/recovery desde pines 3 × 2–3 al 100–110 % del jerk (solo con rack o pines seguros) · tríceps de bloqueo: press desde la mitad superior 3 × 5 o pushdown con banda 2 × 15.',
     sust: 'Press DB sentado SIN apoyar la nuca 3 × 8 · RIR 3 · respiración continua.',
     comp: { t: 'Torácica + manguito + estabilidad OH ligera', c: 'Extensión torácica en rodillo 8 respiraciones · rotación externa con banda 2 × 12+12 · Sots press con PVC 2 × 5 · hold OH con barra vacía 2 × 20″.', min: 8, prep: true },
-    ciencia: 'Fisiología: dip-drive y bloqueo con cargas por encima del estricto: transfiere al jerk (limitante n.º 1) y al STOH. Biología: tríceps y deltoides con alta tensión, poco volumen.',
+    ciencia: 'Fisiología: dip-drive y bloqueo con cargas por encima del estricto: transfiere al jerk (limitante n.º 1) y al STOH. Biología: tríceps y deltoides con alta tensión, poco volumen. Evidencia: back squat + press estricto explican el 94 % del split jerk (Soriano 2022); se corta la serie al perder ~20 % de velocidad (Pareja-Blanco 2017); 1–2 repeticiones en reserva (Refalo 2023).',
     interf: 'No la víspera de HSPU de Fabrik ni del plan HSPU; no el mismo día que el jerk pesado. Antes de la clase.' },
   { c: 'FB09', n: 'Press estricto', p: 'Empuje vertical', prio: 3, tipo: 'barra', rm: 'STRICT PRESS', min: 15, carga: 'HOMBRO', cerca: 'hspu', op: ['ejercicio_intenso'],
     re: /STRICT PRESS|PRESS ESTRICTO|PRESS MILITAR|MILITARY PRESS|SHOULDER PRESS/, no: /\bDB\b|DUMBBELL|\bKB\b|Z[- ]?PRESS|SEATED|SENTADO|PVC|SIN PESO|IN SPLIT|EN SPLIT|LIGERO|\bOP1\b/,
-    acc: 'Serrato y trapecio inferior: 2 × 10 wall slides + 2 × 8 Y-raise · tríceps: 2 × 12 extensión con banda.',
+    acc: 'Serrato y trapecio inferior: 2 × 10 wall slides + 2 × 8 Y-raise · tríceps: 2 × 12 extensión con banda · jerk dip squat o jerk support/recovery desde pines 3 × 2–3 al 100–110 % del jerk (solo con rack o pines seguros) · tríceps de bloqueo: press desde la mitad superior 3 × 5 o pushdown con banda 2 × 15.',
     sust: 'Press DB sentado SIN apoyar la nuca 3 × 8 · RIR 3 · respiración continua (OP2).',
     comp: { t: 'Serrato + trapecio inferior (sin carga)', c: 'Wall slides 2 × 10 · Y-raise boca abajo 2 × 8 · scap push-ups 2 × 10.', min: 6, prep: true },
-    ciencia: 'Fisiología: fuerza estricta de empuje vertical, el puente entre el press y las HSPU (y lo que aguanta el parón de inversiones, BIBLIA §6.2). Biología: adaptación neural con 3–6 reps.',
+    ciencia: 'Fisiología: fuerza estricta de empuje vertical, el puente entre el press y las HSPU (y lo que aguanta el parón de inversiones, BIBLIA §6.2). Biología: adaptación neural con 3–6 reps. Evidencia: back squat + press estricto explican el 94 % del split jerk (Soriano 2022); se corta la serie al perder ~20 % de velocidad (Pareja-Blanco 2017); 1–2 repeticiones en reserva (Refalo 2023).',
     interf: 'No la víspera de HSPU pesadas. Cuenta como hombro en el presupuesto de HSPU de la semana.' },
   { c: 'FB10', n: 'Remo con barra', p: 'Tirón horizontal', prio: 12, tipo: 'barra', rm: 'BARBELL ROW', min: 12, carga: 'AGARRE CORE', op: ['ejercicio_intenso'],
     re: /BARBELL ROW|BENT[- ]?OVER ROW|PENDLAY|REMO (CON BARRA|PENDLAY|INCLINADO)|YATES ROW/, no: /ROW ERG|ROWERG|CALOR/,
@@ -152,6 +152,8 @@ function prepararFuerzaBase_() {
   var c = leerConfig_(), n = 0;
   if (c.fuerza_base_activa === undefined) { ponerConfig_('fuerza_base_activa', 'Sí', 'Fuerza base (FB01–FB16): progresión de 2–3 semanas de lo que lleva 10–15 días sin tocarse, máx. 2 a la vez. Sí/No'); n++; }
   if (c.fuerza_base_cintilla === undefined) { ponerConfig_('fuerza_base_cintilla', 'Sí', 'Cintilla izquierda sensible: Sí = pistols a cajón y glúteo medio; No = pistols normales'); n++; }
+  if (c.hspu_max_1min === undefined) { ponerConfig_('hspu_max_1min', '', 'Tu máximo de HSPU estrictas en 1′ (número). Se usa para dosificar las HSPU en el WOD: series de ≈30–40 % de este número'); n++; }
+  if (c.press_estricto_1rm === undefined) { ponerConfig_('press_estricto_1rm', '', 'Tu 1RM de press estricto (kg). Referencia para HSPU y jerk; déjalo vacío si no lo conoces'); n++; }
   var pest = 'no'; try { hojaMotorUso_(HOJAS.FUERZA_BASE); pest = 'lista'; } catch (e) { pest = 'error: ' + e; }
   return n + ' claves nuevas en APP · CONFIG · pestaña «' + HOJAS.FUERZA_BASE + '» ' + pest;
 }
@@ -243,11 +245,11 @@ function fbOpSemana_(OP, e, lunes) {
 function fbKg_(base, pct) { return base ? Math.round(base * pct / 2.5) * 2.5 : 0; }
 function fbContenido_(e, k, semanas, base) {
   var real = k === semanas - 1, inten = semanas === 3 && k === 1, kg = function (p) { var x = fbKg_(base, p); return x ? ' ≈ ' + x + ' kg (' + Math.round(p * 100) + ' % de ' + base + ')' : ''; };
-  var cinta = e.c === 'FB13' && fbCintilla_(), L = [];
+  var cinta = e.c === 'FB13' && fbCintilla_(), clu = e.c === 'FB08' || e.c === 'FB09', L = [];
   if (e.tipo === 'barra') {
     if (real) L.push('Top single @RPE 8–9' + kg(0.88) + ' + 2 × 2 @RPE 8' + kg(0.82) + ' · 3′ entre series. Si el single sale a RPE ≤8, apúntalo: el ciclo siguiente sube.');
-    else if (inten) L.push('5 × 3 @RPE 8' + kg(0.8) + ' · 2′30″ entre series.');
-    else L.push('4 × 6 @RPE 7' + kg(0.7) + ' · 2′ entre series, bajada controlada.');
+    else if (inten) L.push('5 × 3 @RPE 8' + kg(0.8) + (clu ? ' (o en clusters 2+2+2 con 15–20″)' : '') + ' · 2′30″ entre series.');
+    else L.push('4 × 6 @RPE 7' + kg(0.7) + (clu ? ' (o en clusters 2+2+2 con 15–20″)' : '') + ' · 2′ entre series, bajada controlada.');
     if (!base) L.push('Sin marca vigente en APP · MARCAS: elige la carga por RPE y registra el kg (la próxima vez se calcula el %).');
   } else if (e.tipo === 'lastre') {
     L.push(real ? '4 × 2 @RPE 8–9 con el lastre más alto que salga limpio · 3′.' : inten ? '5 × 3 @RPE 8 · +2,5–5 kg respecto a la S1 · 2′30″.' : '4 × 5 @RPE 7 con lastre ligero (3 reps en reserva) · 2′.');
