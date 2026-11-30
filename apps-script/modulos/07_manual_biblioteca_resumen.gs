@@ -844,17 +844,25 @@ function pintarResumen_(an) {
     var W = 11, filas = [], tipos = {}, pct = function (v) { return Math.round(v * 1000) / 10 + ' %'; };
     var fila = function (r, t) { r = r.slice(0, W); while (r.length < W) r.push(''); filas.push(r); if (t) tipos[filas.length] = t; };
     fila(['ROAD TO ELITE · RESUMEN', '', '', '', '', '', '', '', '', 'Actualizado', ahora_()], 'titulo');
-    fila(['Mismos números que la app: semana = metas cubiertas / metas · mes = media del avance de cada meta. Programado incluye borradores.']);
+    var DS = M.dosis;   // v0.39 · el % antiguo (metas cubiertas) se retira: barra principal = % SS por dosis
+    fila([DS ? 'Mismos números que la app: % SS = dosis programada (o hecha) / dosis mínima de Motor, HSPU y RMU, cada componente con tope 100 %. S y A, secundarios. Mes = media del % SS semanal + avance de los ciclos S + tendencia de KPIs. Programado incluye borradores.' : 'Mismos números que la app. Programado incluye borradores.']);
     fila(['']);
-    fila(['SEMANA ' + isoAFecha(M.semana.desde).slice(0, 5) + '–' + isoAFecha(M.semana.hasta).slice(0, 5), 'Programado', pct(M.semana.pctProg), 'Hecho', pct(M.semana.pctReal), M.semana.cubiertas + '/' + M.semana.total + ' metas cubiertas', '',
-      'MES · ' + M.mes.etiqueta, 'Programado', pct(M.mes.pctProg), 'Hecho ' + pct(M.mes.pctReal)], 'kpi');
-    fila(['']);
-    var fs = M.semana.metas.filter(function (m) { return !m.cubierta; }), fm = M.mes.metas.filter(function (m) { return !m.cubierta; });
-    fila(['POR CUBRIR · SEMANA', '', '', '', '', '', '', 'POR CUBRIR · MES'], 'seccion');
-    for (var i = 0; i < Math.max(fs.length, fm.length, 1); i++) {
-      var a = fs[i], b = fm[i];
-      var x2 = function (m) { return m.factor > 1 ? ' (×' + m.factor + ' ' + (/operación/.test(m.factorPor) ? 'modo operación' : 'intensivo') + ')' : ''; };
-      fila([a ? a.estimulo + ' [' + Math.round(a.programado * 10) / 10 + '/' + a.meta + ']' + x2(a) : (i ? '' : '— todo cubierto'), '', '', '', '', '', '', b ? b.estimulo + ' [' + Math.round(b.programado * 10) / 10 + '/' + b.meta + ']' + x2(b) : (i ? '' : '— todo cubierto')]);
+    if (DS) {
+      var SS = DS.semana, MM = DS.mes, sem = { verde: '🟢', ambar: '🟠', rojo: '🔴' };
+      fila(['SEMANA ' + isoAFecha(M.semana.desde).slice(0, 5) + '–' + isoAFecha(M.semana.hasta).slice(0, 5) + ' · % SS', 'Programado', pct(SS.ss.prog), 'Hecho', pct(SS.ss.hecho), 'S ' + pct(SS.s.prog) + ' · A ' + pct(SS.a.prog) + ' · HSPU EXTRA ' + SS.hspuExtra + '/' + SS.hspuTope, '',
+        'MES · ' + M.mes.etiqueta, 'Programado', pct(MM.prog), 'Hecho ' + pct(MM.hecho)], 'kpi');
+      fila(['  ' + SS.ss.pilares.map(function (x) { return sem[x.semaforo] + ' ' + x.est + ' ' + pct(x.prog) + ' (hecho ' + pct(x.hecho) + ')'; }).join('   ·   '), '', '', '', '', '', '', '  Mes = ' + MM.partes.map(function (x) { return x.n + ' ' + x.peso + ' % → ' + pct(x.prog); }).join(' · ')]);
+      fila(['']);
+      fila(['DOSIS POR COMPLETAR · SEMANA (SS primero)', '', '', '', '', '', '', 'CICLOS S Y KPIs DEL MES'], 'seccion');
+      var fz = SS.componentes.filter(function (c) { return c.tier !== 'A' && c.pProg < 1; }), cz = [];
+      if (MM.ciclos) cz.push('Ciclos S: ' + pct(MM.ciclos.prog) + ' programado · ' + pct(MM.ciclos.hecho) + ' hecho (' + MM.ciclos.n + ' semanas de ciclo)');
+      cz.push(MM.kpi ? 'KPIs: ' + MM.kpi.mejor + ' marcas mejoran · ' + MM.kpi.peor + ' empeoran' : 'KPIs: sin marcas nuevas este mes');
+      for (var i = 0; i < Math.max(fz.length, cz.length, 1); i++) {
+        var a = fz[i];
+        fila([a ? a.tier + ' · ' + a.est + ' · ' + a.comp + ' [' + a.prog + '/' + a.min + ' ' + a.ud + ']' : (i ? '' : '— dosis SS y S completas'), '', '', '', '', '', '', cz[i] || '']);
+      }
+    } else {
+      fila(['SEMANA ' + isoAFecha(M.semana.desde).slice(0, 5) + '–' + isoAFecha(M.semana.hasta).slice(0, 5), 'Programado', pct(M.semana.pctProg), 'Hecho', pct(M.semana.pctReal), '', '', 'MES · ' + M.mes.etiqueta, 'Programado', pct(M.mes.pctProg), 'Hecho ' + pct(M.mes.pctReal)], 'kpi');
     }
     fila(['']);
     fila(['EXTRAS · SEMANA EN CURSO (' + isoAFecha(X.lunes) + ')', '', '', '', '', '', '', '', 'Suma al mes esta semana', X.aporteSemanaMes + ' pp', 'Acumulado mes ' + X.acumuladoMes + ' %'], 'seccion');
@@ -862,11 +870,15 @@ function pintarResumen_(an) {
     if (!X.bloques.length) fila(['— Aún no hay extras esta semana (Cargar extras en la app o en el menú del Sheet).']);
     X.bloques.forEach(function (b) { fila([b.dia + ' ' + isoAFecha(b.fecha).slice(0, 5), b.turno, b.titulo, '', b.estado, b.metas.join(' · '), '', b.aporteSemana + ' pp', b.aporteMes + ' pp', b.clave ? '🎯 ' + b.clave : '']); });
     fila(['']);
-    fila(['METAS', '', '', '', '', '', '', '', '', '', ''], 'seccion');
-    fila(['Ámbito', 'Prioridad', 'Estímulo', '', 'Meta', 'Programado', 'Hecho', 'Borrador', '% programado', '% hecho', 'Estado'], 'cab');
-    [['Semana', M.semana], ['Mes', M.mes]].forEach(function (z) {
-      z[1].metas.forEach(function (m) { fila([z[0], m.prioridad, m.estimulo, '', m.factor > 1 ? m.meta + ' (×' + m.factor + ')' : m.meta, Math.round(m.programado * 10) / 10, Math.round(m.realizado * 10) / 10, m.borrador || '', pct(m.pProg), pct(m.pReal), m.cubierta ? '✓' : 'falta']); });
-    });
+    if (DS) {   // v0.39 · dosis por componente (MOTOR · DOSIS) con su fuente en el plan
+      fila(['DOSIS', '', '', '', '', '', '', '', '', '', ''], 'seccion');
+      fila(['Tier · estímulo', 'Periodo', 'Componente (dosis mínima)', '', 'Mínimo', 'Programado', 'Hecho', 'Fabrik', '% programado', 'De dónde sale', 'Semáforo'], 'cab');
+      DS.semana.componentes.forEach(function (c) { fila([c.tier + ' · ' + c.est, c.per, c.comp + ' · ' + c.intens, '', c.min + ' ' + c.ud, c.prog, c.hecho, c.fab || '', pct(c.pProg),
+        c.fuentes.map(function (f) { return diaDe_(f.iso).slice(0, 3) + ' ' + (f.origen === 'FABRIK' ? 'Fabrik ' : '') + '«' + String(f.titulo).slice(0, 28) + '» ' + f.v + (f.nota ? ' (' + f.nota + ')' : ''); }).join(' | ').slice(0, 480), { verde: '🟢', ambar: '🟠', rojo: '🔴' }[c.semaforo] || '']); });
+    } else {
+      fila(['METAS', '', '', '', '', '', '', '', '', '', ''], 'seccion');
+      M.semana.metas.forEach(function (m) { fila(['Semana', m.prioridad, m.estimulo, '', m.meta, Math.round(m.programado * 10) / 10, Math.round(m.realizado * 10) / 10, m.borrador || '', pct(m.pProg), pct(m.pReal), m.cubierta ? '✓' : 'falta']); });
+    }
     fila(['']);
     fila(['CARRERA · CONCLUSIONES', '', '', '', '', '', '', '', '', '', ''], 'seccion');
     (A.conclusiones || []).forEach(function (t) { fila(['· ' + t]); });

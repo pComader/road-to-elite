@@ -171,6 +171,7 @@ function estimulosSemana_(lunes) {
 }
 function resumenSemanaHtml_(lunes) {
   var E = estimulosSemana_(lunes), S = E.semana, M = E.mes, fin = sumarDias(E.lunes, 6);
+  var DS = null; try { DS = dsActiva_() ? metasDe_(E.lunes).dosis : null; } catch (eD) { DS = null; }   // v0.39 · % SS por dosis (el % antiguo ya no se muestra)
   var pct = function (v) { return Math.round(v * 100) + ' %'; }, n1 = function (v) { return Math.round(v * 10) / 10; };
   var enSemana = function (m) { return (m.dias || []).filter(function (d) { return d.iso >= E.lunes && d.iso <= fin; }); };
   var dias = function (l) { return l.length ? l.map(function (d) { return '<b>' + diaDe_(d.iso).slice(0, 3) + ' ' + d.turno + '</b> · ' + esc_(d.titulo) + (d.origen === 'FABRIK' ? ' <span style="color:#888">(Fabrik)</span>' : '') + (d.estado === 'BORRADOR' ? ' <i style="color:#c80">borrador</i>' : ''); }).join('<br>') : '<span style="color:#c33">sin programar</span>'; };
@@ -178,6 +179,7 @@ function resumenSemanaHtml_(lunes) {
   var h = '<div style="font-family:Arial,sans-serif;max-width:760px;color:#111">' +
     '<h2 style="margin:0 0 4px">Semana ' + isoAFecha(E.lunes).slice(0, 5) + '–' + isoAFecha(fin).slice(0, 5) + ' · programada</h2>' +
     '<p style="margin:0 0 14px;color:#555">Road To Elite · ' + ahora_() + '</p>' + (function () { try { return opCorreoHtml_(E.lunes); } catch (e) { return ''; } })() +
+    (DS ? dsCorreoHtml_(DS, th, td, pct) : (
     '<table style="border-collapse:collapse;margin-bottom:16px"><tr>' +
     '<td style="padding:10px 14px;background:#fff3e6;border-radius:8px"><b style="font-size:20px">' + S.cubiertas + '/' + S.total + '</b><br>metas semanales (' + pct(S.pctProg) + ')</td><td width="10"></td>' +
     '<td style="padding:10px 14px;background:#fff3e6;border-radius:8px"><b style="font-size:20px">' + pct(M.pctProg) + '</b><br>' + esc_(M.etiqueta) + ' programado · hecho ' + pct(M.pctReal) + '</td><td width="10"></td>' +
@@ -185,7 +187,8 @@ function resumenSemanaHtml_(lunes) {
     '<h3>Estímulos semanales</h3><table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Estímulo</th><th ' + th + '>Prog./meta</th><th ' + th + '>Día en que se ha incorporado</th></tr>' +
     S.metas.map(function (m) { return '<tr><td ' + td + '>' + (m.cubierta ? '✅ ' : '⚠️ ') + esc_(m.estimulo) + '</td><td ' + td + '>' + n1(m.programado) + ' / ' + n1(m.meta) + (m.tipo === 'MIN' || m.tipo === 'MIN_GT' ? '′' : '') + '</td><td ' + td + '>' + dias(enSemana(m)) + '</td></tr>'; }).join('') + '</table>' +
     '<h3>Estímulos mensuales · ' + esc_(M.etiqueta) + '</h3><table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Estímulo</th><th ' + th + '>Prog./meta</th><th ' + th + '>Quedan</th><th ' + th + '>Esta semana</th></tr>' +
-    M.metas.map(function (m) { var q = Math.max(0, Math.ceil(m.meta - m.programado)); return '<tr><td ' + td + '>' + (m.cubierta ? '✅ ' : '') + esc_(m.estimulo) + '</td><td ' + td + '>' + n1(m.programado) + ' / ' + n1(m.meta) + ' (' + pct(m.pProg) + ')</td><td ' + td + '>' + (q ? '<b>' + q + '</b>' : '—') + '</td><td ' + td + '>' + (enSemana(m).length ? dias(enSemana(m)) : '—') + '</td></tr>'; }).join('') + '</table>';
+    M.metas.map(function (m) { var q = Math.max(0, Math.ceil(m.meta - m.programado)); return '<tr><td ' + td + '>' + (m.cubierta ? '✅ ' : '') + esc_(m.estimulo) + '</td><td ' + td + '>' + n1(m.programado) + ' / ' + n1(m.meta) + ' (' + pct(m.pProg) + ')</td><td ' + td + '>' + (q ? '<b>' + q + '</b>' : '—') + '</td><td ' + td + '>' + (enSemana(m).length ? dias(enSemana(m)) : '—') + '</td></tr>'; }).join('') + '</table>'
+    ));
   var alt = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= E.lunes && d <= fin && r.ALTERNATIVAS && /PROGRAMADO|BORRADOR/.test(r.ESTADO); });
   if (alt.length) h += '<h3>Alternativas (sesión Q y Z6–Z8)</h3>' + alt.map(function (r) { return '<p style="font-size:13px"><b>' + diaDe_(celdaIso_(r.FECHA)) + ' · ' + esc_(r['TÍTULO']) + '</b><br>' + esc_(r.ALTERNATIVAS).replace(/\n/g, '<br>') + '</p>'; }).join('');
   return h + '<p style="color:#888;font-size:12px">Lo mismo, editable, en la app (Menú › Cobertura) y en las pestañas APP · RESUMEN y APP · METAS.</p></div>';

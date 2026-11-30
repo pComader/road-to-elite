@@ -103,6 +103,8 @@ function accion_(a, body, user) {
       case 'web_borrar': borrarFila_(HOJAS.WEBS, body.fila, body.coincide || {}); return json_({ ok: true, webs: listar_(HOJAS.WEBS) });
       case 'videos':     return json_({ ok: true, videos: leerVideos_() });
       case 'cobertura':  return json_({ ok: true, cobertura: cobertura_() });
+      case 'dosis':      return json_({ ok: true, dosis: conMemo_(function () { return dosisVista_(body.lunes); }) });   // v0.39
+      case 'dosis_revisar': var dsr = revisarDosisSemana_(body.lunes, { simular: !!body.simular }); if (!body.simular) { try { inicioTras_(lunesDe_(body.lunes || hoyIso_())); } catch (e) {} } return json_({ ok: true, revision: dsr });
       // --- v0.4: eventos, confirmación de semana, propuestas, pendientes ---
       case 'eventos':    return json_({ ok: true, eventos: listar_(HOJAS.EVENTOS) });
       case 'evento':     var idEv = guardarEvento_(body.evento || {}); return json_({ ok: true, id: idEv, eventos: listar_(HOJAS.EVENTOS) });

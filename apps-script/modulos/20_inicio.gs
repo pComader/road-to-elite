@@ -444,6 +444,7 @@ function inicioDiasMeta_(m) {
   return (m.dias || []).map(function (x) { var k = (new Date(x.iso + 'T12:00:00Z').getUTCDay() + 6) % 7; return DIAS_CORTO_[k] + ' ' + x.turno; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ');
 }
 function inicioCarencias_(ctx) {
+  if (ctx.M.dosis) return dsInicioFilas_(ctx.M.dosis.semana);   // v0.39 · dosis eficaz por componente (SS > S > A)
   var filas = [];
   ctx.M.semana.metas.concat(ctx.M.mes.metas.filter(function (m) { return !m.cubierta; })).forEach(function (m) {
     var t = inicioTierPrioridad_(m.prioridad); if (t !== 'SS' && t !== 'S') return;
@@ -453,6 +454,11 @@ function inicioCarencias_(ctx) {
   return filas.sort(function (a, b) { return inicioRangoTier_(b.t) - inicioRangoTier_(a.t) || (a.cubierta - b.cubierta) || a.orden - b.orden; }).slice(0, 30);
 }
 function inicioObjetivos_(ctx) {
+  if (ctx.M.dosis) {   // v0.39 · lo que falta de dosis SS primero, luego S
+    var S = ctx.M.dosis.semana, f = S.componentes.filter(function (c) { return c.tier !== 'A' && c.pProg < 1; }).sort(function (a, b) { return (a.tier === 'SS' ? 0 : 1) - (b.tier === 'SS' ? 0 : 1) || a.pProg - b.pProg; });
+    var o = f.slice(0, 3).map(function (c) { return c.est + ' · ' + c.comp + ' (' + c.prog + '/' + c.min + ' ' + c.ud + ') · ' + c.tier; });
+    return o.length ? o : ['% SS ' + Math.round(S.ss.prog * 100) + ' %: dosis completa; mantener la calidad y recuperar bien'];
+  }
   var pend = ctx.M.semana.metas.filter(function (m) { return !m.cubierta; }).sort(function (a, b) { return inicioRangoTier_(inicioTierPrioridad_(b.prioridad)) - inicioRangoTier_(inicioTierPrioridad_(a.prioridad)) || a.orden - b.orden; });
   var out = pend.slice(0, 3).map(function (m) { var t = inicioTierPrioridad_(m.prioridad); return m.estimulo + ' (' + Math.round(m.programado * 10) / 10 + '/' + m.meta + ')' + (t ? ' · ' + t : ''); });
   if (out.length < 3) { var men = ctx.M.mes.metas.filter(function (m) { return !m.cubierta && ['SS', 'S'].indexOf(inicioTierPrioridad_(m.prioridad)) >= 0; }).sort(function (a, b) { return a.pProg - b.pProg; });
@@ -472,8 +478,12 @@ function inicioPrevision_(ctx) {
     var l = sumarDias(ctx.lunes, 7 * n), fin = sumarDias(l, 6), lin = [], fab = ctx.plan.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= l && d <= fin && inicioEsFabrik_(r) && !/^(SUSTITUIDO|OCULTO)$/.test(r.ESTADO); }).length, fsub = null;
     try { fsub = fabrikSemana_(l).fabrik; } catch (e) {}
     lin.push('Fabrik: ' + (fab ? fab + ' bloques ya en el plan' : fsub ? 'subido, aún sin cargar en el plan' : 'aún no subido · previsto'));
-    var M = metasDe_(l), pend = M.mes.metas.filter(function (m) { return !m.cubierta && inicioRangoTier_(inicioTierPrioridad_(m.prioridad)) >= 2; }).sort(function (a, b) { return inicioRangoTier_(inicioTierPrioridad_(b.prioridad)) - inicioRangoTier_(inicioTierPrioridad_(a.prioridad)) || a.pProg - b.pProg; });
-    lin.push('Carencias a trabajar (mes · previsto): ' + (pend.slice(0, 4).map(function (m) { return inicioBonito_(m.estimulo) + ' ' + inicioTierPrioridad_(m.prioridad) + ' (falta ' + Math.max(0, Math.round((m.meta - m.programado) * 10) / 10) + ')'; }).join(' · ') || 'mes cubierto'));
+    var M = metasDe_(l);
+    if (M.dosis) { var Sd = M.dosis.semana, rk = Sd.componentes.filter(function (c) { return c.tier !== 'A' && c.pProg < 1; });
+      lin.push('Dosis prevista: ' + dsTexto_(Sd) + (rk.length ? ' · falta: ' + rk.slice(0, 4).map(function (c) { return c.est + ' · ' + c.comp.toLowerCase(); }).join(', ') : ''));
+    }
+    var pend = M.dosis ? [] : M.mes.metas.filter(function (m) { return !m.cubierta && inicioRangoTier_(inicioTierPrioridad_(m.prioridad)) >= 2; }).sort(function (a, b) { return inicioRangoTier_(inicioTierPrioridad_(b.prioridad)) - inicioRangoTier_(inicioTierPrioridad_(a.prioridad)) || a.pProg - b.pProg; });
+    if (!M.dosis) lin.push('Carencias a trabajar (mes · previsto): ' + (pend.slice(0, 4).map(function (m) { return inicioBonito_(m.estimulo) + ' ' + inicioTierPrioridad_(m.prioridad) + ' (falta ' + Math.max(0, Math.round((m.meta - m.programado) * 10) / 10) + ')'; }).join(' · ') || 'mes cubierto'));
     if (focos) lin.push('Foco de la BIBLIA del mes: ' + focos);
     var evs = eventosEntre_(l, fin).map(function (e) { return e.EVENTO + ' (' + String(e.INICIO).slice(0, 5) + ')'; });
     if (evs.length) lin.push('Eventos: ' + evs.join(' · '));
@@ -501,11 +511,11 @@ function inicioDatosFeedback_(lunes) {
 }
 /** Resumen numérico sin IA (siempre disponible). */
 function inicioResumenNumerico_(lunes, D) {
-  var km = D.car.reduce(function (a, r) { return a + inicioNum_(r['DISTANCIA (km)']); }, 0), cub = D.M.semana.cubiertas + '/' + D.M.semana.total;
+  var km = D.car.reduce(function (a, r) { return a + inicioNum_(r['DISTANCIA (km)']); }, 0), cub = D.M.dosis ? dsTexto_(D.M.dosis.semana, 'hecho') : Math.round(D.M.semana.pctReal * 100) + ' %';
   var l = ['Registrado: ' + D.hechos.length + ' bloques hechos' + (D.no.length ? ' · ' + D.no.length + ' sin hacer' : '') + ' de ' + D.plan.length + ' programados.'];
   if (D.rpeMedio) l.push('RPE medio ' + D.rpeMedio + ' · carga ' + D.carga.total + ' UA (' + D.carga.min + '′).');
   if (D.car.length) l.push('Carrera: ' + D.car.length + ' sesiones · ' + Math.round(km * 10) / 10 + ' km.');
-  l.push('Metas de la semana cubiertas: ' + cub + '.');
+  l.push('Dosis hecha: ' + cub + '.');
   var cm = D.reg.filter(function (r) { return String(r.FEEDBACK || r.NOTAS || '').trim(); }).slice(0, 3).map(function (r) { return '«' + String(r.FEEDBACK || r.NOTAS).slice(0, 80) + '»'; });
   if (cm.length) l.push('Tus comentarios: ' + cm.join(' · '));
   return l.join(' ');
@@ -599,7 +609,8 @@ function pintarInicio_(lunes, opts) {
     fila(['2 · ESQUEMA DE LA SEMANA'], 'seccion');
     var fObj = fila(['Objetivos de la semana (máx. 3)', obj.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n')], 'obj');
     fila(['']);
-    fila(['Tier', 'Carencia', 'Estímulo', 'Día', 'Estado'], 'cab');
+    if (ctx.M.dosis) fila(['% SS', Math.round(ctx.M.dosis.semana.ss.prog * 100) + ' % programado · ' + Math.round(ctx.M.dosis.semana.ss.hecho * 100) + ' % hecho', dsTexto_(ctx.M.dosis.semana), 'HSPU EXTRA ' + ctx.M.dosis.semana.hspuExtra + '/' + ctx.M.dosis.semana.hspuTope, 'Mes ' + Math.round(ctx.M.dosis.mes.prog * 100) + ' %'], 'total');
+    fila(['Tier', ctx.M.dosis ? 'Estímulo' : 'Carencia', ctx.M.dosis ? 'Dosis (mínimo)' : 'Estímulo', 'Día', 'Estado'], 'cab');
     if (!Cd.length) fila(['—', 'Sin carencias SS/S pendientes']);
     Cd.forEach(function (x) { fila([x.t, x.car, x.est, x.dias, x.est2], x.cubierta ? 'ok' : 'falta'); });
     fila(['']);

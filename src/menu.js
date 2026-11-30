@@ -277,6 +277,33 @@
       }).join('');
     }).join('');
   }
+  /** v0.39 · dosis por estímulo: % SS (barra principal), S y A secundarios; semáforo verde = dosis completa y progresa. */
+  function htmlDosis(DS, tab) {
+    var SEM = { verde: '🟢', ambar: '🟠', rojo: '🔴' }, W = DS.semana;
+    if (tab === 'mes') {
+      var Mm = DS.mes;
+      return '<div class="hint">' + esc(cap(Mm.etiqueta)) + ': ' + fechaCorta(Mm.desde) + ' – ' + fechaCorta(Mm.hasta) + ' · mes = ' + Mm.partes.map(function (x) { return esc(x.n) + ' ' + x.peso + ' %'; }).join(' + ') + '</div>' +
+        '<div class="part-lbl">% SS por semana</div>' + Mm.semanas.map(function (s) { var p = Math.round(s.prog * 100), h = Math.round(s.hecho * 100);
+          return '<div class="meta-t"><b>' + fechaCorta(s.lunes) + '</b><span class="meta-n' + (p >= 100 ? ' ok' : '') + '">' + p + ' % · hecho ' + h + ' %</span></div><div class="pbar dbl"><i class="prog' + (p >= 100 ? ' full' : '') + '" style="width:' + p + '%"></i><i class="real" style="width:' + h + '%"></i></div>'; }).join('') +
+        (Mm.ciclos ? '<div class="hint">Ciclos S: ' + Math.round(Mm.ciclos.prog * 100) + ' % programado · ' + Math.round(Mm.ciclos.hecho * 100) + ' % hecho</div>' : '') +
+        '<div class="hint">KPIs: ' + (Mm.kpi ? Mm.kpi.mejor + ' marcas mejoran · ' + Mm.kpi.peor + ' empeoran' : 'sin marcas nuevas este mes') + '</div>';
+    }
+    var h = '<div class="xk"><div><b>' + W.hspuExtra + '/' + W.hspuTope + '</b><span>HSPU EXTRA (tope)</span></div><div><b>' + W.intensos + '/2</b><span>intensos añadidos</span></div></div>' +
+      '<div class="hint leyenda"><i class="lg prog"></i> programado <i class="lg real"></i> hecho · 🟢 dosis completa y progresa · 🟠 parcial o sin progresión · 🔴 &lt;50 %</div>';
+    [['ss', 'SS · lo que te separa del RX'], ['s', 'S · top 5 (secundario)'], ['a', 'A · calidad del WOD (secundario)']].forEach(function (t) {
+      h += '<div class="part-lbl">' + t[1] + ' · ' + Math.round(W[t[0]].prog * 100) + ' %</div>';
+      W[t[0]].pilares.forEach(function (p) {
+        h += p.comps.map(function (c) { var pp = Math.round(c.pProg * 100), pr = Math.round(c.pHecho * 100);
+          return '<details class="meta-c"><summary><div class="meta-t"><b>' + SEM[c.semaforo] + ' ' + esc(p.est) + ' · ' + esc(c.comp) + '</b><span class="meta-n' + (pp >= 100 ? ' ok' : '') + '">' + num1(c.prog) + ' / ' + num1(c.min) + ' ' + esc(c.ud) + '</span></div>' +
+            '<div class="pbar dbl"><i class="prog' + (pp >= 100 ? ' full' : '') + '" style="width:' + pp + '%"></i><i class="real" style="width:' + pr + '%"></i></div>' +
+            '<div class="meta-sub">' + pp + ' % programado · hecho ' + pr + ' %' + (c.fab ? ' · Fabrik aporta ' + num1(c.fab) : '') + '</div></summary>' +
+            '<div class="exp-body"><div class="mg"><b>🎯 Dosis mínima</b><span>' + esc(c.intens || '') + '</span></div>' +
+            '<div class="mg"><b>📅 De dónde sale</b><span>' + (c.fuentes.length ? c.fuentes.map(function (f) { return esc(diaSem(f.iso) + ' ' + f.turno + ' · ' + (f.origen === 'FABRIK' ? 'Fabrik · ' : '') + f.titulo + ' (' + f.v + (f.nota ? ' · ' + f.nota : '') + ')'); }).join('<br>') : '<span class="falta">sin dosis</span>') + '</span></div>' +
+            '<div class="hint">Fuente: ' + esc(c.fuente || '') + '</div></div></details>'; }).join('');
+      });
+    });
+    return h;
+  }
   function cargarCobertura() {
     return api({ action: 'cobertura' }).then(ok).then(function (r) { S.cobertura = r.cobertura; if (S.vista === 'cobertura') render(); }).catch(function (e) { toast(mensajeError(e.message)); });
   }
@@ -300,8 +327,11 @@
       cargarCobertura();
       return;
     }
-    var tab = S.cobTab || 'semana', M = C.metas;
-    html += '<div class="rings">' + anillo(M.semana.pctProg * 100, 'Semana', M.semana.cubiertas + '/' + M.semana.total + ' metas · hecho ' + Math.round(M.semana.pctReal * 100) + '%') +
+    var tab = S.cobTab || 'semana', M = C.metas, DS = M.dosis;
+    if (DS) html += '<div class="rings">' + anillo(DS.semana.ss.prog * 100, '% SS', 'hecho ' + Math.round(DS.semana.ss.hecho * 100) + '%') +
+      anillo(DS.semana.s.prog * 100, 'S', 'secundario') + anillo(DS.semana.a.prog * 100, 'A', 'secundario') +
+      anillo(DS.mes.prog * 100, cap(DS.mes.etiqueta), 'hecho ' + Math.round(DS.mes.hecho * 100) + '%') + '</div>';
+    else html += '<div class="rings">' + anillo(M.semana.pctProg * 100, 'Semana', 'hecho ' + Math.round(M.semana.pctReal * 100) + '%') +
       anillo(M.mes.pctProg * 100, cap(M.mes.etiqueta), 'hecho ' + Math.round(M.mes.pctReal * 100) + '%') + '</div>';
     html += '<div class="seg" role="group" aria-label="Vista">' + [['semana', 'Semana'], ['mes', 'Mes'], ['carrera', 'Carrera']].map(function (t) {
       return '<button type="button" data-cob="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>';
@@ -317,6 +347,8 @@
               '<div class="run-t">' + esc(x.trabajo) + '</div>' + (x.ritmo ? '<div class="hint">🎯 ' + esc(x.ritmo) + '</div>' : '') + '</div>';
           }).join('') + '</div></details>';
       }).join('');
+    } else if (DS) {
+      html += htmlDosis(DS, tab) + '<button class="btn-ghost sm" type="button" id="cob-mail">✉ Enviarme el resumen por correo</button>';
     } else {
       var B = M[tab], falta = B.metas.filter(function (m) { return !m.cubierta; });
       var quedan = B.metas.reduce(function (a, m) { return a + (m.tipo === 'COUNT' ? Math.max(0, Math.ceil(m.meta - m.programado)) : 0); }, 0);
@@ -1090,11 +1122,11 @@
       api({ action: 'extras_curso', lunes: d.semana }).then(ok).then(function (r) { S.extrasCurso = r.extras; if (S.vista === 'extras') render(); }).catch(function (e) { toast(mensajeError(e.message)); });
       return;
     }
+    var DSx = d.metas && d.metas.dosis;   // v0.39 · % SS por dosis (el % de metas ya no se muestra)
     html += '<section class="me" style="display:block"><b>Semana del ' + fechaCorta(X.lunes) + ' · ' + esc(cap(X.mes)) + '</b>' +
-      '<div class="xk"><div><b>+' + num1(X.aporteSemanaMes) + ' pp</b><span>suman al mes los extras de esta semana</span></div>' +
-      '<div><b>' + num1(X.acumuladoMes) + ' %</b><span>acumulado del mes (programado) · hecho ' + num1(X.realizadoMes) + ' %</span></div>' +
-      '<div><b>+' + num1(X.aporteExtrasMes) + ' pp</b><span>aportan todos los extras del mes</span></div>' +
-      '<div><b>' + num1(X.semanaSin) + ' → ' + num1(X.semanaCon) + ' %</b><span>metas de la semana sin y con extras</span></div></div>' +
+      (DSx ? '<div class="xk"><div><b>' + Math.round(DSx.semana.ss.prog * 100) + ' %</b><span>% SS programado · hecho ' + Math.round(DSx.semana.ss.hecho * 100) + ' %</span></div>' +
+        '<div><b>' + Math.round(DSx.semana.s.prog * 100) + ' / ' + Math.round(DSx.semana.a.prog * 100) + ' %</b><span>S / A (secundarios)</span></div>' +
+        '<div><b>' + DSx.semana.hspuExtra + '/' + DSx.semana.hspuTope + '</b><span>HSPU EXTRA de la semana</span></div></div>' : '') +
       (X.borradores ? '<div class="hint">⚠ ' + X.borradores + ' en borrador: ya cuentan como programados, pero apruébalos en la hoja de la semana.</div>' : '') + '</section>';
     if (!X.bloques.length) html += '<div class="empty">Aún no hay extras esta semana. Cárgalos desde la hoja de la semana.</div>';
     var porDia = {};
@@ -1630,7 +1662,7 @@
       var porDia = {}; P.bloques.forEach(function (x) { (porDia[x.dia] = porDia[x.dia] || []).push(x); });
       var ya = P.yaCuenta || [];
       abrirHoja(titulo +
-        '<div class="pv-res"><b>' + esc(op.modo === 'semana' ? 'Toda la semana' : etiq(diasDe())) + '</b> · ' + P.bloques.length + ' bloques nuevos · ' + P.pctMes + ' % del mes (17–27 %)' +
+        '<div class="pv-res"><b>' + esc(op.modo === 'semana' ? 'Toda la semana' : etiq(diasDe())) + '</b> · ' + P.bloques.length + ' bloques nuevos' + (P.dosis ? ' · % SS ' + P.dosis.ss + ' % · S ' + P.dosis.s + ' % · A ' + P.dosis.a + ' % · HSPU EXTRA ' + P.dosis.hspu + '/' + P.dosis.hspuTope : '') +
         (ya.length ? ' · ya cuentan ' + ya.length + ' bloques programados' : '') + '</div>' +
         '<div class="pv-kpi"><span>Dobles: <b>' + esc(P.dobles || 'ninguna') + '</b></span><span>Mañanas que usa: <b>' + esc(P.mananas.join(', ') || 'ninguna') + '</b></span><span>Endurance de mañana: <b>' + (P.modoAM ? 'sí' : 'no') + '</b></span>' +
         (op.descanso !== 'nada' && des ? '<span>Descanso: <b>' + esc(op.descanso) + '</b></span>' : '') + '</div>' +
