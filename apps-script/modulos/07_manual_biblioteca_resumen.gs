@@ -366,12 +366,21 @@ function menuCargarFabrikSiguiente() { SpreadsheetApp.getActive().toast(JSON.str
 function menuCargarFabrikActual() { SpreadsheetApp.getActive().toast(JSON.stringify(cargarFabrikSemana_(lunesDe_(hoyIso_())))); }
 function menuExtrasSiguiente() { SpreadsheetApp.getActive().toast(generarExtras_(sumarDias(lunesDe_(hoyIso_()), 7)).resumen); }
 
+/** v0.40 · «extras configurados»: clave extras_<lunes> en CONFIG, O bloques hechos a mano (ORIGEN distinto de FABRIK/MOVILIDAD/CLASE) en PROGRAMADO.
+ *  Así lo programado desde el chat o el Sheet no deja el aviso «por configurar». Devuelve '' si no hay nada. */
+function extrasTextoSemana_(lunes, plan) {
+  var t = leerConfig_()['extras_' + lunes] || '';
+  if (t) return t;
+  var n = (plan || []).filter(function (r) { var o = norm(r.ORIGEN); return o && o !== 'FABRIK' && o !== 'MOVILIDAD' && o !== 'CLASE' && norm(r.ESTADO) === 'PROGRAMADO'; }).length;
+  return n ? 'Programada a mano (' + n + ' bloque' + (n === 1 ? '' : 's') + ')' : '';
+}
+
 /** Lo nuevo que acompaña a la semana en cada respuesta. */
 function extrasSemana_(lunes, base) {
   var out = { refuerzos: [], notasBloque: [], grabacion: {}, avisosVistos: String(leerConfig_().avisos_vistos || '').split(',').filter(Boolean),
     enduranceManana: enduranceManana_(),
     eventosPorAprobar: listar_(HOJAS.EVENTOS).filter(function (r) { return r.ESTADO === 'Pendiente de aprobar'; }),
-    fabrikCargado: (base.plan || []).some(function (r) { return norm(r.ORIGEN) === 'FABRIK'; }), extras: leerConfig_()['extras_' + lunes] || '', competisPreguntas: preguntasCompetis_(), videosVer: String(leerConfig_().videos_version || ''), extrasParcial: (function () { try { return JSON.parse(leerConfig_()['extras_parcial_' + lunes] || 'null'); } catch (e) { return null; } })(),
+    fabrikCargado: (base.plan || []).some(function (r) { return norm(r.ORIGEN) === 'FABRIK'; }), extras: extrasTextoSemana_(lunes, base.plan), competisPreguntas: preguntasCompetis_(), videosVer: String(leerConfig_().videos_version || ''), extrasParcial: (function () { try { return JSON.parse(leerConfig_()['extras_parcial_' + lunes] || 'null'); } catch (e) { return null; } })(),
     fabrikDias: (base.plan || []).filter(function (r) { return norm(r.ORIGEN) === 'FABRIK'; }).map(function (r) { return celdaIso_(r.FECHA); }).filter(function (x, i, l) { return x && l.indexOf(x) === i; }) };
   try { out.refuerzos = refuerzosDe_(lunes); out.refuerzosSig = refuerzosDe_(sumarDias(lunes, 7)); } catch (e) {}
   try { out.notasBloque = listar_(HOJAS.NOTAS).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= sumarDias(lunes, 6); }); } catch (e) {}

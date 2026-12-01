@@ -140,6 +140,11 @@ function poolSincronizar_() {
   if (nuevas.length) bloqueo_(function () { nuevas.forEach(function (o) { anadirFila_(HOJAS.POOL, o); }); });
   return nuevas;
 }
+/** v0.40 · el pool solo cambia si cambian las metas: en la ruta de guardar se sincroniza como mucho una vez por hora. */
+function poolSincronizarSiToca_() {
+  var c = CacheService.getScriptCache(); if (c.get('pool_sinc')) return [];
+  var r = poolSincronizar_(); try { c.put('pool_sinc', '1', 3600); } catch (e) {} return r;
+}
 /** Sugerencia del pool tras feedback negativo de un bloque con esos códigos: otro movimiento de la misma carencia. */
 function poolSugerir_(codigos) {
   var cods = codigosDe_(codigos), fila = null;

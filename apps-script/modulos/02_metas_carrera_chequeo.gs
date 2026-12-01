@@ -223,7 +223,7 @@ function guardarCarrera_(c) {
     sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, cab.length).setValues([filaDe_(cab, o)]);
     return o.ID;
   });
-  try { analizarCarrera_(); } catch (e) { /* no frena el guardado */ }
+  try { marcarSucio_('resumen'); } catch (e) { /* no frena el guardado */ }   // v0.40 · el análisis y el repintado de APP · RESUMEN van en diferido
   return id;
 }
 
@@ -387,6 +387,7 @@ function revisarAvisos_sin_() {
   var bkAlerta = ''; try { revisarBackup_(); bkAlerta = leerConfig_().backup_alerta || ''; } catch (e) { Logger.log('Backup: ' + e); }
   try { revisarSalud_(); } catch (e) { Logger.log('Salud: ' + e); }
   try { v29aCadaHora_(); } catch (e) { Logger.log('v29a hora: ' + e); }
+  try { procesarDiferido(); } catch (e) { Logger.log('Diferido: ' + e); }   // v0.40 · red de seguridad del disparador de 1 min
   try { syncGabiHora_(); } catch (e) { Logger.log('Sync Gabi: ' + e); }   // bloques Fabrik, marcas y avisos de Gabi (16_sync_gabi.gs)
   if (!pushActivo_()) return;
   var hecho = {}; try { hecho = JSON.parse(PROPS.getProperty('AVISOS_HECHOS') || '{}'); } catch (e) {}
