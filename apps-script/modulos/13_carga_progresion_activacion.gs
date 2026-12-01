@@ -988,9 +988,11 @@ function mbMetconJueves_(E) {
   var ya = mbCodsDia_(E, jue), elegidos = cand.filter(function (c) { return ya.indexOf(c) < 0 && !MB_FATIGA_ALTA_.test(c) && !MB_CARRERA_.test(c) && !MATERIAL_.anillasCuerda.test(c) && !/^(R0|IA|W4|OP)/.test(c) && familiaSin_([c]) !== 'fatiga' && mbComp_(c, E.cat); }).slice(0, 3);
   if (elegidos.length < 2) return;
   var MB = { mb: 'MB6', nombre: 'P1–P4', origen: 'EXTRA', intensidad: '🟢 Fatiga ligera' };
-  var o = mbBloque_(MB, { etiqueta: 'metcon corto de poca fatiga', max: 12 }, elegidos.map(function (c) { return mbComp_(c, E.cat); }), { iso: jue, k: Math.min(E.mb.SM.s, 4) - 1, R: { p: '' }, quitados: [], cat: E.cat, factor: 1, cfg: E.mb.cfg });
-  o.CONTENIDO = o.CONTENIDO.replace(/\n\nA\) /, '\n\nFORMATO: AMRAP 10′ a RPE 6 (respiración por la nariz); una vuelta = una dosis corta de cada movimiento.\n\nA) ');
-  o['POR QUÉ (cursiva)'] = 'Jueves sin metcon de Gabi: metcon pequeño de poca fatiga con movimientos que no has tocado en 3 semanas (atacan carencias sin quitar calidad al haltero ni al P).';
+  var o = mbBloque_(MB, { etiqueta: 'metcon Z2 (interpretación del de Gabi)', max: 20 }, elegidos.map(function (c) { return mbComp_(c, E.cat); }), { iso: jue, k: Math.min(E.mb.SM.s, 4) - 1, R: { p: '' }, quitados: [], cat: E.cat, factor: 1, cfg: E.mb.cfg });
+  o.CONTENIDO = o.CONTENIDO.replace(/\n\nA\) /, '\n\nFORMATO (metcon Z2 de Gabi, interpretado): AMRAP 20′ a RPE 4–5, ritmo de conversación.\nE1) 8–10 cal de ergo (ski, remo o bike) suaves\nE2–E3) una dosis baja de cada movimiento de abajo (lo que en fatiga te cuesta y lo que dominas)\n\nA) ');
+  // v0.41.1 · Pablo 01/12: el metcon Z2 de Gabi del jueves se INTERPRETA (E1 ergo, E2 lo que en fatiga cuesta, E3 lo que dominas); su texto literal va al desplegable «Por qué y ciencia»
+  var lit = ''; try { listar_(HOJAS.PLAN).forEach(function (r) { if (!lit && celdaIso_(r.FECHA) === jue && norm(r.ORIGEN) === 'FABRIK' && mbEsMetcon_(r)) lit = String(r.CONTENIDO || '').replace(/\s*\n\s*/g, ' ').trim(); }); } catch (eL) {}
+  o['POR QUÉ (cursiva)'] = 'Jueves: el metcon Z2 de Gabi se interpreta en vez de copiarse (E1 ergo a ritmo de conversación, E2 un gesto que en fatiga te cuesta a reps bajas, E3 uno que dominas), con movimientos que no has tocado en 3 semanas.' + (lit ? ' | Propuesta literal de Gabi: ' + lit.slice(0, 600) : '');
   mbColocar_(E, o, MB, jue, 'PM', 'metconCorto');
 }
 /**
