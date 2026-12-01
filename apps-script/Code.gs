@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.43.1',
+  VERSION: '0.43.2',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -14339,6 +14339,24 @@ var M73_ = ['Glúteo medio + flexores de cadera + tobillo-rodilla', 12,
   '🟢 Calidad', 'EXTRA', 'Segundos y reps por lado, lado más débil y cintilla (0–10)'];
 var M73_UNI_ = '5) Unilateral: búlgara sin carga o step-up a cajón medio 2 × 6+6 lento (3″ de bajada)';
 MB_FALLBACK_.M73 = M73_; DS_COMP_.M73 = M73_;
+// Progresión del bloque de refuerzo (Pablo 01/12: «las progresiones de cada estímulo son clave»): ciclos de 3 semanas desde el 30/11/2026;
+// S1 base → S2 sube la carga → S3 sube el control (más segundos, una pierna). El ciclo siguiente repite con +1 escalón si el anterior salió con molestia ≤2/10.
+var M73_NIV_ = [
+  { v: 'base', L: ['1) Glúteo medio: side plank con abducción 2 × 20″ por lado (o monster walk con banda 2 × 10 m)', '2) Flexores de cadera: psoas march con banda 2 × 8+8 (rodilla por encima de la cadera)', '3) Tobillo: rodilla a la pared 2 × 10+10 con pausa 2″ + elevación de talón excéntrica en escalón 2 × 10 por pierna', '4) Rodilla: Spanish squat isométrico con banda 3 × 30″'] },
+  { v: 'carga', L: ['1) Glúteo medio: side plank con abducción con tobillera (1–2 kg) 2 × 25″ por lado (o monster walk con banda más fuerte 3 × 10 m)', '2) Flexores de cadera: psoas march con banda más fuerte 3 × 8+8', '3) Tobillo: rodilla a la pared 2 × 10+10 + elevación de talón excéntrica con 10 kg 3 × 10 por pierna', '4) Rodilla: Spanish squat 3 × 45″ + step-down lento desde cajón bajo 2 × 6+6'] },
+  { v: 'control', L: ['1) Glúteo medio: side plank con abducción y pausa 2″ arriba 3 × 8 por lado + peso muerto a una pierna sin carga con alcance 2 × 6+6', '2) Flexores de cadera: psoas march de pie con pausa 2″ arriba 3 × 10+10', '3) Tobillo: elevación de talón a una pierna con 15–20 kg 3 × 8 (bajada 3″) + rodilla a la pared con carga ligera 2 × 8+8', '4) Rodilla: Spanish squat 4 × 45″ + step-down desde cajón medio 3 × 6+6 (rodilla alineada con el 2.º dedo)'] }
+];
+function m73Contenido_(iso, conUni) {
+  var w = Math.max(0, Math.floor((Date.parse(iso || hoyIso_()) - Date.parse('2026-11-30')) / 6048e5)), k = w % 3, ciclo = Math.floor(w / 3) + 1, N = M73_NIV_[k];
+  return 'BLOQUE DE REFUERZO · S' + (k + 1) + ' de 3 (sube: ' + N.v + ') · ciclo ' + ciclo + ' · 2 vueltas, sin fallo, ≈12′:\n' + N.L.join('\n') + (conUni ? '\n' + M73_UNI_ : '') +
+    (ciclo > 1 && k === 0 ? '\nCiclo ' + ciclo + ': si el anterior salió con molestia ≤2/10, sube un escalón (+1 kg, +5″ o una banda más fuerte) en una sola variable.' : '');
+}
+// Progresión de la pliometría tras la operación: el % del mes decide cuánto; el nivel decide qué saltos (de aterrizar a reactivo).
+var PLIO_NIV_ = ['Nivel 1 · aterrizar: snap-down 3 × 3 + pogos suaves 2 × 10 + box jump bajo bajando con paso 3 × 3',
+  'Nivel 2 · bilateral: box jump medio 3 × 3 + broad jump con pausa 2″ al caer 3 × 3 + pogos 2 × 15',
+  'Nivel 3 · unilateral: hops a una pierna en el sitio 3 × 4+4 + skater con pausa 3 × 4+4 + box jump 3 × 3',
+  'Nivel 4 · reactivo: depth jump desde cajón bajo (≈30 cm) 3 × 3 + broad jumps encadenados 3 × 3 + hops laterales 3 × 5+5',
+  'Nivel 5 · completo: la pliometría de la programación normal (contraste francés incluido)'];
 DOSIS_BASE_.push(
   { id: 'S-PLIO', tier: 'S', est: 'Pliometría', comp: 'Saltos de calidad', per: 'Semana', ud: 'saltos', min: 150, opt: 200, tope: 250, umb: 0, medida: 'saltos', suma: true, cods: 'W07|W08|M52', acc: 'M73',
     intens: '150–200 saltos de calidad por semana (contacto corto, aterrizaje estable; cuentan los del metcon, no los del calentamiento). Hasta la operación: 0 (va el refuerzo). Desde la operación: +20 % cada mes.', fab: 'Sí: saltos del trabajo principal y del metcon de Fabrik.', fuente: 'BIBLIA §10 (01/12/2026); regla de saltos de Pablo (17/11).' },
@@ -14382,10 +14400,10 @@ function plioAplicar_(o, F, log) {
   var pura = !sinPlio.filter(function (c) { return c !== 'W10'; }).length || /^PLIOMETR/.test(norm(o['TÍTULO'] || ''));
   if (F.pct <= 0) {   // hasta la operación (o sin impacto): fuera la pliometría, entra el refuerzo
     if (pura) {
-      o['TÍTULO'] = 'Refuerzo · ' + M73_[0]; o.CONTENIDO = M73_[2] + '\n\nRegistra: ' + M73_[5]; o['CÓDIGOS'] = 'M73'; o.INTENSIDAD = M73_[3]; o.MIN = M73_[1]; o.CANTIDAD = '';
+      o['TÍTULO'] = 'Refuerzo · ' + M73_[0]; o.CONTENIDO = m73Contenido_(iso) + '\n\nRegistra: ' + M73_[5]; o['CÓDIGOS'] = 'M73'; o.INTENSIDAD = M73_[3]; o.MIN = M73_[1]; o.CANTIDAD = '';
     } else {
       var q = plioQuitar_(o.CONTENIDO);
-      o.CONTENIDO = q.resto + '\n\n+ REFUERZO (sustituye a la pliometría):\n' + M73_[2];
+      o.CONTENIDO = q.resto + '\n\n+ REFUERZO (sustituye a la pliometría):\n' + m73Contenido_(iso);
       o['CÓDIGOS'] = sinPlio.concat(['M73']).join('|'); o.CANTIDAD = '';
     }
     o['POR QUÉ (cursiva)'] = 'Regla 01/12: ' + F.txt + '. ' + String(o['POR QUÉ (cursiva)'] || '');
@@ -14396,8 +14414,8 @@ function plioAplicar_(o, F, log) {
   // tras la operación: refuerzo primero y pliometría al pct
   var sal = parseFloat(o.CANTIDAD) || 0, min = pura ? (parseFloat(o.MIN) || 12) : Math.max(8, Math.min(20, Math.round((sal || 35) / 4)));   // tiempo de la pliometría: el bloque entero o, si es mixto, su parte (≈4 saltos/min)
   var mRef = Math.max(4, Math.round(min * (1 - F.pct))), mPlio = Math.max(3, min - mRef);
-  o.CONTENIDO = '1.º REFUERZO (≈' + mRef + '′): glúteo medio-cadera + tobillo-rodilla + unilateral\n' + M73_[2].replace(/^BLOQUE DE REFUERZO[^\n]*\n/, '') + '\n' + M73_UNI_ +
-    '\n\n2.º PLIOMETRÍA AL ' + Math.round(F.pct * 100) + ' % (≈' + mPlio + '′' + (sal ? ', ≈' + Math.round(sal * F.pct) + ' de ' + sal + ' saltos' : '') + '): haz solo ese % de los saltos de abajo, contacto corto y aterrizaje estable.\n\n' + String(o.CONTENIDO || '');
+  o.CONTENIDO = '1.º REFUERZO (≈' + mRef + '′): glúteo medio-cadera + tobillo-rodilla + unilateral\n' + m73Contenido_(iso, true).replace(/^BLOQUE DE REFUERZO[^\n]*\n/, '') +
+    '\n\n2.º PLIOMETRÍA AL ' + Math.round(F.pct * 100) + ' % (≈' + mPlio + '′' + (sal ? ', ≈' + Math.round(sal * F.pct) + ' de ' + sal + ' saltos' : '') + '): haz solo ese % de los saltos, contacto corto y aterrizaje estable.\n' + PLIO_NIV_[Math.min(4, Math.max(0, F.mes - 1))] + ' (sustituye a los saltos de abajo si son más exigentes que este nivel).\n\n' + String(o.CONTENIDO || '');
   if (sal) o.CANTIDAD = Math.round(sal * F.pct);
   if (!pura) o.MIN = (parseFloat(o.MIN) || 0) + Math.max(0, mRef + mPlio - min);
   if (cs.indexOf('M73') < 0) o['CÓDIGOS'] = cs.concat(['M73']).join('|');
@@ -14456,6 +14474,7 @@ dosisSemana_ = function (E) {
           var ev = {}; Object.keys(ya).forEach(function (d0) { ev[d0] = 1; ev[sumarDias(d0, 1)] = 1; ev[sumarDias(d0, -1)] = 1; });   // repartidos, 48 h entre bloques
           var h = dsPoner_(E, 'M73', 'Dosis S · ' + D.est + ': ' + Object.keys(ya).length + ' de ' + D.min + ' bloques esta semana. ' + D.intens + ' Fuente: ' + D.fuente, { completo: true, propio: true, evitar: ev, titulo: 'S · ' + M73_[0], etiqueta: 'dosis S refuerzo' });
           if (!h) { (out.avisos || []).push('S · ' + D.est + ': sin hueco para el bloque de refuerzo'); break; }
+          if (h.o && codigosDe_(h.o['CÓDIGOS']).join('|') === 'M73') h.o.CONTENIDO = m73Contenido_(h.iso, plioFase_(h.iso).fase !== 'previa') + '\n\nRegistra: ' + M73_[5];
           (out.anadidos || []).push({ comp: 'S-GMED', como: 'bloque M73 → ' + diaDe_(h.iso).slice(0, 3).toLowerCase() });
           E.log.push('Dosis S · refuerzo glúteo medio/cadera/tobillo-rodilla → ' + diaDe_(h.iso).slice(0, 3).toLowerCase());
         }
