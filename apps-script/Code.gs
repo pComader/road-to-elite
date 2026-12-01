@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.43.0',
+  VERSION: '0.43.1',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -13545,14 +13545,14 @@ var CICLOS_S_ = [
   { id: 'S-PINO', n: 'Pino · HSW', fam: 'invertido', c: 'W32|W33', min: 12, op: ['inversiones'], var: 'metros sin caída', kpi: '40 m de HSW en tramos de 10 m (≤1′ cada uno) · aciertos de pirueta por lado',
     s: ['HSW 6 × 10 m + hold libre 3 × 30″ · fresco.', 'HSW 5 × 15 m + pirueta 3 + 3 por lado.', 'Test propio: 40 m en tramos de 10 m (≤1′ cada uno) + piruetas (KPI).'],
     ciencia: 'Técnica: alternar semanas de más metros y más skill (BIBLIA §4.4). Fisiología: control escapular y equilibrio en fresco.' },
-  { id: 'S-DUWB', n: 'DU + WB', fam: 'metabolico', c: 'C01|M64', min: 10, op: ['ejercicio_intenso', 'impacto_carrera'], var: 'rondas con la misma calidad', kpi: '3 × (30 WB + 60 DU) por tiempo: tiempo total, fallos de comba y pausas',
-    s: ['3 × (20 WB + 40 DU) / 1′ · RPE 7, tandas fijas.', '4 × (20 WB + 40 DU) / 1′ · misma calidad.', 'Mini-test 3 × (30 WB + 60 DU) por tiempo (sustituye a una exposición; KPI).'],
+  { id: 'S-DUWB', n: 'DU + WB', fam: 'metabolico', c: 'C01|M64', min: 10, op: ['ejercicio_intenso', 'impacto_carrera'], var: 'DU por tanda con la misma calidad', kpi: 'En WOD: 100 DU + 30 WB (o 15 thrusters a 42,5 kg) sin romper (2027) · 120 DU (o 30 triples / 30 doble crossover) + 50 WB (o 30 thrusters a 42,5 / 12 a 60 kg) (2028)',
+    s: ['3 × (60 DU + 20 WB) / 1′ · RPE 7, tandas fijas.', '3 × (80 DU + 25 WB) / 1′ · misma calidad (o 12 thrusters a 42,5 kg en vez de los WB).', 'KPI: 3 rondas de 100 DU + 30 WB (o 15 thrusters a 42,5 kg) por tiempo; anota tandas rotas de DU y de WB (sustituye a una exposición).'],
     ciencia: 'Fisiología: interferencia de antebrazos y aire; una sola variable sube cada vez (BIBLIA §4.5).' },
-  { id: 'S-SANDBAG', n: 'Sandbag', fam: 'metabolico', c: 'M57', min: 10, op: ['ejercicio_intenso'], var: 'levantamientos con control', kpi: 'Reps a hombro con la carga de competición en 5′ (alternando hombros)',
-    s: ['Sandbag al hombro 5 × 3 alternando, carga que permita colocar con control · 90″.', 'EMOM 8′ × 3 sandbag al hombro.', 'EMOM 10′ × 3 + 2 × 20 m bearhug carry (KPI).'],
+  { id: 'S-SANDBAG', n: 'Sandbag', fam: 'metabolico', c: 'M57', min: 10, op: ['ejercicio_intenso'], var: 'reps touch and go con control', kpi: 'En WOD: 10 sandbag al hombro touch and go con 70 kg (2027) · con 90 kg (2028); lumbar a 24–48 h ≤3/10',
+    s: ['Sandbag al hombro 5 × 3 alternando hombros, carga que permita colocar con control (≈60–70 kg) · 90″.', 'EMOM 8′: 4 sandbag al hombro touch and go (70 kg) · alternando hombros.', 'KPI: 10 cal bike + 10 sandbag al hombro touch and go con 70 kg, sin dejar el saco quieto en el suelo.'],
     ciencia: 'Biología: lumbar por respuesta a 24–48 h; no juntar con DL o trineo pesados en 48 h (BIBLIA §4.3).' },
-  { id: 'S-CUERDA', n: 'Cuerda', fam: 'tiron', c: 'M36|M37', min: 8, op: ['ejercicio_intenso'], anillas: true, var: 'tramos legless sin resbalar', kpi: 'Tiempo a altura fija y legless completos sin agotarse',
-    s: ['J-hook 5 × 1 con bajada controlada + 3 negativas legless.', 'Legless 4 × 1 hasta media cuerda + 2 J-hook rápidos.', '3 intentos de tiempo a altura fija (KPI) + 2 legless.'],
+  { id: 'S-CUERDA', n: 'Cuerda', fam: 'tiron', c: 'M36|M37', min: 8, op: ['ejercicio_intenso'], anillas: true, var: 'legless completos sin agotarse', kpi: 'En WOD: 2 legless + 3 rope climbs con J-hook (2027) · 5 legless + 3 J-hook (2028)',
+    s: ['J-hook 5 × 1 con bajada controlada + 3 negativas legless.', 'Legless 4 × 1 (2 completos + 2 hasta media cuerda) + 3 J-hook rápidos.', 'KPI: tras 12 cal, 2 legless + 3 J-hook seguidos sin agotarte (tiempo total).'],
     ciencia: 'Técnica: J-hook primero; legless nunca agotado (BIBLIA §4.7).' }
 ];
 var CS_POR_ = {}; CICLOS_S_.forEach(function (x) { CS_POR_[x.id] = x; });
