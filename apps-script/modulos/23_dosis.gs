@@ -246,15 +246,15 @@ function dsCobertura_(lunes, plan, reg, opts) {
       filas = filasMes; var tot = Math.max(1, Math.round((Date.parse(per.hasta) - Date.parse(per.desde)) / 6048e5)), hechas = Math.max(1, Math.round((Date.parse(fin) - Date.parse(per.desde)) / 6048e5));
       fracMes = Math.min(1, hechas / tot);
     }
-    var esMin = D.medida === 'z2' || D.medida === 'erg', expo = {}, prog = 0, hecho = 0, fab = 0, fuentes = [];
+    var esMin = D.medida === 'z2' || D.medida === 'erg', esSuma = esMin || !!D.suma, expo = {}, prog = 0, hecho = 0, fab = 0, fuentes = [];
     filas.forEach(function (r) {
       var x = dsValorFila_(D, r); if (!x.v) return;
       var f = H.h[r.ID] || 0, vh = esMin && H.mr[r.ID] && f ? Math.min(H.mr[r.ID], x.v * 1.5) : x.v * f, esF = dsEsFab_(r);
-      if (esMin) { prog += x.v; hecho += vh; if (esF) fab += x.v; }
+      if (esSuma) { prog += x.v; hecho += vh; if (esF) fab += x.v; }
       else { var k = celdaIso_(r.FECHA) + '|' + (norm(r.TURNO) === 'AM' ? 'AM' : 'PM'), e = expo[k] || (expo[k] = { p: 0, h: 0, f: 0 }); e.p = Math.max(e.p, x.v); e.h = Math.max(e.h, vh); if (esF) e.f = Math.max(e.f, x.v); }
       fuentes.push({ id: r.ID, iso: celdaIso_(r.FECHA), turno: norm(r.TURNO) === 'AM' ? 'AM' : 'PM', titulo: r['TÍTULO'] || r.BLOQUE || '', origen: esF ? 'FABRIK' : norm(r.ORIGEN), v: Math.round(x.v * 100) / 100, nota: x.nota, estado: r.ESTADO, hecho: f });
     });
-    if (!esMin) Object.keys(expo).forEach(function (k) { prog += expo[k].p; hecho += expo[k].h; fab += expo[k].f; });
+    if (!esSuma) Object.keys(expo).forEach(function (k) { prog += expo[k].p; hecho += expo[k].h; fab += expo[k].f; });
     var minimo = D.min * (mes ? fracMes : 1) * (D.tier === 'SS' ? rampa : 1), r1 = function (v) { return minimo > 0 ? Math.min(1, v / minimo) : 1; };
     return { id: D.id, tier: D.tier, est: D.est, comp: D.comp, per: D.per, ud: D.ud, min: Math.round(minimo * 100) / 100, minBase: D.min, opt: D.opt, tope: D.tope, intens: D.intens, fuente: D.fuente,
       prog: Math.round(prog * 100) / 100, hecho: Math.round(hecho * 100) / 100, fab: Math.round(fab * 100) / 100, pProg: r1(prog), pHecho: r1(hecho), pFab: r1(fab), fuentes: fuentes, D: D };
@@ -355,8 +355,8 @@ function dsCiclosMes_(per, reg) {
     for (var k = 0; k < w; k++) {
       var l = sumarDias(ini, 7 * k); if (l < lunesDe_(per.desde) || l > per.hasta) continue;
       n++; var s = String(r['S' + (k + 1)] || ''), id = (s.match(/ID ([\w-]+)/) || [])[1];
-      if (/^(Plan|Fabrik manda)/.test(s)) p++;
-      if (id && H.h[id]) h += H.h[id]; else if (/^Fabrik manda/.test(s) && sumarDias(l, 6) < hoy) h++;
+      if (/^(Plan|Fabrik manda|Fuerza base manda)/.test(s)) p++;
+      if (id && H.h[id]) h += H.h[id]; else if (/^(Fabrik manda|Fuerza base manda)/.test(s) && sumarDias(l, 6) < hoy) h++;
     }
   });
   return n ? { n: n, prog: p / n, hecho: h / n } : null;
@@ -470,7 +470,7 @@ function csFilas_(sim) { try { if (sim && !motorLibro_().getSheetByName(HOJAS.CI
 function csDesde_() { var v = ''; try { v = celdaIso_(leerConfig_().ciclos_s_desde); } catch (e) {} return v || '2026-12-07'; }
 function csMax_(OP) { var v = 0; try { v = parseInt(leerConfig_().ciclos_s_max, 10); } catch (e) {} return v >= 2 && v <= 3 ? v : (OP && OP.enModo ? 2 : 3); }
 /** Pseudo-ejercicio para reutilizar la colocación de la fuerza base (fbHueco_ / fbColocar_). */
-function csE_(x) { return { c: codigosDe_(x.c)[0], n: x.n, min: x.min, op: x.op, anillas: !!x.anillas, pierna: false, comp: { min: 6 } }; }
+function csE_(x) { return { c: codigosDe_(x.c)[0], n: x.n, min: x.min, op: x.op, anillas: !!x.anillas, pierna: !!x.pierna, bisagra: !!x.bisagra, cerca: x.cerca, comp: { min: 6 } }; }
 function csContenido_(x, k, n) { var s = n === 2 && k === 1 ? x.s[2] : x.s[k]; return 'CICLO S · ' + x.n.toUpperCase() + ' · S' + (k + 1) + ' de ' + n + ' (variable: ' + x.var + ')\n\n' + s + '\n\nKPI de cierre: ' + x.kpi + '\nRegistra: cargas, reps, calidad (0–10) y cómo lo notaste'; }
 
 // ---------- 6 · generador: lo llama generarExtras_ tras la fuerza base (y «Revisar dosis» con la semana ya hecha) ----------
@@ -608,6 +608,8 @@ function csSemana_(E, cob, reg) {
       out.sustituidas.push({ id: x.id, semana: k + 1, accesorio: acc, dia: h ? diaDe_(h.iso) : '' });
       return 'Fabrik manda · ' + isoAFecha(lunes).slice(0, 5) + (h ? ' · accesorio ' + acc + ' · ID ' + h.o.ID : '');
     }
+    var G = null; try { if (typeof csGate_ === 'function') G = csGate_(E, x); } catch (eg) { G = null; }
+    if (G && G.salta) { E.log.push('Ciclo S · ' + x.n + ': ' + G.salta); return G.salta + ' · ' + isoAFecha(lunes).slice(0, 5); }
     var cs = codigosDe_(x.c), host = E.nuevos.filter(function (o) { return o.ESTADO !== 'SIN HUECO' && celdaIso_(o.FECHA) >= lunes && celdaIso_(o.FECHA) <= sumarDias(lunes, 6) && codigosDe_(o['CÓDIGOS']).some(function (k) { return cs.indexOf(k) >= 0; }) && !/^CICLO S/.test(o['TÍTULO'] || ''); })[0];
     if (host) {   // ya hay un bloque tuyo con ese estímulo (microbloque): el ciclo va dentro, sin otra sesión
       host.CONTENIDO = String(host.CONTENIDO || '').replace(/\n\nRegistra:/, '\n\n+ ' + csContenido_(x, k, n).replace(/\nRegistra:[^\n]*$/, '') + '\n\nRegistra:');
@@ -618,12 +620,12 @@ function csSemana_(E, cob, reg) {
       return 'Plan · ' + host.FECHA.slice(0, 5) + ' · dentro de «' + host['TÍTULO'] + '» · ID ' + host.ID;
     }
     var e = csE_(x), hh = null, perm = {};
-    E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !(x.fam === 'metabolico' && i === 3)) perm[d.iso] = 1; });
+    E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !((x.fam === 'metabolico' || x.fat) && i === 3) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
     try { hh = fbHueco_(Object.assign({}, E, { permitidos: perm }), e, 'prog', null, E.yaFB || []); } catch (eh) { hh = null; }
     if (!hh) return 'Sin hueco · ' + isoAFecha(lunes).slice(0, 5);
-    var o = { ORIGEN: x.fam === 'metabolico' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1), CONTENIDO: csContenido_(x, k, n), INTENSIDAD: x.fam === 'metabolico' ? '🟠 Interferencia RPE 7' : '🟢 Técnico', MIN: x.min,
+    var o = { ORIGEN: x.fam === 'metabolico' || x.fam === 'fuerza' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1), CONTENIDO: csContenido_(x, k, n), INTENSIDAD: x.fam === 'metabolico' || x.fat ? '🟠 Interferencia RPE 7' : x.fam === 'fuerza' ? '🟠 Fuerza · RPE 7–8,5' : '🟢 Técnico', MIN: x.min,
       'CÓDIGOS': x.c, 'POR QUÉ (cursiva)': motivo, 'CIENCIA (técnica · fisiología · biología)': x.ciencia, INTERFERENCIAS: '', CANTIDAD: '', _ds: true };
-    fbColocar_(E, o, e, hh); E.yaFB.push({ iso: hh.iso, pierna: false });
+    fbColocar_(E, o, e, hh); E.yaFB.push({ iso: hh.iso, pierna: !!x.pierna });
     E.log.push('Ciclo S · ' + x.n + ' S' + (k + 1) + ' → ' + hh.dia.slice(0, 3).toLowerCase());
     return 'Plan · ' + isoAFecha(hh.iso).slice(0, 5) + ' · ID ' + o.ID;
   };
@@ -646,6 +648,7 @@ function csSemana_(E, cob, reg) {
   var max = csMax_(E.OP), fams = activas.map(function (a) { return a.x.fam; }), hueco = max - activas.length;
   out.ranking.forEach(function (pr) {
     if (hueco <= 0) return; var x = CS_POR_[pr.id]; if (!x || fams.indexOf(x.fam) >= 0 || activas.some(function (a) { return a.x.id === x.id; })) return;
+    if (x.fam === 'fuerza') { var G0 = null; try { G0 = csGate_(E, x); } catch (eg0) { G0 = null; } if (G0 && G0.salta) { E.log.push('Ciclo S · ' + x.n + ': no se abre (' + G0.salta + ')'); return; } }
     if (pr.fabCubre) return;   // Fabrik ya trae la dosis esta semana: no se abre ciclo (van accesorios del pool); se abrirá cuando Fabrik no la cubra
     var n = 0; for (var s = 0; s < 3; s++) { var st = 'ok'; try { st = fbOpSemana_(E.OP, csE_(x), sumarDias(lunes, 7 * s)); } catch (e) {} if (st === 'ok') n++; else break; }
     if (n < 2) { E.log.push('Ciclo S · ' + x.n + ': no caben 2 semanas antes del parón del modo operación'); return; }
