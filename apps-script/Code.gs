@@ -128,9 +128,9 @@ function accion_(a, body, user) {
       case 'meta':       var idM = guardarMeta_(body.meta || {}); return json_({ ok: true, id: idM, metas: metasDe_(body.fecha), lista: listar_(HOJAS.METAS) });
       case 'meta_borrar': borrarMeta_(body.id); return json_({ ok: true, metas: metasDe_(body.fecha), lista: listar_(HOJAS.METAS) });
       case 'meta_ajuste': ajusteMeta_(body); return json_({ ok: true, metas: metasDe_(body.fecha) });
-      case 'carrera':    var idCa = guardarCarrera_(body.carrera || {}); return json_({ ok: true, id: idCa, analisis: analizarCarrera_() });
+      case 'carrera':    var idCa = guardarCarrera_(body.carrera || {}); return json_({ ok: true, id: idCa, analisis: null, diferido: true });   // v0.40 · el análisis (y APP · RESUMEN) se recalcula en diferido; la app lo pide al abrir Cobertura › Carrera
       case 'carrera_lista': return json_({ ok: true, carrera: listar_(HOJAS.CARRERA).slice(-60) });
-      case 'analisis':   return json_({ ok: true, analisis: analizarCarrera_() });
+      case 'analisis':   return json_({ ok: true, analisis: calcAnalisisCarrera_() });   // v0.40 · solo lectura (el repintado de APP · RESUMEN va en diferido)
       // --- v0.6: chequeo matinal, bloques y plantillas desde la app, avisos al móvil ---
       case 'chequeo':    return json_({ ok: true, chequeo: guardarChequeo_(body.chequeo || {}) });
       case 'chequeos':   return json_({ ok: true, chequeos: listar_(HOJAS.CHEQUEO).slice(-30) });
@@ -594,9 +594,7 @@ function guardarRegistro_(r) {
   return bloqueo_(function () {
     var sh = hojaMia_(HOJAS.REGISTRO), cab = cabeceras_(sh);
     // Mismo día + mismo bloque del plan (ID_PLAN). Sin ID_PLAN, se empareja por el nombre del bloque.
-    var existe = listar_(HOJAS.REGISTRO).filter(function (x) {
-      return x.FECHA === o.FECHA && (o.ID_PLAN ? x.ID_PLAN === o.ID_PLAN : (!x.ID_PLAN && x.BLOQUE === (o.BLOQUE || '')));
-    })[0];
+    var existe = registroExistente_(sh, cab, o);   // v0.40 · lectura acotada (últimas 400 filas) en vez de la hoja entera
     var fila = existe ? existe._fila : Math.max(1, sh.getLastRow()) + 1;
     sh.getRange(fila, 1, 1, cab.length).setValues([filaDe_(cab, o)]);
     o._fila = fila;
@@ -909,7 +907,7 @@ function guardarCarrera_(c) {
     sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, cab.length).setValues([filaDe_(cab, o)]);
     return o.ID;
   });
-  try { analizarCarrera_(); } catch (e) { /* no frena el guardado */ }
+  try { marcarSucio_('resumen'); } catch (e) { /* no frena el guardado */ }   // v0.40 · el análisis y el repintado de APP · RESUMEN van en diferido
   return id;
 }
 
@@ -1073,6 +1071,7 @@ function revisarAvisos_sin_() {
   var bkAlerta = ''; try { revisarBackup_(); bkAlerta = leerConfig_().backup_alerta || ''; } catch (e) { Logger.log('Backup: ' + e); }
   try { revisarSalud_(); } catch (e) { Logger.log('Salud: ' + e); }
   try { v29aCadaHora_(); } catch (e) { Logger.log('v29a hora: ' + e); }
+  try { procesarDiferido(); } catch (e) { Logger.log('Diferido: ' + e); }   // v0.40 · red de seguridad del disparador de 1 min
   try { syncGabiHora_(); } catch (e) { Logger.log('Sync Gabi: ' + e); }   // bloques Fabrik, marcas y avisos de Gabi (16_sync_gabi.gs)
   if (!pushActivo_()) return;
   var hecho = {}; try { hecho = JSON.parse(PROPS.getProperty('AVISOS_HECHOS') || '{}'); } catch (e) {}
@@ -2155,6 +2154,8 @@ function configurarSin_() {
   try { MEMO = null; logc_('OK · % por bloque e IA: ' + prepararPct_()); } catch (e) { logc_('AVISO · % por bloque e IA: ' + e); }   // v0.36
   try { MEMO = null; logc_('OK · Fuerza base (v0.37): ' + prepararFuerzaBase_()); } catch (e) { logc_('AVISO · Fuerza base: ' + e); }
   try { MEMO = null; logc_('OK · Dosis eficaz (v0.39): ' + prepararDosis_()); } catch (e) { logc_('AVISO · Dosis: ' + e); }
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'procesarDiferido') borrarDisp_(t); });   // v0.40 · trabajo diferido tras guardar (Gabi, RESUMEN)
+  reintentar_(function () { return ScriptApp.newTrigger('procesarDiferido').timeBased().everyMinutes(1).create(); }, 'disparador procesarDiferido');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoMensual') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('usoMensual').timeBased().onMonthDay(1).atHour(3).nearMinute(10).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
   logc_('OK · Estímulos sembrados: ' + sembrarEstimulos_() + ' (0 = ya estaban)');
@@ -3886,12 +3887,21 @@ function menuCargarFabrikSiguiente() { SpreadsheetApp.getActive().toast(JSON.str
 function menuCargarFabrikActual() { SpreadsheetApp.getActive().toast(JSON.stringify(cargarFabrikSemana_(lunesDe_(hoyIso_())))); }
 function menuExtrasSiguiente() { SpreadsheetApp.getActive().toast(generarExtras_(sumarDias(lunesDe_(hoyIso_()), 7)).resumen); }
 
+/** v0.40 · «extras configurados»: clave extras_<lunes> en CONFIG, O bloques hechos a mano (ORIGEN distinto de FABRIK/MOVILIDAD/CLASE) en PROGRAMADO.
+ *  Así lo programado desde el chat o el Sheet no deja el aviso «por configurar». Devuelve '' si no hay nada. */
+function extrasTextoSemana_(lunes, plan) {
+  var t = leerConfig_()['extras_' + lunes] || '';
+  if (t) return t;
+  var n = (plan || []).filter(function (r) { var o = norm(r.ORIGEN); return o && o !== 'FABRIK' && o !== 'MOVILIDAD' && o !== 'CLASE' && norm(r.ESTADO) === 'PROGRAMADO'; }).length;
+  return n ? 'Programada a mano (' + n + ' bloque' + (n === 1 ? '' : 's') + ')' : '';
+}
+
 /** Lo nuevo que acompaña a la semana en cada respuesta. */
 function extrasSemana_(lunes, base) {
   var out = { refuerzos: [], notasBloque: [], grabacion: {}, avisosVistos: String(leerConfig_().avisos_vistos || '').split(',').filter(Boolean),
     enduranceManana: enduranceManana_(),
     eventosPorAprobar: listar_(HOJAS.EVENTOS).filter(function (r) { return r.ESTADO === 'Pendiente de aprobar'; }),
-    fabrikCargado: (base.plan || []).some(function (r) { return norm(r.ORIGEN) === 'FABRIK'; }), extras: leerConfig_()['extras_' + lunes] || '', competisPreguntas: preguntasCompetis_(), videosVer: String(leerConfig_().videos_version || ''), extrasParcial: (function () { try { return JSON.parse(leerConfig_()['extras_parcial_' + lunes] || 'null'); } catch (e) { return null; } })(),
+    fabrikCargado: (base.plan || []).some(function (r) { return norm(r.ORIGEN) === 'FABRIK'; }), extras: extrasTextoSemana_(lunes, base.plan), competisPreguntas: preguntasCompetis_(), videosVer: String(leerConfig_().videos_version || ''), extrasParcial: (function () { try { return JSON.parse(leerConfig_()['extras_parcial_' + lunes] || 'null'); } catch (e) { return null; } })(),
     fabrikDias: (base.plan || []).filter(function (r) { return norm(r.ORIGEN) === 'FABRIK'; }).map(function (r) { return celdaIso_(r.FECHA); }).filter(function (x, i, l) { return x && l.indexOf(x) === i; }) };
   try { out.refuerzos = refuerzosDe_(lunes); out.refuerzosSig = refuerzosDe_(sumarDias(lunes, 7)); } catch (e) {}
   try { out.notasBloque = listar_(HOJAS.NOTAS).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= sumarDias(lunes, 6); }); } catch (e) {}
@@ -7982,12 +7992,12 @@ var POOL_SUG_ = null;
 function feedbackExtra_(b) {
   POOL_SUG_ = null;
   var res = RESULTADOS_.indexOf(b.resultado) >= 0 ? b.resultado : ''; if (!res && !b.feedback) throw new Error('faltan_datos');
-  var iso = celdaIso_(b.fecha) || sumarDias(hoyIso_(), -1), p = listar_(HOJAS.PLAN).filter(function (r) { return r.ID === String(b.id || ''); })[0] || {};
+  var iso = celdaIso_(b.fecha) || sumarDias(hoyIso_(), -1), p = filaPorValor_(HOJAS.PLAN, 'ID', String(b.id || '')) || {};   // v0.40 · solo la columna ID, no la hoja entera
   ['RESULTADO', 'FEEDBACK'].forEach(function (h) { asegurarColumna_(HOJAS.REGISTRO, h); });
-  var ya = listar_(HOJAS.REGISTRO).filter(function (r) { return r.ID_PLAN === String(b.id) && celdaIso_(r.FECHA) === iso; })[0];
+  var ya = registroExistente_(hojaMia_(HOJAS.REGISTRO), cabeceras_(hojaMia_(HOJAS.REGISTRO)), { FECHA: isoAFecha(iso), ID_PLAN: String(b.id) });
   var o = { FECHA: isoAFecha(iso), ID_PLAN: String(b.id || ''), BLOQUE: p['TÍTULO'] || p.BLOQUE || '', HECHO: res === 'A medias' ? 'Parcial' : 'Sí', RESULTADO: res, FEEDBACK: String(b.feedback || '').slice(0, 600) };
   if (b.rpe) o.RPE = String(b.rpe);
-  var sug = null; if (res === 'No salió') { try { poolSincronizar_(); sug = poolSugerir_(p['CÓDIGOS']); } catch (ePool) { Logger.log('Pool: ' + ePool); } }   // v0.36 · DN-27-01 · feedback negativo → sugerir otro movimiento del pool
+  var sug = null; if (res === 'No salió') { try { poolSincronizarSiToca_(); sug = poolSugerir_(p['CÓDIGOS']); } catch (ePool) { Logger.log('Pool: ' + ePool); } }   // v0.36 · DN-27-01 · feedback negativo → sugerir otro movimiento del pool
   POOL_SUG_ = sug;
   if (sug) o.FEEDBACK = [o.FEEDBACK, 'Pool: prueba «' + sug.movimiento + '» (' + sug.carencia + ')'].filter(Boolean).join(' · ').slice(0, 600);
   if (ya) { if (ya.HECHO === 'No') delete o.HECHO; Object.keys(o).forEach(function (k) { if (o[k] === '' && k !== 'RESULTADO') delete o[k]; }); actualizarFila_(HOJAS.REGISTRO, ya._fila, o); MEMO = null; return Object.assign({}, ya, o); }
@@ -10349,10 +10359,11 @@ function gabiAvisos_(libro, cf, P, out) {
 }
 
 // ---------- API y disparadores ----------
-/** Tras guardar un registro en RTE: si es un bloque FABRIK, se sube en el momento (solo ese bloque). */
-function gabiTrasRegistro_(o) {
-  if (!o || !/^F\d{6}-/.test(String(o.ID_PLAN || '')) || !gabiCfg_().sync) return null;
-  return syncGabi_({ ids: [String(o.ID_PLAN)] });
+/** Tras guardar un registro en RTE: si es un bloque FABRIK, se sube a la app de Gabi en diferido (solo ese bloque). */
+function gabiTrasRegistro_(o) {   // v0.40 · ya no sincroniza en la respuesta: marca el bloque y lo sube procesarDiferido() (≤1 min)
+  if (!o || !/^F\d{6}-/.test(String(o.ID_PLAN || ''))) return null;
+  marcarSucio_('gabi', String(o.ID_PLAN));
+  return { diferido: true };
 }
 function gabiTrasMarca_(m) { if (!m || !gabiCfg_().sync) return null; return syncGabi_({ marca: m }); }
 /** Cada hora, desde revisarAvisos. */
@@ -12487,6 +12498,11 @@ function poolSincronizar_() {
   if (nuevas.length) bloqueo_(function () { nuevas.forEach(function (o) { anadirFila_(HOJAS.POOL, o); }); });
   return nuevas;
 }
+/** v0.40 · el pool solo cambia si cambian las metas: en la ruta de guardar se sincroniza como mucho una vez por hora. */
+function poolSincronizarSiToca_() {
+  var c = CacheService.getScriptCache(); if (c.get('pool_sinc')) return [];
+  var r = poolSincronizar_(); try { c.put('pool_sinc', '1', 3600); } catch (e) {} return r;
+}
 /** Sugerencia del pool tras feedback negativo de un bloque con esos códigos: otro movimiento de la misma carencia. */
 function poolSugerir_(codigos) {
   var cods = codigosDe_(codigos), fila = null;
@@ -13751,4 +13767,87 @@ function dsInicioFilas_(S) {
       est2: (sem[c.semaforo] || '') + ' ' + c.prog + '/' + c.min + ' · ' + Math.round(c.pProg * 100) + ' %', cubierta: c.pProg >= 1, orden: 0 });
   });
   return out;
+}
+// ===================== v0.40 · TRABAJO DIFERIDO TRAS GUARDAR =====================
+/**
+ * Guardar un resultado / feedback / carrera solo escribe lo imprescindible y responde enseguida.
+ * Lo derivado (subir el bloque a la app de Gabi, repintar APP · RESUMEN) se marca «sucio» en las propiedades del script
+ * (una clave por cosa pendiente: SUCIO|gabi|<ID_PLAN>, SUCIO|resumen|1) y lo procesa procesarDiferido():
+ *   · un disparador de 1 minuto (se instala solo la primera vez que se marca algo, y también en configurar),
+ *   · y, de red de seguridad, cada hora desde revisarAvisos (syncGabiHora_ ya hace la sincronización completa).
+ * Nada se pierde: la marca se borra solo cuando el trabajo ha salido bien.
+ */
+var SUCIO_ = 'SUCIO|';
+function marcarSucio_(tipo, id) {
+  PROPS.setProperty(SUCIO_ + tipo + '|' + (id || '1'), String(Date.now()));
+  try { asegurarDisparadorDiferido_(); } catch (e) { Logger.log('Diferido · disparador: ' + e); }
+}
+/** Crea el disparador de 1 minuto si no existe (se comprueba como mucho cada 6 h por la caché). */
+function asegurarDisparadorDiferido_() {
+  var c = CacheService.getScriptCache();
+  if (c.get('disp_diferido')) return;
+  var hay = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'procesarDiferido'; });
+  if (!hay) ScriptApp.newTrigger('procesarDiferido').timeBased().everyMinutes(1).create();
+  c.put('disp_diferido', '1', 21600);
+}
+function sucioPendiente_() {
+  var p = PROPS.getProperties(), out = { gabi: [], resumen: false, claves: [], vistos: {} };
+  Object.keys(p).forEach(function (k) {
+    if (k.indexOf(SUCIO_) !== 0) return;
+    var x = k.split('|'); out.claves.push(k); out.vistos[k] = p[k];
+    if (x[1] === 'gabi') out.gabi.push(x.slice(2).join('|')); else if (x[1] === 'resumen') out.resumen = true;
+  });
+  return out;
+}
+/** Disparador de 1 minuto. Sale sin tocar ninguna hoja si no hay nada marcado. */
+function procesarDiferido() {
+  var c = CacheService.getScriptCache();
+  if (c.get('dif_en_curso')) return null;   // otra ejecución ya está con ello: se mira en el siguiente minuto
+  if (!PROPS.getKeys().some(function (k) { return k.indexOf(SUCIO_) === 0; })) return null;   // nada marcado: ni una lectura de hoja
+  c.put('dif_en_curso', '1', 120);
+  try { return procesarDiferido_(); } finally { try { c.remove('dif_en_curso'); } catch (e) {} }
+}
+/** Borra la marca solo si nadie la ha vuelto a marcar mientras se procesaba (así un guardado posterior no se pierde). */
+function quitarSucio_(k, vistos) { if (PROPS.getProperty(k) === vistos[k]) PROPS.deleteProperty(k); }
+function procesarDiferido_() {
+  var s = sucioPendiente_(), out = { gabi: 0, resumen: false, errores: [] };
+  if (!s.claves.length) return out;
+  if (s.gabi.length) {
+    try { syncGabi_({ ids: s.gabi }); out.gabi = s.gabi.length; s.gabi.forEach(function (id) { quitarSucio_(SUCIO_ + 'gabi|' + id, s.vistos); }); }
+    catch (e) { out.errores.push('gabi: ' + (e && e.message || e)); Logger.log('Diferido · Gabi: ' + e); }
+  }
+  if (s.resumen) {
+    try { quitarSucio_(SUCIO_ + 'resumen|1', s.vistos); analizarCarrera_(); out.resumen = true; }
+    catch (e) { PROPS.setProperty(SUCIO_ + 'resumen|1', String(Date.now())); out.errores.push('resumen: ' + (e && e.message || e)); Logger.log('Diferido · resumen: ' + e); }
+  }
+  return out;
+}
+
+// ---- lecturas acotadas para la ruta de guardar (en vez de releer la hoja entera) ----
+/** Fila de REGISTRO con la misma FECHA + ID_PLAN (o BLOQUE sin ID_PLAN). Lee solo la columna clave (ID_PLAN o BLOQUE) y, de las filas que coinciden, la fila entera:
+ *  un bloque nuevo cuesta 1 columna, no la hoja entera. Devuelve {_fila,...} o null (la primera coincidencia, como antes). */
+function registroExistente_(sh, cab, o) {
+  var ult = sh.getLastRow(); if (ult < 2) return null;
+  var kc = o.ID_PLAN ? 'ID_PLAN' : 'BLOQUE', c = cab.indexOf(kc) + 1, kv = String(o.ID_PLAN || o.BLOQUE || ''); if (!c) return null;
+  var col = sh.getRange(2, c, ult - 1, 1).getDisplayValues();
+  for (var i = 0; i < col.length; i++) {
+    if (String(col[i][0]) !== kv) continue;
+    var v = sh.getRange(i + 2, 1, 1, cab.length).getDisplayValues()[0], x = { _fila: i + 2 };
+    cab.forEach(function (h, j) { x[h] = v[j]; });
+    if (x.FECHA === o.FECHA && (o.ID_PLAN || !x.ID_PLAN)) return x;
+  }
+  return null;
+}
+/** Fila de una pestaña por el valor exacto de una columna (lee solo esa columna y luego la fila). Devuelve {_fila,...} o null. */
+function filaPorValor_(nombre, columna, valor) {
+  var sh = hojaMia_(nombre), cab = cabeceras_(sh), c = cab.indexOf(columna) + 1, ult = sh.getLastRow();
+  if (!c || ult < 2) return null;
+  var col = sh.getRange(2, c, ult - 1, 1).getDisplayValues(), v = String(valor);
+  for (var i = col.length - 1; i >= 0; i--) {
+    if (String(col[i][0]) !== v) continue;
+    var fila = sh.getRange(i + 2, 1, 1, cab.length).getDisplayValues()[0], x = { _fila: i + 2 };
+    cab.forEach(function (h, j) { x[h] = fila[j]; });
+    return x;
+  }
+  return null;
 }

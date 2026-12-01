@@ -128,9 +128,9 @@ function accion_(a, body, user) {
       case 'meta':       var idM = guardarMeta_(body.meta || {}); return json_({ ok: true, id: idM, metas: metasDe_(body.fecha), lista: listar_(HOJAS.METAS) });
       case 'meta_borrar': borrarMeta_(body.id); return json_({ ok: true, metas: metasDe_(body.fecha), lista: listar_(HOJAS.METAS) });
       case 'meta_ajuste': ajusteMeta_(body); return json_({ ok: true, metas: metasDe_(body.fecha) });
-      case 'carrera':    var idCa = guardarCarrera_(body.carrera || {}); return json_({ ok: true, id: idCa, analisis: analizarCarrera_() });
+      case 'carrera':    var idCa = guardarCarrera_(body.carrera || {}); return json_({ ok: true, id: idCa, analisis: null, diferido: true });   // v0.40 · el análisis (y APP · RESUMEN) se recalcula en diferido; la app lo pide al abrir Cobertura › Carrera
       case 'carrera_lista': return json_({ ok: true, carrera: listar_(HOJAS.CARRERA).slice(-60) });
-      case 'analisis':   return json_({ ok: true, analisis: analizarCarrera_() });
+      case 'analisis':   return json_({ ok: true, analisis: calcAnalisisCarrera_() });   // v0.40 · solo lectura (el repintado de APP · RESUMEN va en diferido)
       // --- v0.6: chequeo matinal, bloques y plantillas desde la app, avisos al móvil ---
       case 'chequeo':    return json_({ ok: true, chequeo: guardarChequeo_(body.chequeo || {}) });
       case 'chequeos':   return json_({ ok: true, chequeos: listar_(HOJAS.CHEQUEO).slice(-30) });

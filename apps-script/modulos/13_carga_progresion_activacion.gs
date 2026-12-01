@@ -145,12 +145,12 @@ var POOL_SUG_ = null;
 function feedbackExtra_(b) {
   POOL_SUG_ = null;
   var res = RESULTADOS_.indexOf(b.resultado) >= 0 ? b.resultado : ''; if (!res && !b.feedback) throw new Error('faltan_datos');
-  var iso = celdaIso_(b.fecha) || sumarDias(hoyIso_(), -1), p = listar_(HOJAS.PLAN).filter(function (r) { return r.ID === String(b.id || ''); })[0] || {};
+  var iso = celdaIso_(b.fecha) || sumarDias(hoyIso_(), -1), p = filaPorValor_(HOJAS.PLAN, 'ID', String(b.id || '')) || {};   // v0.40 · solo la columna ID, no la hoja entera
   ['RESULTADO', 'FEEDBACK'].forEach(function (h) { asegurarColumna_(HOJAS.REGISTRO, h); });
-  var ya = listar_(HOJAS.REGISTRO).filter(function (r) { return r.ID_PLAN === String(b.id) && celdaIso_(r.FECHA) === iso; })[0];
+  var ya = registroExistente_(hojaMia_(HOJAS.REGISTRO), cabeceras_(hojaMia_(HOJAS.REGISTRO)), { FECHA: isoAFecha(iso), ID_PLAN: String(b.id) });
   var o = { FECHA: isoAFecha(iso), ID_PLAN: String(b.id || ''), BLOQUE: p['TÍTULO'] || p.BLOQUE || '', HECHO: res === 'A medias' ? 'Parcial' : 'Sí', RESULTADO: res, FEEDBACK: String(b.feedback || '').slice(0, 600) };
   if (b.rpe) o.RPE = String(b.rpe);
-  var sug = null; if (res === 'No salió') { try { poolSincronizar_(); sug = poolSugerir_(p['CÓDIGOS']); } catch (ePool) { Logger.log('Pool: ' + ePool); } }   // v0.36 · DN-27-01 · feedback negativo → sugerir otro movimiento del pool
+  var sug = null; if (res === 'No salió') { try { poolSincronizarSiToca_(); sug = poolSugerir_(p['CÓDIGOS']); } catch (ePool) { Logger.log('Pool: ' + ePool); } }   // v0.36 · DN-27-01 · feedback negativo → sugerir otro movimiento del pool
   POOL_SUG_ = sug;
   if (sug) o.FEEDBACK = [o.FEEDBACK, 'Pool: prueba «' + sug.movimiento + '» (' + sug.carencia + ')'].filter(Boolean).join(' · ').slice(0, 600);
   if (ya) { if (ya.HECHO === 'No') delete o.HECHO; Object.keys(o).forEach(function (k) { if (o[k] === '' && k !== 'RESULTADO') delete o[k]; }); actualizarFila_(HOJAS.REGISTRO, ya._fila, o); MEMO = null; return Object.assign({}, ya, o); }

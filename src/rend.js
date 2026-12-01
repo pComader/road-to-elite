@@ -52,11 +52,12 @@
           var hechos = {}; (S.data.registro || []).forEach(function (y) { if (y.FECHA === aTxt(x.iso)) hechos[y.ID_PLAN] = 1; });
           var pend = lista.filter(function (b) { var id = b.idPlan || b.id; return id && !hechos[id]; });
           var minutos = Math.round(t() / 60);
-          var cadena = pend.reduce(function (p, b) {
-            var reg = { FECHA: aTxt(x.iso), ID_PLAN: b.idPlan || b.id, BLOQUE: b.titulo, HECHO: res.sr === 'A medias' ? 'Parcial' : res.sr === 'No salió' ? 'Parcial' : 'Sí', RESULTADO: res.sr || 'Completado', RPE: rp.srp || '', FEEDBACK: nota, NOTAS: minutos ? 'Modo sesión · ' + minutos + '′' : 'Modo sesión' };
-            return p.then(function () { return apiGuardar({ action: 'registrar', registro: reg }).then(ok).then(function (r) { S.data.registro = (S.data.registro || []).concat([r.registro || reg]); }); });
-          }, Promise.resolve());
-          cadena.then(function () { cerrar(); render(); toast(pend.length ? 'Sesión guardada en ' + pend.length + ' bloques' : 'Todo estaba ya registrado'); }).catch(falloApi(bt));
+          // v0.40 · optimista: se cierra el modo sesión y los bloques se guardan en segundo plano
+          var regs = pend.map(function (b) { return { FECHA: aTxt(x.iso), ID_PLAN: b.idPlan || b.id, BLOQUE: b.titulo, HECHO: res.sr === 'A medias' ? 'Parcial' : res.sr === 'No salió' ? 'Parcial' : 'Sí', RESULTADO: res.sr || 'Completado', RPE: rp.srp || '', FEEDBACK: nota, NOTAS: minutos ? 'Modo sesión · ' + minutos + '′' : 'Modo sesión' }; });
+          var antesS = (S.data.registro || []).slice();
+          S.data.registro = (S.data.registro || []).concat(regs);
+          cerrar(); render(); toast(pend.length ? 'Sesión guardada en ' + pend.length + ' bloques' : 'Todo estaba ya registrado');
+          guardarFondo(regs.map(function (reg) { return { action: 'registrar', registro: reg }; }), null, function () { S.data.registro = antesS; render(); });
         };
       }
     };
@@ -68,10 +69,14 @@
   function guardarFeedbackAyer(btn) {
     var F = S.fbAy || {}, L = (S.data.feedbackAyer || []).filter(function (e) { return F[e.id] && (F[e.id].res || F[e.id].txt); });
     if (!L.length) { toast('Marca al menos un resultado'); return; }
-    btn.disabled = true; btn.textContent = 'Guardando…'; var sugPool = null;
-    L.reduce(function (p, e) { var v = F[e.id]; return p.then(function () { return api({ action: 'feedback_extra', id: e.id, fecha: e.fecha, resultado: v.res || '', rpe: v.rpe || '', feedback: v.txt || '' }).then(ok).then(function (r) { if (r.pool) sugPool = r.pool; }); }); }, Promise.resolve())
-      .then(function () { var ids = L.map(function (e) { return e.id; }); S.data.feedbackAyer = S.data.feedbackAyer.filter(function (e) { return ids.indexOf(e.id) < 0; }); S.fbAy = {}; render(); toast(sugPool ? 'Del pool para «' + sugPool.carencia + '»: prueba ' + sugPool.movimiento : 'Gracias · la próxima dosis se ajusta con esto'); })
-      .catch(falloApi(btn));
+    // v0.40 · optimista: el feedback desaparece del aviso al instante y se envía en segundo plano (reintento + cola)
+    var ids = L.map(function (e) { return e.id; }), antes = S.data.feedbackAyer.slice(), F0 = S.fbAy;
+    S.data.feedbackAyer = S.data.feedbackAyer.filter(function (e) { return ids.indexOf(e.id) < 0; }); S.fbAy = {}; render();
+    toast(navigator.onLine ? 'Gracias · la próxima dosis se ajusta con esto' : 'Gracias · se enviará al volver la conexión');
+    guardarFondo(L.map(function (e) { var v = F0[e.id]; return { action: 'feedback_extra', id: e.id, fecha: e.fecha, resultado: v.res || '', rpe: v.rpe || '', feedback: v.txt || '' }; }), function (rs) {
+      var sug = null; rs.forEach(function (r) { if (r && r.pool) sug = r.pool; });
+      if (sug) toast('Del pool para «' + sug.carencia + '»: prueba ' + sug.movimiento);
+    }, function () { S.data.feedbackAyer = antes; S.fbAy = F0; render(); });
   }
 
 

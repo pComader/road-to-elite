@@ -124,9 +124,7 @@ function guardarRegistro_(r) {
   return bloqueo_(function () {
     var sh = hojaMia_(HOJAS.REGISTRO), cab = cabeceras_(sh);
     // Mismo día + mismo bloque del plan (ID_PLAN). Sin ID_PLAN, se empareja por el nombre del bloque.
-    var existe = listar_(HOJAS.REGISTRO).filter(function (x) {
-      return x.FECHA === o.FECHA && (o.ID_PLAN ? x.ID_PLAN === o.ID_PLAN : (!x.ID_PLAN && x.BLOQUE === (o.BLOQUE || '')));
-    })[0];
+    var existe = registroExistente_(sh, cab, o);   // v0.40 · lectura acotada (últimas 400 filas) en vez de la hoja entera
     var fila = existe ? existe._fila : Math.max(1, sh.getLastRow()) + 1;
     sh.getRange(fila, 1, 1, cab.length).setValues([filaDe_(cab, o)]);
     o._fila = fila;

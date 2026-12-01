@@ -64,6 +64,8 @@ function configurarSin_() {
   try { MEMO = null; logc_('OK · % por bloque e IA: ' + prepararPct_()); } catch (e) { logc_('AVISO · % por bloque e IA: ' + e); }   // v0.36
   try { MEMO = null; logc_('OK · Fuerza base (v0.37): ' + prepararFuerzaBase_()); } catch (e) { logc_('AVISO · Fuerza base: ' + e); }
   try { MEMO = null; logc_('OK · Dosis eficaz (v0.39): ' + prepararDosis_()); } catch (e) { logc_('AVISO · Dosis: ' + e); }
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'procesarDiferido') borrarDisp_(t); });   // v0.40 · trabajo diferido tras guardar (Gabi, RESUMEN)
+  reintentar_(function () { return ScriptApp.newTrigger('procesarDiferido').timeBased().everyMinutes(1).create(); }, 'disparador procesarDiferido');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoMensual') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('usoMensual').timeBased().onMonthDay(1).atHour(3).nearMinute(10).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
   logc_('OK · Estímulos sembrados: ' + sembrarEstimulos_() + ' (0 = ya estaban)');
