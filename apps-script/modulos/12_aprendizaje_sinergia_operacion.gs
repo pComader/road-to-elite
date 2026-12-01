@@ -253,7 +253,7 @@ function aprendizajeSemanal(lunesRef) {
   return r.analisis + ' bloques · ' + r.cambios + ' cambios · ' + (r.preguntas + nia) + ' preguntas';
 }
 function menuAprendizaje() { var t = aprendizajeSemanal(leerConfig_().semana_bloques || ''); SpreadsheetApp.getUi().alert('Aprendizaje: ' + t + '\n\nResponde en «Road to Elite · Motor» › ' + HOJAS.APR_DN + ' o en la app › Menú › Aprendizaje.'); }
-// v0.40 · DNPM261205: las preguntas «semanal» caducan a los 7 días y la app ve como mucho DN_MAX_VISIBLES_, las más importantes primero.
+// v0.41 · DNPM261205: las preguntas «semanal» caducan a los 7 días y la app ve como mucho DN_MAX_VISIBLES_, las más importantes primero.
 var DN_MAX_VISIBLES_ = 5, DN_CADUCA_DIAS_ = 7;
 /** Prioridad (menor = antes): propuestas de impacto/prioridad alta → resto de propuestas → IA → semanales; dentro, la más reciente primero. */
 function dnPrioridad_(r) {

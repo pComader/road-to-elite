@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.40.0',
+  VERSION: '0.41.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -83,7 +83,7 @@ function accion_(a, body, user) {
     switch (a) {
       case 'inicio':     return json_({ ok: true, email: user.email, config: leerConfig_(), semana: semanaCacheada_(body.semana) });
       case 'semana':     return json_({ ok: true, semana: semanaCacheada_(body.semana) });
-      case 'arranque':   return json_(arranque_(body, user));   // v0.40 · DNPM261201: una sola llamada al abrir (config + semana + avisos de Gabi + marcas)
+      case 'arranque':   return json_(arranque_(body, user));   // v0.41 · DNPM261201: una sola llamada al abrir (config + semana + avisos de Gabi + marcas)
       case 'registrar':  var rgo = guardarRegistro_(body.registro || {}); try { gabiTrasRegistro_(rgo); } catch (eG) { Logger.log('Sync Gabi · registro: ' + eG); } return json_({ ok: true, registro: rgo });
       case 'registro_borrar': borrarRegistro_(body.registro || {}); return json_({ ok: true });
       case 'marcas':     var mkL = listar_(HOJAS.MARCAS); return json_({ ok: true, marcas: mkL, vigentes: marcasVigentes_(mkL), pctBloque: listaPctBloque_() });   // v0.36 · RM vigente = el más reciente
@@ -129,9 +129,9 @@ function accion_(a, body, user) {
       case 'meta':       var idM = guardarMeta_(body.meta || {}); return json_({ ok: true, id: idM, metas: metasDe_(body.fecha), lista: listar_(HOJAS.METAS) });
       case 'meta_borrar': borrarMeta_(body.id); return json_({ ok: true, metas: metasDe_(body.fecha), lista: listar_(HOJAS.METAS) });
       case 'meta_ajuste': ajusteMeta_(body); return json_({ ok: true, metas: metasDe_(body.fecha) });
-      case 'carrera':    var idCa = guardarCarrera_(body.carrera || {}); return json_({ ok: true, id: idCa, analisis: analizarCarrera_() });
+      case 'carrera':    var idCa = guardarCarrera_(body.carrera || {}); return json_({ ok: true, id: idCa, analisis: null, diferido: true });   // v0.40 · el análisis (y APP · RESUMEN) se recalcula en diferido; la app lo pide al abrir Cobertura › Carrera
       case 'carrera_lista': return json_({ ok: true, carrera: listar_(HOJAS.CARRERA).slice(-60) });
-      case 'analisis':   return json_({ ok: true, analisis: analizarCarrera_() });
+      case 'analisis':   return json_({ ok: true, analisis: calcAnalisisCarrera_() });   // v0.40 · solo lectura (el repintado de APP · RESUMEN va en diferido)
       // --- v0.6: chequeo matinal, bloques y plantillas desde la app, avisos al móvil ---
       case 'chequeo':    return json_({ ok: true, chequeo: guardarChequeo_(body.chequeo || {}) });
       case 'chequeos':   return json_({ ok: true, chequeos: listar_(HOJAS.CHEQUEO).slice(-30) });
@@ -227,7 +227,7 @@ function accion_(a, body, user) {
   }
 }
 
-/** v0.40 · DNPM261201: todo lo que la app necesita al abrir, en una llamada. Cada parte opcional falla sola sin tumbar el arranque. */
+/** v0.41 · DNPM261201: todo lo que la app necesita al abrir, en una llamada. Cada parte opcional falla sola sin tumbar el arranque. */
 function arranque_(body, user) {
   var res = { ok: true, email: user.email, config: leerConfig_(), semana: semanaCacheada_(body.semana) };
   try { res.gabi = avisosGabiApi_(); } catch (e) { Logger.log('arranque · avisos Gabi: ' + e); }

@@ -370,10 +370,11 @@ function gabiAvisos_(libro, cf, P, out) {
 }
 
 // ---------- API y disparadores ----------
-/** Tras guardar un registro en RTE: si es un bloque FABRIK, se sube en el momento (solo ese bloque). */
-function gabiTrasRegistro_(o) {
-  if (!o || !/^F\d{6}-/.test(String(o.ID_PLAN || '')) || !gabiCfg_().sync) return null;
-  return syncGabi_({ ids: [String(o.ID_PLAN)] });
+/** Tras guardar un registro en RTE: si es un bloque FABRIK, se sube a la app de Gabi en diferido (solo ese bloque). */
+function gabiTrasRegistro_(o) {   // v0.40 · ya no sincroniza en la respuesta: marca el bloque y lo sube procesarDiferido() (≤1 min)
+  if (!o || !/^F\d{6}-/.test(String(o.ID_PLAN || ''))) return null;
+  marcarSucio_('gabi', String(o.ID_PLAN));
+  return { diferido: true };
 }
 function gabiTrasMarca_(m) { if (!m || !gabiCfg_().sync) return null; return syncGabi_({ marca: m }); }
 /** Cada hora, desde revisarAvisos. */

@@ -178,7 +178,7 @@
       var raw = S.config && S.config.menu_orden;
       if (raw) guardar('rte-menu-orden', raw); else raw = leer('rte-menu-orden');
       var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      return o && Array.isArray(o.orden) && o.orden.length ? o : null;   // v0.40 · DNPM261204: orden vacío (menos de 30 días de datos) = orden de siempre, con grupos
+      return o && Array.isArray(o.orden) && o.orden.length ? o : null;   // v0.41 · DNPM261204: orden vacío (menos de 30 días de datos) = orden de siempre, con grupos
     } catch (e) { return null; }
   }
   function htmlResumenSemana(d) {

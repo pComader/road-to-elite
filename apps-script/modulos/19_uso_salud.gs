@@ -86,7 +86,7 @@ function usoMensual() {
   });
   var porUso = function (a, b) { return (c30[b] || 0) - (c30[a] || 0) || (a < b ? -1 : 1); };
   var claves = function (pref, mapa) { return Object.keys(mapa).filter(function (k) { return k.indexOf(pref) === 0; }); };
-  // v0.40 · DNPM261204: con menos de 30 días de datos no se reordena (orden vacío = la app deja el orden de siempre, con sus grupos)
+  // v0.41 · DNPM261204: con menos de 30 días de datos no se reordena (orden vacío = la app deja el orden de siempre, con sus grupos)
   var pocos = !desde || desde > l30;
   var orden = pocos ? [] : claves('menu:', c30).sort(porUso).map(function (k) { return k.slice(5); });
   var act60 = claves('menu:', c60).map(function (k) { return k.slice(5); });

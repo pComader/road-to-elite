@@ -341,6 +341,25 @@
     b.alternativas = r.ALTERNATIVAS || ''; b.editado = /editado/.test(r.GENERADO || '');
     return b;
   }
+  /** v0.40 · bloques EXTRA: separa la pizarra (líneas «1)», «a)» o «- ») de lo explicativo («Registra: …», introducciones, notas tras los ejercicios).
+   *  No cambia ni una palabra: solo decide qué se ve (pizarra) y qué va al desplegable «Por qué y ciencia». Sin líneas de ejercicio, todo queda a la vista. */
+  var RE_EJ = /^\s*(?:\d{1,2}|[A-Za-z])\)\s|^\s*[-–•]\s+\S/;
+  var RE_EXPL = /^\s*(?:registra|nota|notas|antes de|despu[eé]s de|sustituye|por qu[eé]|ojo|importante|objetivo|recuerda|tip|ciencia)\b/i;
+  function partirExtra(texto) {
+    var lin = String(texto || '').split('\n'), idx = [];
+    lin.forEach(function (l, i) { if (RE_EJ.test(l)) idx.push(i); });
+    if (!idx.length) return { main: String(texto || ''), explic: '' };
+    var ult = idx[idx.length - 1], main = [], ex = [];
+    lin.forEach(function (l, i) {
+      var t = l.trim();
+      if (!t) { (i < ult && main.length ? main : ex).push(l); return; }
+      if (RE_EJ.test(l)) main.push(l);
+      else if (RE_EXPL.test(l) || i > ult || t.length > 70 || /[.:]$/.test(t) && t.length > 40) ex.push(l);
+      else main.push(l);
+    });
+    var lim = function (a) { return a.join('\n').replace(/^\s*\n+|\n\s*$/g, '').replace(/\n{3,}/g, '\n\n'); };
+    return { main: lim(main), explic: lim(ex) };
+  }
   /** v0.11 · Bloque de Fabrik editado por ti (Sheet o app): manda tu versión. Las cabeceras «A · …» vuelven a ser apartados. */
   var RE_PREP = /RANGO|MOVILIDAD|MOBILITY|ACTIVACI|ACTIVATION|WARM|CALENTAMIENTO|LOADING PROGRESSION|PROGRESION DE CARGAS|APROXIMACI/;
   function partesDeTexto(txt) {
@@ -416,7 +435,8 @@
       if (norm(r.ORIGEN) === 'FABRIK') return;
       var dd = porIso[aIso(r.FECHA)];
       if (!dd) return;
-      dd.bloques.push(infoPlan({ n: 'E' + (k + 1), titulo: r['TÍTULO'] || r.BLOQUE || 'EXTRA', partes: [{ etiqueta: '', tipo: 'main', texto: r.CONTENIDO || '' }],
+      var pe = partirExtra(r.CONTENIDO);
+      dd.bloques.push(infoPlan({ n: 'E' + (k + 1), titulo: r['TÍTULO'] || r.BLOQUE || 'EXTRA', partes: [{ etiqueta: '', tipo: 'main', texto: pe.main }], explic: pe.explic,
         extra: true, origen: r.ORIGEN || 'EXTRA', turno: norm(r.TURNO) === 'AM' ? 'AM' : 'PM', orden: ordenNum(r.ORDEN), intensidad: r.INTENSIDAD || '', min: r.MIN || '',
         codigos: r['CÓDIGOS'] || '', id: r.ID || ('X-' + r._fila) }, r));
     });
@@ -502,6 +522,38 @@
     if (!navigator.onLine) return Promise.resolve().then(aCola);
     return api(cuerpo).catch(function (e) { if (esFalloRed(e)) return aCola(); throw e; });
   }
+  /**
+   * v0.40 · guardado optimista. El llamador ya ha pintado el resultado; esto lo manda en segundo plano:
+   * hasta 3 intentos (1,5 s y 3 s de espera) si el fallo es de red o del servidor; sin red, apiGuardar ya lo deja en la cola.
+   * Si tras reintentar sigue fallando, pasa a la cola «pendientes de enviar» (⟳, discreto) y NO se pierde; solo si el servidor
+   * rechaza los datos (error de validación) se deshace lo pintado con revertir().
+   * cuerpos = una acción o varias en orden; alOk(resultados) recibe las respuestas.
+   */
+  var ERR_DATOS = /^(registro_incompleto|hecho_no_valido|rpe_no_valido|falta_fecha|faltan_datos|marca_|fecha_no_valida|resultado_)/;
+  function guardarFondo(cuerpos, alOk, revertir) {
+    cuerpos = [].concat(cuerpos); cuerpos.forEach(function (c) { if (!c.op) c.op = uid(); });
+    var res = [];
+    function uno(c, intento) {
+      return apiGuardar(c).then(ok).catch(function (e) {
+        var m = String(e && e.message || e);
+        if (ERR_DATOS.test(m) || ERR_SESION[m]) throw e;
+        if (intento >= 2) throw e;
+        return new Promise(function (r) { setTimeout(r, 1500 * (intento + 1)); }).then(function () { return uno(c, intento + 1); });
+      });
+    }
+    var pend = cuerpos.slice();
+    return cuerpos.reduce(function (p, c) { return p.then(function () { return uno(c, 0).then(function (r) { res.push(r); pend.shift(); }); }); }, Promise.resolve())
+      .then(function () { if (alOk) try { alOk(res); } catch (e) {} return true; })
+      .catch(function (e) {
+        var m = String(e && e.message || e);
+        if (ERR_DATOS.test(m)) { if (revertir) try { revertir(); } catch (x) {} toast(mensajeError(m)); return false; }
+        var cola = leer('rte-cola') || [];   // sin red tras reintentos, servidor caído o sesión caducada: a la cola, sin perderlo
+        pend.forEach(function (c) { var l = JSON.parse(JSON.stringify(c)); delete l.idToken; cola.push({ t: Date.now(), cuerpo: l }); });
+        guardarSeguro('rte-cola', cola); pintarPendientes();
+        toast('No se pudo guardar ahora · queda en pendientes ⟳ y se envía solo');
+        return false;
+      });
+  }
   var ERR_SESION = { sesion_caducada: 1, sin_sesion: 1, no_autorizado: 1 };
   /**
    * Envía la cola en orden. Sin red o con la sesión caducada se para y CONSERVA lo pendiente.
@@ -565,7 +617,7 @@
     try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('rte-') === 0 && k !== 'rte-tema') localStorage.removeItem(k); }); } catch (e) {}
   }
 
-  // v0.40 · DNPM261201: si ya hay una carga en marcha de la misma semana, se reutiliza (antes salían dos «inicio» a la vez)
+  // v0.41 · DNPM261201: si ya hay una carga en marcha de la misma semana, se reutiliza (antes salían dos «inicio» a la vez)
   var CARGA_EN_CURSO = {};
   function cargar(semana) {
     var kc = String(semana || '');
@@ -579,14 +631,14 @@
   function cargarSin(semana) {
     S.cargando = true;
     var primera = !S.config, ver0 = S.verDatos || 0;
-    if (primera) usoContar('app:abrir');   // v0.40 · DNPM261204: cada apertura cuenta, aunque no se toque el menú
+    if (primera) usoContar('app:abrir');   // v0.41 · DNPM261204: cada apertura cuenta, aunque no se toque el menú
     return api({ action: primera ? 'arranque' : 'semana', semana: semana || null }).then(function (res) {
-      // v0.40 · servidor anterior sin «arranque»: se pide «inicio» como siempre
+      // v0.41 · servidor anterior sin «arranque»: se pide «inicio» como siempre
       if (primera && res && !res.ok && res.error === 'accion_desconocida') return api({ action: 'inicio', semana: semana || null });
       return res;
     }).then(function (res) {
       S.cargando = false;
-      // v0.40 · el arranque trae también los avisos de Gabi y las marcas: no hacen falta otras dos llamadas
+      // v0.41 · el arranque trae también los avisos de Gabi y las marcas: no hacen falta otras dos llamadas
       if (res && res.ok && res.gabi && Array.isArray(res.gabi.avisos)) S._gabi = res.gabi.avisos;
       var marcasYa = !!(res && res.ok && Array.isArray(res.marcas));
       if (marcasYa) { if (res.pctBloque) prepararPctBloque(res.pctBloque); if (JSON.stringify(res.marcas) !== JSON.stringify(S.marcasFilas)) prepararMarcas(res.marcas); }
@@ -653,7 +705,7 @@
     pintarBarra();
     var abiertos = [].map.call(document.querySelectorAll('#app details'), function (x) { return x.open; });
     var claveP = (S.vista || 'semana') + '|' + (d && d.semana) + '|' + S.dia;
-    if (d && S._vistaUso !== (S.vista || 'semana')) { S._vistaUso = S.vista || 'semana'; usoContar('vista:' + String(S._vistaUso).toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40)); }   // v0.40 · DNPM261204
+    if (d && S._vistaUso !== (S.vista || 'semana')) { S._vistaUso = S.vista || 'semana'; usoContar('vista:' + String(S._vistaUso).toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40)); }   // v0.41 · DNPM261204
     var mismoDia = S._pintado === claveP && !S._abrir;
     S._pintado = claveP;
     setTimeout(function () {
@@ -756,11 +808,11 @@
     var q = String(b.porque || ''), el = q.match(/Elegido por:\s*([^|]*?)(?:\s*\|\s*Colocado:|$)/i), co = q.match(/Colocado:\s*(.*)$/i);
     var elegido = el ? el[1].trim() : '', colocado = co ? co[1].trim() : '';
     if (!elegido && !colocado) { elegido = q.replace(/^Estímulo IA \d\s*·?\s*/i, '').split(/\. Lo define/)[0].trim(); }
-    return '<div class="b-ia"><b>🧠 Estímulo IA</b>' + (elegido ? '<span><i>Por qué este:</i> ' + esc(elegido) + '</span>' : '') + (colocado ? '<span><i>Por qué aquí:</i> ' + esc(colocado) + '</span>' : '') + '</div>';
+    return '<details class="b-ia"><summary><b>🧠 Estímulo IA</b></summary>' + (elegido ? '<span><i>Por qué este:</i> ' + esc(elegido) + '</span>' : '') + (colocado ? '<span><i>Por qué aquí:</i> ' + esc(colocado) + '</span>' : '') + '</details>';
   }
   function bloqueActivo(b) { return !b.opOculto && !NO_ACT.test(norm(b.estado || '')); }
   function textoBloque(b, soloMain) {
-    return norm((b.titulo || '') + ' ' + (b.partes || []).filter(function (p) { return !soloMain || p.tipo === 'main'; }).map(function (p) { return (p.etiqueta || '') + ' ' + (p.texto || ''); }).join(' '));
+    return norm((b.titulo || '') + ' ' + (b.partes || []).filter(function (p) { return !soloMain || p.tipo === 'main'; }).map(function (p) { return (p.etiqueta || '') + ' ' + (p.texto || ''); }).join(' ') + (soloMain ? '' : ' ' + (b.explic || '')));
   }
   /** RPE del metcon de Fabrik (el de la sesión, DN-27-04): el del bloque o, si falta, el del día. */
   function rpeMetcon(b, x) { return b.extra || !esMetcon(b) ? null : rpeNum(b.rpe || (x && x.rpe)); }
@@ -858,8 +910,8 @@
     if (p2) out.push('Esta semana ya hay un P2 (sprints repetidos): sumarle ' + (tipo === 'V01' ? 'velocidad máxima' : 'otro Z6–Z8') + ' repite el mismo estímulo neuromuscular.');
     return out.filter(function (t, k, a) { return a.indexOf(t) === k; });
   }
-  function htmlAvisoColocacion(lista) {
-    return lista.length ? '<div class="aviso-coloc" role="alert"><b>⚠ Cuidado con dónde lo pones</b><ul>' + lista.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul><span>Motivo: la velocidad máxima y el Z6–Z8 piden el SNC fresco; con fatiga previa baja la calidad del estímulo y sube el riesgo de lesión.</span></div>' : '';
+  function htmlAvisoColocacion(lista) {   // v0.40 · título en una línea; el detalle, plegado
+    return lista.length ? '<details class="aviso-coloc" role="alert"><summary><span aria-hidden="true">⚠</span> Cuidado con dónde lo pones <small>(' + lista.length + ')</small></summary><ul>' + lista.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul><span>Motivo: la velocidad máxima y el Z6–Z8 piden el SNC fresco; con fatiga previa baja la calidad del estímulo y sube el riesgo de lesión.</span></details>' : '';
   }
   function semana(d) {
     var hayMarco = false;
@@ -978,7 +1030,7 @@
       '<div class="hint">Calculado con tu peso y la carga del día y del siguiente. ' + esc(c.fuentes || '') + '. No sustituye a un nutricionista.</div></div></details>';
   }
   /** v0.29 · bloques de hoy o anteriores aún sin registro (para «✓ Todo hecho»). */
-  // ---------- v0.40 · DNPM261203 · «Cerrar día»: lo pasado sin registrar se cierra de un toque ----------
+  // ---------- v0.41 · DNPM261203 · «Cerrar día»: lo pasado sin registrar se cierra de un toque ----------
   function bloquesPorRegistrar(d, x) {
     return x.bloques.filter(function (b) { return !b.opOculto && !/NO HACER|CANCELADO|PROPUESTA|OCULTO|BORRADOR/.test(norm(b.estado)) && norm(b.origen || '') !== 'CLASE' && !registroDe(x.iso, idPlanDe(x, b)); });
   }
@@ -989,11 +1041,11 @@
     return d.dias.filter(function (x) { return (x.iso < d.hoy || (x.iso === d.hoy && tarde)) && x.iso >= lim && no.indexOf(x.iso) < 0 && bloquesPorRegistrar(d, x).length; })
       .sort(function (a, b) { return a.iso < b.iso ? 1 : -1; })[0] || null;
   }
-  function bannerCerrarDia(d) {
-    var x = diaPorCerrar(d); if (!x) return '';
+  function avisoCerrarDia(d, L, bt) {
+    var x = diaPorCerrar(d); if (!x) return;
     var n = bloquesPorRegistrar(d, x).length, cuando = x.iso === d.hoy ? 'Hoy' : x.iso === sumarDias(d.hoy, -1) ? 'Ayer' : cap(NOMBRE_DIA[x.nombre] || x.iso);
-    return '<div class="draft-banner"><span>✅ <b>Cerrar día · ' + esc(cuando) + '</b>: ' + n + (n === 1 ? ' bloque sin registrar' : ' bloques sin registrar') + '.</span>' +
-      '<button class="btn sm" type="button" data-cerrar-luego="' + x.iso + '">Luego</button><button class="btn btn-primary sm" type="button" data-cerrar-dia="' + x.iso + '">Cerrar día</button></div>';
+    av(L, '✅', 'Cerrar día · ' + cuando, '<p>' + n + (n === 1 ? ' bloque sin registrar' : ' bloques sin registrar') + '. Todo va como hecho; quitas lo que no hiciste.</p>' +
+      bt('', 'data-cerrar-luego="' + x.iso + '"', 'Luego') + ' ' + bt('btn-primary', 'data-cerrar-dia="' + x.iso + '"', 'Cerrar día'), 'cerrar-' + x.iso);
   }
   function abrirCerrarDia(iso) {
     var d = S.data, x = d && d.dias.filter(function (y) { return y.iso === iso; })[0]; if (!x) return;
@@ -1122,7 +1174,8 @@
     var puedeCambiar = b.extra && /^(BORRADOR|PROGRAMADO)$/.test(est) && !/FUSION|CARRERA|COMPETI/.test(norm(b.origen || '')) && !esBloqueCarrera(b);
     var accExtra = b.extra && !/^PROPUESTA/.test(est) ? '<div class="b-acc">' + botonMover + (puedeCambiar ? '<button type="button" class="btn-ghost sm" data-cambiar-est="' + esc(b.id) + '">⇄ Estímulo</button>' : '') + (norm(b.origen) === 'FUSION' ? '<button type="button" class="btn-ghost sm" data-desfusionar="' + esc(b.id) + '">↶ Deshacer fusión</button>' : '') + (est === 'BORRADOR' ? '<button type="button" class="btn-ghost sm" data-borrar-bloque="' + esc(b.id) + '">Quitar borrador</button>' : '') +
       '<button type="button" class="btn-ghost sm" data-plantilla="' + esc(b.id) + '">☆ Guardar como plantilla</button></div>' : (botonMover ? '<div class="b-acc">' + botonMover + '</div>' : '');
-    var sci = (b.porque || b.ciencia || b.interf || pP) ? '<details class="sci"><summary>Por qué aquí · ciencia · interferencias</summary><div class="exp-body">' +
+    var sci = (b.porque || b.ciencia || b.interf || pP || b.explic) ? '<details class="sci"><summary>Por qué y ciencia</summary><div class="exp-body">' +
+      (b.explic ? '<div class="prose-n pre">' + esc(b.explic) + '</div>' : '') +
       (pP ? '<div class="part-lbl">Protocolo ' + pP + '</div><p class="why-t">' + esc(CIENCIA_P[pP]) + '</p>' : '') +
       (b.porque ? '<div class="part-lbl">Por qué va aquí</div><p class="why-t">' + esc(b.porque) + '</p>' : '') +
       (b.ciencia ? '<div class="part-lbl">Explicación técnica, fisiológica y biológica</div><div class="prose-n">' + esc(b.ciencia) + '</div>' : '') +
@@ -1371,14 +1424,14 @@
       // unos parciales/vatios que no eran un resultado no se pierden: pasan a NOTAS
       if (prevDat && !o && txt !== prevDat && String(r.NOTAS || '').indexOf(prevDat) < 0) reg.NOTAS = (r.NOTAS ? r.NOTAS + ' · ' : '') + 'Parciales: ' + prevDat;
       if (y.tipo === 'Carga' && txt && !reg.CARGAS) reg.CARGAS = txt.split(' · ')[0];
-      // v0.40 · DNPM261208: se pinta y se cierra al instante; el servidor confirma por detrás y, si falla, se deshace y se avisa
-      var antesR = S.data.registro.slice(), mismo = function (z) { return !(z.FECHA === reg.FECHA && z.ID_PLAN === reg.ID_PLAN); };
-      S.data.registro = S.data.registro.filter(mismo).concat([reg]);
-      cerrarHoja(); repintarFila(ref.iso, ref.id); toast(msg);
-      apiGuardar({ action: 'registrar', registro: reg }).then(ok).then(function (res) {
-        if (res.registro) { S.data.registro = S.data.registro.filter(mismo).concat([res.registro]); }
-        if (res.cola) toast(msg + ' · se enviará al volver la conexión');
-      }).catch(function (er) { S.data.registro = antesR; repintarFila(ref.iso, ref.id); toast('No se guardó: ' + mensajeError(er.message)); });
+      // v0.40 · optimista: se pinta ya y se guarda en segundo plano (reintento + cola; si el servidor lo rechaza, se deshace)
+      var antes = S.data.registro.slice();
+      S.data.registro = S.data.registro.filter(function (z) { return !(z.FECHA === reg.FECHA && z.ID_PLAN === reg.ID_PLAN); }).concat([reg]);
+      cerrarHoja(); repintarFila(ref.iso, ref.id); toast(msg + (navigator.onLine ? '' : ' · se enviará al volver la conexión'));
+      guardarFondo({ action: 'registrar', registro: reg }, function (rs) {
+        var res = rs[0] || {};
+        if (res.registro) { S.data.registro = S.data.registro.filter(function (z) { return !(z.FECHA === reg.FECHA && z.ID_PLAN === reg.ID_PLAN); }).concat([res.registro]); }
+      }, function () { S.data.registro = antes; repintarFila(ref.iso, ref.id); });
     };
     document.getElementById('rs-ok').onclick = function () { var txt = textoResultado(y); if (txt != null) guardar(txt, this, 'Resultado guardado'); };
     var del = document.getElementById('rs-del');
@@ -1482,17 +1535,20 @@
       var car = leerCamposCarrera(); car.FECHA = reg.FECHA; car.ID_PLAN = ref.id; car['SESIÓN'] = ref.bloque.replace(/^EXTRA · /, ''); car.RPE = reg.RPE;
       var pm = val('rg-pm').toUpperCase(), pv = val('rg-pv'), pt = val('rg-pt');
       var marca = pm && pv ? { FECHA: reg.FECHA, MOVIMIENTO: pm, TIPO: pt, VALOR: pv.replace(',', '.'), UNIDAD: /RM$/.test(pt) ? 'kg' : { Tiempo: 'min:seg', Reps: 'reps', Distancia: 'm' }[pt], EVENTO: ref.bloque, NOTAS: 'Desde el registro del bloque' } : null;
-      apiGuardar({ action: 'registrar', registro: reg }).then(ok).then(function (res) {
-        S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === reg.FECHA && y.ID_PLAN === reg.ID_PLAN); }).concat([res.registro]);
-        return hayDatosCarrera(car) ? guardarCarreraApi(car) : null;
-      }).then(function () {
-        if (!marca) return null;
-        return apiGuardar({ action: 'marca', marca: marca }).then(ok).then(function (r) {
-          if (r.marcas) { S.marcasFilas = r.marcas; prepararMarcas(r.marcas); }
-          else { S.marcasFilas = (S.marcasFilas || []).concat([marca]); prepararMarcas(S.marcasFilas); }
-          toast('🏆 Marca añadida: ' + pm + ' ' + pv);
-        });
-      }).then(function () { cerrarHoja(); render(); toast(!navigator.onLine ? 'Guardado sin conexión: se enviará al volver' : hayDatosCarrera(car) ? 'Guardado · carrera analizada' : 'Guardado'); }).catch(falloApi(b));
+      // v0.40 · optimista: registro, carrera y marca se pintan al instante y se envían en orden en segundo plano
+      var antesR = S.data.registro.slice(), antesC = (S.data.carrera || []).slice(), conCar = hayDatosCarrera(car), antesM = S.marcasFilas;
+      S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === reg.FECHA && y.ID_PLAN === reg.ID_PLAN); }).concat([reg]);
+      if (conCar) { S.data.carrera = (S.data.carrera || []).filter(function (y) { return !(y.FECHA === car.FECHA && (y.ID_PLAN || '') === (car.ID_PLAN || '')); }).concat([car]); }
+      if (marca) { S.marcasFilas = (S.marcasFilas || []).concat([marca]); prepararMarcas(S.marcasFilas); }
+      cerrarHoja(); render(); toast(!navigator.onLine ? 'Guardado sin conexión: se enviará al volver' : marca ? '🏆 Guardado · marca añadida: ' + pm + ' ' + pv : 'Guardado');
+      var cuerpos = [{ action: 'registrar', registro: reg }];
+      if (conCar) cuerpos.push({ action: 'carrera', carrera: car });
+      if (marca) cuerpos.push({ action: 'marca', marca: marca });
+      guardarFondo(cuerpos, function (rs) {
+        if (rs[0] && rs[0].registro) S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === reg.FECHA && y.ID_PLAN === reg.ID_PLAN); }).concat([rs[0].registro]);
+        var rm = rs[rs.length - 1]; if (marca && rm && rm.marcas) { S.marcasFilas = rm.marcas; prepararMarcas(rm.marcas); }
+        if (conCar) S.analisis = null;   // el análisis se recalcula en el servidor en diferido: se pedirá al abrir Cobertura › Carrera
+      }, function () { S.data.registro = antesR; S.data.carrera = antesC; if (marca) { S.marcasFilas = antesM; prepararMarcas(antesM || []); } render(); });
     };
   }
 
@@ -1579,64 +1635,84 @@
       o.ID = c.ID || ref.idCarrera || (ref.idCarrera = 'c' + uid());          // mismo ID en cada reintento: no se duplica
       if (!hayDatosCarrera(o)) { toast('Pon al menos tu feedback, distancia, tiempo o FC'); return; }
       var b = document.getElementById('ca-ok'); b.disabled = true;
-      guardarCarreraApi(o).then(function () { cerrarHoja(); render(); toast('Carrera guardada · análisis actualizado'); }).catch(falloApi(b));
+      var antesCa = (S.data.carrera || []).slice();   // v0.40 · optimista
+      S.data.carrera = (S.data.carrera || []).filter(function (y) { return !(y.FECHA === o.FECHA && (y.ID_PLAN || '') === (o.ID_PLAN || '')); }).concat([o]);
+      cerrarHoja(); render(); toast(navigator.onLine ? 'Carrera guardada' : 'Carrera guardada · se enviará al volver la conexión');
+      guardarFondo({ action: 'carrera', carrera: o }, function () { S.analisis = null; }, function () { S.data.carrera = antesCa; render(); });
     };
   }
 
   // =====================================================================
   //  PLANIFICACIÓN: borrador, confirmar la semana, propuestas de cambio, ha surgido algo, no hacer
   // =====================================================================
+  // ---------- v0.40 · avisos plegados: una línea de título (icono + pocas palabras) y el cuerpo en un desplegable, todos dentro de «Avisos (n)» ----------
+  /** Un aviso: ic = icono, t = título corto, b = cuerpo (HTML con sus botones), k = clave estable para recordar si lo abriste. */
+  function av(L, ic, t, b, k, cls) { L.push({ ic: ic, t: t, b: b, k: k || t, cls: cls || '' }); }
+  function avAbierto(k) { return !!(S._avOpen && S._avOpen[k]); }
+  function htmlAvisos(L) {
+    if (!L.length) return '';
+    return '<details class="avp-grupo" data-av="__grupo"' + (avAbierto('__grupo') ? ' open' : '') + '><summary><span class="avp-ic" aria-hidden="true">🔔</span><b>Avisos (' + L.length + ')</b>' +
+      '<span class="avp-res">' + esc(L.slice(0, 2).map(function (x) { return x.t; }).join(' · ')) + (L.length > 2 ? '…' : '') + '</span></summary><div class="avp-lista">' +
+      L.map(function (x) {
+        return '<details class="avp-item ' + x.cls + '" data-av="' + esc(x.k) + '"' + (avAbierto(x.k) ? ' open' : '') + '><summary><span class="avp-ic" aria-hidden="true">' + x.ic + '</span>' + esc(x.t) + '</summary><div class="avp-cuerpo">' + x.b + '</div></details>';
+      }).join('') + '</div></details>';
+  }
+  document.addEventListener('toggle', function (e) {
+    var t = e.target; if (!t || !t.dataset || t.dataset.av == null || !t.matches || !t.matches('details')) return;
+    (S._avOpen = S._avOpen || {})[t.dataset.av] = t.open;
+  }, true);
+
   function avisosArriba(d) {
-    var h = '';
+    var L = [], bt = function (cl, attr, txt) { return '<button class="btn ' + cl + ' sm" type="button" ' + attr + '>' + txt + '</button>'; };
     // v0.29 · pendiente: competiciones futuras sin objetivo A/B (se marca en Calendario › Editar)
     if (!S._evObj && navigator.onLine) { S._evObj = 'cargando'; api({ action: 'eventos' }).then(ok).then(function (r) { S._evObj = (r.eventos || []).filter(function (e) { return /^(Competición|HYROX)$/.test(e.TIPO || '') && !e.OBJETIVO && aIso(e.INICIO) >= d.hoy && !/Ignorado|Pendiente de aprobar/.test(e.ESTADO || ''); }); if (document.getElementById('day')) render(); }).catch(function () { S._evObj = null; }); }
-    if ((d.pausa || []).length) h += '<div class="draft-banner"><span>⏸ En pausa (esperan en pendientes, no caducan): ' + d.pausa.map(function (p) { return esc(p.nombre) + ' <button class="btn-ghost sm" type="button" data-reanudar="' + esc(p.codigo) + '">Reanudar</button>'; }).join(' · ') + '</span></div>';
+    if ((d.pausa || []).length) av(L, '⏸', 'En pausa', '<p>Esperan en pendientes, no caducan:</p>' + d.pausa.map(function (p) { return esc(p.nombre) + ' <button class="btn-ghost sm" type="button" data-reanudar="' + esc(p.codigo) + '">Reanudar</button>'; }).join(' · '), 'pausa');
     // Avisos y notas de Gabi (app Fabrik Program): salen aquí hasta marcarlos como leídos; también en Menú › Avisos de Gabi
     if (!S._gabi && navigator.onLine) { S._gabi = 'cargando'; api({ action: 'avisos_gabi' }).then(ok).then(function (r) { S._gabi = r.avisos || []; if (document.getElementById('day')) render(); }).catch(function () { S._gabi = null; }); }
     var gabiNo = Array.isArray(S._gabi) ? S._gabi.filter(function (a) { return !a.leido; }) : [];
     gabiNo.slice(0, 3).forEach(function (a) {
-      h += '<div class="draft-banner gabi-av"><span>📣 <b>Gabi · ' + esc(a.titulo) + '</b>' + (a.mensaje ? '<br>' + esc(a.mensaje).replace(/\n/g, '<br>') : '') +
-        (a.enlace ? '<br><a href="' + esc(a.enlace) + '" target="_blank" rel="noopener">' + esc(a.enlace) + '</a>' : '') + '</span><button class="btn btn-primary sm" type="button" data-gabi-leido="' + esc(a.id) + '">Leído</button></div>';
+      av(L, '📣', 'Gabi · ' + (a.titulo || 'aviso'), (a.mensaje ? '<p>' + esc(a.mensaje).replace(/\n/g, '<br>') + '</p>' : '') +
+        (a.enlace ? '<p><a href="' + esc(a.enlace) + '" target="_blank" rel="noopener">' + esc(a.enlace) + '</a></p>' : '') + bt('btn-primary', 'data-gabi-leido="' + esc(a.id) + '"', 'Leído'), 'gabi-' + a.id, 'gabi-av');
     });
-    if (gabiNo.length > 3) h += '<div class="draft-banner gabi-av"><span>📣 ' + (gabiNo.length - 3) + ' avisos más de Gabi en Menú › Avisos de Gabi</span><button class="btn sm" type="button" data-gabi-leido="*">Todos leídos</button></div>';
-    if (Array.isArray(S._evObj) && S._evObj.length) h += '<div class="draft-banner"><span>🎯 Pendiente: ' + S._evObj.length + (S._evObj.length === 1 ? ' competición' : ' competiciones') + ' sin objetivo A/B (' + esc(S._evObj.slice(0, 3).map(function (e) { return e.EVENTO; }).join(', ')) + (S._evObj.length > 3 ? '…' : '') + '). Con A, la app marca el taper.</span><button class="btn btn-primary sm" type="button" data-ir-cal>Marcar</button></div>';
+    if (gabiNo.length > 3) av(L, '📣', (gabiNo.length - 3) + ' avisos más de Gabi', '<p>También en Menú › Avisos de Gabi.</p>' + bt('', 'data-gabi-leido="*"', 'Todos leídos'), 'gabi-mas', 'gabi-av');
+    if (Array.isArray(S._evObj) && S._evObj.length) av(L, '🎯', 'Competiciones sin objetivo', '<p>' + S._evObj.length + (S._evObj.length === 1 ? ' competición' : ' competiciones') + ' sin objetivo A/B (' + esc(S._evObj.slice(0, 3).map(function (e) { return e.EVENTO; }).join(', ')) + (S._evObj.length > 3 ? '…' : '') + '). Con A, la app marca el taper.</p>' + bt('btn-primary', 'data-ir-cal', 'Marcar'), 'evobj');
     Object.keys(d.propuestas || {}).forEach(function (cid) {
       var c = (d.cambios || []).filter(function (x) { return x.ID === cid; })[0];
-      h += '<button class="prop-banner" type="button" data-ver-prop="' + esc(cid) + '"><b>Propuesta de cambios lista</b><span>' + esc(c ? c.EVENTO : '') + ' · ' + d.propuestas[cid].length + ' cambios · toca para revisar y aprobar</span></button>';
+      av(L, '📝', 'Propuesta de cambios lista', '<p>' + esc(c ? c.EVENTO : '') + ' · ' + d.propuestas[cid].length + ' cambios.</p>' + bt('btn-primary', 'data-ver-prop="' + esc(cid) + '"', 'Revisar y aprobar'), 'prop-' + cid);
     });
     (d.cambios || []).filter(function (c) { return c.ESTADO === 'Solicitada'; }).forEach(function (c) {
-      h += '<div class="unpub">Reestructuración solicitada: ' + esc(c.EVENTO) + ' · pídeme «reestructura» en el chat</div>';
+      av(L, '🔁', 'Reestructuración solicitada', '<p>' + esc(c.EVENTO) + ' · pídeme «reestructura» en el chat.</p>', 'reest-' + c.ID);
     });
     var bkA = S.config && S.config.backup_alerta;
-    if (bkA) h += '<div class="draft-banner bk-alerta"><span>💾 ' + esc(bkA) + '</span><button class="btn btn-primary sm" type="button" data-backup-ahora>Backup en Drive ahora</button></div>';
+    if (bkA) av(L, '💾', 'Backup pendiente', '<p>' + esc(bkA) + '</p>' + bt('btn-primary', 'data-backup-ahora', 'Backup en Drive ahora'), 'backup', 'bk-alerta');
     (d.porAprobar || []).forEach(function (e) {
-      h += '<div class="draft-banner"><span>📅 Nuevo en tu Google Calendar: <b>' + esc(e.EVENTO) + '</b> · ' + esc(e.INICIO) + (e.HORA ? ' ' + esc(e.HORA) : '') + '. ¿Lo añado a la app?</span>' +
-        '<button class="btn sm" type="button" data-ev-apr="0" data-id="' + esc(e.ID) + '">Ignorar</button><button class="btn btn-primary sm" type="button" data-ev-apr="1" data-id="' + esc(e.ID) + '">Añadir</button></div>';
+      av(L, '📅', 'Nuevo en tu Google Calendar', '<p><b>' + esc(e.EVENTO) + '</b> · ' + esc(e.INICIO) + (e.HORA ? ' ' + esc(e.HORA) : '') + '. ¿Lo añado a la app?</p>' +
+        bt('', 'data-ev-apr="0" data-id="' + esc(e.ID) + '"', 'Ignorar') + ' ' + bt('btn-primary', 'data-ev-apr="1" data-id="' + esc(e.ID) + '"', 'Añadir'), 'evapr-' + e.ID);
     });
     (d.sinHueco || []).forEach(function (r) {
-      h += '<div class="draft-banner"><span>⚠ <b>' + esc(r['TÍTULO']) + '</b> no cabe en ninguna mañana libre. Elige tú día y turno, o déjalo en pendientes.</span>' +
-        '<button class="btn btn-primary sm" type="button" data-sin-hueco="' + esc(r.ID) + '">Colocar</button></div>';
+      av(L, '⚠', 'Sin hueco: ' + String(r['TÍTULO'] || '').slice(0, 28), '<p><b>' + esc(r['TÍTULO']) + '</b> no cabe en ninguna mañana libre. Elige tú día y turno, o déjalo en pendientes.</p>' + bt('btn-primary', 'data-sin-hueco="' + esc(r.ID) + '"', 'Colocar'), 'sh-' + r.ID);
     });
     var confOk = d.conf && /Confirmada|Programada/.test(d.conf.ESTADO || '');
-    if (d.hayFabrik && !d.fabrikCargado && confOk && d.semana >= lunesIso(d.hoy)) h += '<div class="draft-banner"><span>Fabrik de esta semana sin cargar en tu plan</span><button class="btn sm" type="button" data-cargar-fabrik>Cargar Fabrik</button></div>';
-    var manual = d.conf && /^s[ií]/i.test(String(d.conf.MANUAL || ''));   // v0.40 · DNPM261206: semana programada a mano → sin «Cargar extras»
-    if (manual && d.semana >= lunesIso(d.hoy)) h += '<div class="draft-banner"><span>✍ Semana programada a mano: «Cargar extras» está bloqueado (Menú › Semana a mano para quitarlo).</span></div>';
-    else if (d.extrasParcial && confOk && d.semana >= lunesIso(d.hoy)) h += '<div class="draft-banner"><span>Extras programados solo para ' + esc((d.extrasParcial.dias || []).map(function (x) { return DIAS_CORTOS[(new Date(x + 'T12:00:00').getDay() + 6) % 7]; }).join(', ')) + '. Cuando Gabi suba el resto, complétala.</span><button class="btn btn-primary sm" type="button" data-resto-semana>Programar resto de semana</button></div>';
-    else if (d.fabrikCargado && confOk && !d.extrasTxt && !d.borrador && d.semana >= lunesIso(d.hoy)) h += '<div class="draft-banner"><span>Fabrik cargado · faltan los extras, la carrera y los refuerzos</span><button class="btn btn-primary sm" type="button" data-cargar-extras>Cargar extras</button></div>';
-    h += bannerCerrarDia(d);
+    if (d.hayFabrik && !d.fabrikCargado && confOk && d.semana >= lunesIso(d.hoy)) av(L, '📥', 'Fabrik sin cargar', '<p>Fabrik de esta semana sin cargar en tu plan.</p>' + bt('', 'data-cargar-fabrik', 'Cargar Fabrik'), 'fabrik-sin');
+    var manual = d.conf && /^s[ií]/i.test(String(d.conf.MANUAL || ''));   // v0.41 · DNPM261206: semana marcada «a mano» → «Cargar extras» bloqueado
+    if (manual && d.semana >= lunesIso(d.hoy)) av(L, '✍', 'Semana a mano', '<p>«Cargar extras» está bloqueado esta semana. Quita la marca en Menú › Semana a mano.</p>', 'semana-manual');
+    else if (d.extrasParcial && confOk && d.semana >= lunesIso(d.hoy)) av(L, '📅', 'Extras solo de algunos días', '<p>Extras programados solo para ' + esc((d.extrasParcial.dias || []).map(function (x) { return DIAS_CORTOS[(new Date(x + 'T12:00:00').getDay() + 6) % 7]; }).join(', ')) + '. Cuando Gabi suba el resto, complétala.</p>' + bt('btn-primary', 'data-resto-semana', 'Programar resto de semana'), 'extras-parcial');
+    else if (d.fabrikCargado && confOk && !d.extrasTxt && !d.borrador && d.semana >= lunesIso(d.hoy)) av(L, '📅', 'Extras sin programar', '<p>Fabrik cargado · faltan los extras, la carrera y los refuerzos.</p>' + bt('btn-primary', 'data-cargar-extras', 'Cargar extras'), 'extras-falta');
+    // v0.40 · extras ya programados a mano (chat o Sheet): sin aviso de «por configurar»; solo, discreto, el botón de recargar
+    else if (d.fabrikCargado && confOk && d.extrasTxt && !d.borrador && d.semana >= lunesIso(d.hoy) && /^Programada a mano/.test(d.extrasTxt)) av(L, '✓', 'Extras programados', '<p>' + esc(d.extrasTxt) + '.</p>' + bt('btn-ghost', 'data-cargar-extras', '↻ Recargar extras'), 'extras-mano');
+    avisoCerrarDia(d, L, bt);   // v0.41 · DNPM261203
     var hayPlan = (d.plan || []).some(function (r) { return norm(r.ORIGEN) !== 'FABRIK' && /PROGRAMADO|BORRADOR/.test(norm(r.ESTADO)); });
-    if (d.borrador) h += '<div class="draft-banner"><span>' + (hayPlan && (d.plan || []).some(function (r) { return norm(r.ESTADO) === 'PROGRAMADO' && norm(r.ORIGEN) !== 'FABRIK'; }) ? 'Hay cambios sin aprobar' : 'Plan de la semana pendiente de aprobar') + '</span><button class="btn sm" type="button" data-mananas>☀ Mañanas</button><button class="btn sm" type="button" data-ir-hoja>Revisar</button><button class="btn btn-primary sm" type="button" data-aprobar-plan>Aprobar</button></div>';
-    else if (hayPlan) h += '<div class="ok-banner"><span>✓ Plan aprobado</span><button class="btn-ghost sm" type="button" data-mananas>☀ Mañanas</button><button class="btn-ghost sm" type="button" data-ir-hoja>Revisar</button></div>';
+    if (d.borrador) av(L, '✎', (hayPlan && (d.plan || []).some(function (r) { return norm(r.ESTADO) === 'PROGRAMADO' && norm(r.ORIGEN) !== 'FABRIK'; })) ? 'Cambios sin aprobar' : 'Plan pendiente de aprobar', '<p>Revisa la semana y apruébala.</p>' + bt('', 'data-mananas', '☀ Mañanas') + ' ' + bt('', 'data-ir-hoja', 'Revisar') + ' ' + bt('btn-primary', 'data-aprobar-plan', 'Aprobar'), 'borrador');
+    else if (hayPlan) av(L, '✓', 'Plan aprobado', bt('btn-ghost', 'data-mananas', '☀ Mañanas') + ' ' + bt('btn-ghost', 'data-ir-hoja', 'Revisar'), 'plan-ok', 'ok');
     var sig = sumarDias(d.semana, 7), cs = d.confSiguiente;
-    if (d.semana <= d.hoy && (!cs || /^Pendiente/.test(cs.ESTADO || ''))) h += '<button class="conf-banner" type="button" data-confirmar="' + sig + '"><b>Carga y confirma la semana del ' + fechaCorta(sig) + '</b><span>Fabrik + mañanas para doble, descansos y eventos, en un paso. Sin esto no se programa.</span></button>';
-    if (!confOk && d.semana >= lunesIso(d.hoy)) h += '<button class="conf-banner" type="button" data-confirmar="' + d.semana + '"><b>Carga y confirma esta semana</b><span>' + (d.hayFabrik && !d.fabrikCargado ? 'Fabrik sin cargar · ' : '') + 'mañanas, descansos y eventos en un paso.</span></button>';
+    if (d.semana <= d.hoy && (!cs || /^Pendiente/.test(cs.ESTADO || ''))) av(L, '🗓', 'Confirma la semana del ' + fechaCorta(sig), '<p>Fabrik + mañanas para doble, descansos y eventos, en un paso. Sin esto no se programa.</p>' + bt('btn-primary', 'data-confirmar="' + sig + '"', 'Cargar y confirmar'), 'conf-sig');
+    if (!confOk && d.semana >= lunesIso(d.hoy)) av(L, '🗓', 'Confirma esta semana', '<p>' + (d.hayFabrik && !d.fabrikCargado ? 'Fabrik sin cargar · ' : '') + 'mañanas, descansos y eventos en un paso.</p>' + bt('btn-primary', 'data-confirmar="' + d.semana + '"', 'Cargar y confirmar'), 'conf-act');
     (d.competisPreguntas || []).forEach(function (q) {
-      h += '<div class="draft-banner comp-q"><span>🏆 ' + esc(q.texto) + ' <small>(' + esc(q.fecha) + ')</small></span><span class="comp-q-b"><button class="btn btn-primary sm" type="button" data-cq="' + esc(q.id) + '|' + q.que + '|1">Sí</button>' +
-        '<button class="btn sm" type="button" data-cq="' + esc(q.id) + '|' + q.que + '|0">No</button></span></div>';
+      av(L, '🏆', 'Pregunta de competición', '<p>' + esc(q.texto) + ' <small>(' + esc(q.fecha) + ')</small></p>' + bt('btn-primary', 'data-cq="' + esc(q.id) + '|' + q.que + '|1"', 'Sí') + ' ' + bt('', 'data-cq="' + esc(q.id) + '|' + q.que + '|0"', 'No'), 'cq-' + q.id, 'comp-q');
     });
     var np = (d.pendientes || []).filter(function (p) { return p.ESTADO === 'Pendiente'; }).length;
-    if (np) h += '<button class="pend-banner" type="button" data-ver-pend>' + np + ' pendiente' + (np > 1 ? 's' : '') + ' para reincorporar · se te propondrán al programar la semana</button>';
-    return h;
+    if (np) av(L, '📌', np + ' pendiente' + (np > 1 ? 's' : '') + ' por reincorporar', '<p>Se te propondrán al programar la semana.</p>' + bt('', 'data-ver-pend', 'Ver pendientes'), 'pend');
+    return htmlAvisos(L);
   }
 
   var DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -2531,15 +2607,14 @@
     if ((b = t.closest('[data-v]')) && b.classList.contains('vid-row')) { abrirVideo(+b.dataset.v); return; }
     if ((b = t.closest('[data-reg]'))) { abrirRegistro(JSON.parse(b.dataset.reg)); return; }
     if ((b = t.closest('[data-hecho]'))) {
-      var rf = JSON.parse(b.dataset.hecho);
-      var rg = { FECHA: aTxt(rf.iso), ID_PLAN: rf.id, BLOQUE: rf.bloque, HECHO: 'Sí' };
-      // v0.40 · DNPM261208: «Hecho» se ve al momento; si el servidor lo rechaza, se deshace
-      var antesH = S.data.registro.slice(), otroH = function (y) { return !(y.FECHA === rg.FECHA && y.ID_PLAN === rg.ID_PLAN); };
-      S.data.registro = S.data.registro.filter(otroH).concat([rg]); render(); toast('Hecho ✔ · «Editar» para añadir RPE o datos');
-      apiGuardar({ action: 'registrar', registro: rg }).then(ok).then(function (res) {
-        if (res.registro) S.data.registro = S.data.registro.filter(otroH).concat([res.registro]);
-        if (res.cola) toast('Hecho ✔ · se enviará al volver la conexión');
-      }).catch(function (er) { S.data.registro = antesH; render(); toast('No se guardó: ' + mensajeError(er.message)); });
+      var rf = JSON.parse(b.dataset.hecho); b.disabled = true;
+      var rg = { FECHA: aTxt(rf.iso), ID_PLAN: rf.id, BLOQUE: rf.bloque, HECHO: 'Sí' }, antesH = S.data.registro.slice();
+      S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === rg.FECHA && y.ID_PLAN === rg.ID_PLAN); }).concat([rg]);   // v0.40 · optimista
+      render(); toast(navigator.onLine ? 'Hecho ✔ · «Editar» para añadir RPE o datos' : 'Hecho ✔ · se enviará al volver la conexión');
+      guardarFondo({ action: 'registrar', registro: rg }, function (rs) {
+        var res = rs[0] || {};
+        if (res.registro) S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === rg.FECHA && y.ID_PLAN === rg.ID_PLAN); }).concat([res.registro]);
+      }, function () { S.data.registro = antesH; render(); });
       return;
     }
     if ((b = t.closest('[data-rpe-rap]'))) {   // v0.34 · RPE del bloque: un toque y se guarda (como en la app de Gabi)

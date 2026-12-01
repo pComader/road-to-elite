@@ -11,7 +11,7 @@
     }
     var R = S.aprR = S.aprR || {};
     html += '<div class="hint">Cada domingo comparo la semana que te propuse con la que hiciste. Tus respuestas pesan más que lo que yo observo: «solo esta vez» borra lo observado; «siempre» lo fija. Contesta todas y pulsa guardar.</div>';
-    var totalDn = A.total != null ? A.total : A.preguntas.length;   // v0.40 · DNPM261205: se ven las 5 más importantes
+    var totalDn = A.total != null ? A.total : A.preguntas.length;   // v0.41 · DNPM261205: se ven las 5 más importantes
     html += '<h3 class="sec-t">Deathnote · ' + totalDn + ' pendientes</h3>';
     if (totalDn > A.preguntas.length) html += '<div class="hint">Ves las ' + A.preguntas.length + ' más importantes. Al guardar salen las siguientes.</div>';
     if (!A.preguntas.length) html += '<div class="hint">No hay preguntas pendientes. Llegan el domingo por la noche si has cambiado algo de lo que te propuse.</div>';

@@ -1,4 +1,4 @@
-// ===================== v0.40 · SEMANA A MANO Y MOLESTIA (DNPM261206) =====================
+// ===================== v0.41 · SEMANA A MANO Y MOLESTIA (DNPM261206) =====================
 /*
  * (a) Semana a mano: marca MANUAL = «Sí» en APP · SEMANAS (por lunes). Con la marca, «Cargar extras» (generar_extras / extras_previa) se bloquea.
  *     El flag llega al front en semana.conf.MANUAL (conf = fila de APP · SEMANAS).

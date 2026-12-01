@@ -289,7 +289,7 @@ function conSalud_(nombre, fn) {
   try { res = fn(); } catch (e) { err = e; }
   try { saludRegistrar_(nombre, !err, err ? (err && err.message || err) : ''); } catch (e2) { Logger.log('salud: ' + e2); }
   try { invalidarSemana_(); } catch (e3) { Logger.log('invalidar: ' + e3); }
-  try { calentarSemana_(); } catch (e4) { Logger.log('calentar: ' + e4); }   // v0.40 · DNPM261202: la próxima apertura encuentra la semana ya montada
+  try { calentarSemana_(); } catch (e4) { Logger.log('calentar: ' + e4); }   // v0.41 · DNPM261202: la próxima apertura encuentra la semana ya montada
   if (err) throw err;
   return res;
 }
@@ -375,7 +375,7 @@ function invalidarSemana_() { PROPS.setProperty('rev_datos', String((parseInt(PR
 function semanaCacheada_(semana) {
   if (semana && !isoOk_(semana)) return semanaCompleta_(semana);
   var lunes = lunesDe_(semana || hoyIso_()), c = CacheService.getScriptCache(), rev = PROPS.getProperty('rev_datos') || '0';
-  // v0.40 · DNPM261202: ya no se mira la fecha de modificación del libro en Drive (cualquier escritura de una tarea horaria la cambiaba y la caché no servía nunca).
+  // v0.41 · DNPM261202: ya no se mira la fecha de modificación del libro en Drive (cualquier escritura de una tarea horaria la cambiaba y la caché no servía nunca).
   //   El Sheet sigue mandando: las ediciones a mano suben rev_datos en alEditarHoja (disparador instalado), las de la API en doPost y las de las tareas en conSalud_.
   var base = 'sem|' + lunes + '|' + hoyIso_() + '|' + rev;
   try {
@@ -398,7 +398,7 @@ function semanaCacheada_(semana) {
 }
 var SOLO_LECTURA_ = ['inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
   'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba'];
-/** v0.40 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
+/** v0.41 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
 function calentarSemana_() {
   var h = +Utilities.formatDate(new Date(), CONFIG.ZONA || 'Europe/Madrid', 'H');
   if (h < 5 || h >= 23) return;
