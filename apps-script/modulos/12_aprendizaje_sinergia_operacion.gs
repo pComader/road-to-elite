@@ -253,10 +253,31 @@ function aprendizajeSemanal(lunesRef) {
   return r.analisis + ' bloques · ' + r.cambios + ' cambios · ' + (r.preguntas + nia) + ' preguntas';
 }
 function menuAprendizaje() { var t = aprendizajeSemanal(leerConfig_().semana_bloques || ''); SpreadsheetApp.getUi().alert('Aprendizaje: ' + t + '\n\nResponde en «Road to Elite · Motor» › ' + HOJAS.APR_DN + ' o en la app › Menú › Aprendizaje.'); }
+// v0.40 · DNPM261205: las preguntas «semanal» caducan a los 7 días y la app ve como mucho DN_MAX_VISIBLES_, las más importantes primero.
+var DN_MAX_VISIBLES_ = 5, DN_CADUCA_DIAS_ = 7;
+/** Prioridad (menor = antes): propuestas de impacto/prioridad alta → resto de propuestas → IA → semanales; dentro, la más reciente primero. */
+function dnPrioridad_(r) {
+  var t = String(r.TIPO || ''), q = String(r.PREGUNTA || '');
+  if (t === 'propuesta') return /Impacto: alto|Prioridad alta/i.test(q) ? 0 : 1;
+  return t === 'ia' ? 2 : 3;
+}
+function dnCaducar_(dn) {
+  var lim = sumarDias(hoyIso_(), -DN_CADUCA_DIAS_), n = 0;
+  dn.forEach(function (r) {
+    if (r.ESTADO === 'PENDIENTE' && String(r.TIPO || '') === 'semanal' && celdaIso_(r.LUNES) && celdaIso_(r.LUNES) < lim) {
+      actualizarFila_(HOJAS.APR_DN, r._fila, { ESTADO: 'CADUCADA' }); r.ESTADO = 'CADUCADA'; n++;
+    }
+  });
+  if (n) MEMO = null;
+  return n;
+}
 function datosAprendizaje_() {
   procesarDeathnote_();
   var dn = listar_(HOJAS.APR_DN);
-  return { preguntas: dn.filter(function (r) { return r.ESTADO === 'PENDIENTE'; }).map(function (r) { return { id: r.ID, lunes: celdaIso_(r.LUNES), bloque: r.BLOQUE, tipo: r.TIPO, pregunta: r.PREGUNTA, opciones: String(r.OPCIONES || '').split(' | ').filter(Boolean) }; }),
+  try { dnCaducar_(dn); } catch (eC) { Logger.log('Deathnote · caducar: ' + eC); }
+  var pend = dn.filter(function (r) { return r.ESTADO === 'PENDIENTE'; })
+    .sort(function (a, b) { return dnPrioridad_(a) - dnPrioridad_(b) || (celdaIso_(b.LUNES) > celdaIso_(a.LUNES) ? 1 : celdaIso_(b.LUNES) < celdaIso_(a.LUNES) ? -1 : 0) || (a._fila - b._fila); });
+  return { total: pend.length, preguntas: pend.slice(0, DN_MAX_VISIBLES_).map(function (r) { return { id: r.ID, lunes: celdaIso_(r.LUNES), bloque: r.BLOQUE, tipo: r.TIPO, pregunta: r.PREGUNTA, opciones: String(r.OPCIONES || '').split(' | ').filter(Boolean) }; }),
     contestadas: dn.filter(function (r) { return r.ESTADO === 'APLICADA'; }).length,
     reglas: listar_(HOJAS.APR_REG).map(function (r) { var pe = parseFloat(String(r.PESO).replace(',', '.')) || 0; return { clave: r.CLAVE, texto: r.TEXTO, peso: pe, n: +r.EVIDENCIAS || 0, origen: r.ORIGEN, activa: r.ACTIVA !== 'No', firme: r.ACTIVA !== 'No' && (Math.abs(pe) >= UMBRAL_REGLA_ || r.TIPO === 'NOTA') }; }).sort(function (a, b) { return Math.abs(b.peso) - Math.abs(a.peso); }).slice(0, 80),
     texto: reglasAprendidasTexto_(40) };

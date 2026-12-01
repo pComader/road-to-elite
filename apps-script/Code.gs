@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.39.0',
+  VERSION: '0.40.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -83,6 +83,7 @@ function accion_(a, body, user) {
     switch (a) {
       case 'inicio':     return json_({ ok: true, email: user.email, config: leerConfig_(), semana: semanaCacheada_(body.semana) });
       case 'semana':     return json_({ ok: true, semana: semanaCacheada_(body.semana) });
+      case 'arranque':   return json_(arranque_(body, user));   // v0.40 · DNPM261201: una sola llamada al abrir (config + semana + avisos de Gabi + marcas)
       case 'registrar':  var rgo = guardarRegistro_(body.registro || {}); try { gabiTrasRegistro_(rgo); } catch (eG) { Logger.log('Sync Gabi · registro: ' + eG); } return json_({ ok: true, registro: rgo });
       case 'registro_borrar': borrarRegistro_(body.registro || {}); return json_({ ok: true });
       case 'marcas':     var mkL = listar_(HOJAS.MARCAS); return json_({ ok: true, marcas: mkL, vigentes: marcasVigentes_(mkL), pctBloque: listaPctBloque_() });   // v0.36 · RM vigente = el más reciente
@@ -147,11 +148,11 @@ function accion_(a, body, user) {
                          actualizarFila_(HOJAS.PENDIENTES, pd._fila, { ESTADO: body.estado }); return json_({ ok: true, pendientes: pendientesAbiertos_() });
       // --- v0.9: Fabrik en el plan, extras automáticos, hoja de la semana, refuerzos, notas, WODs, avisos ---
       case 'cargar_fabrik': var rf = cargarFabrikSemana_(body.lunes); if (rf && rf.ok) inicioTras_(body.lunes); return json_({ ok: true, carga: rf, semana: semanaCompleta_(body.ver || body.lunes) });
-      case 'extras_previa': if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); return json_(previaExtras_(body));
+      case 'extras_previa': if (semanaManual_(body.lunes)) return json_(errSemanaManual_()); if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); return json_(previaExtras_(body));
       case 'config_set': if (['endurance_manana'].indexOf(body.clave) < 0) throw new Error('clave_no_permitida');
                          ponerConfig_(body.clave, body.valor ? 'Sí' : 'No', 'Endurance de mañana: la Z2 (carrera/erg) solo por la mañana; el domingo de comodín (Sí/No, también desde aquí)');
                          return json_({ ok: true, config: leerConfig_() });
-      case 'generar_extras': if (body.dobles != null) guardarDobles_(body); if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); var rg = generarExtras_(body.lunes, { dias: body.dias, descanso: body.descanso, resto: body.resto, reabrir: body.reabrir }); if (body.deseo) { try { rg.medida = extraADeseo_(body.lunes, String(body.deseo).slice(0, 300)); if (rg.medida.ok) rg.resumen = (rg.resumen || '') + ' · + metcon a medida (' + rg.medida.dia.toLowerCase() + ' ' + rg.medida.turno + ')'; } catch (e) { rg.medida = { ok: false, avisos: [String(e && e.message || e)] }; } } if (body.aprobar) { try { rg.aprobados = aprobarPlanSemana_(body.lunes); } catch (e) { rg.aprobarError = String(e && e.message || e); } } refrescarResumen_(); MEMO = null; inicioTras_(body.lunes); return json_({ ok: true, extras: rg, semana: semanaCompleta_(body.ver || body.lunes) });
+      case 'generar_extras': if (semanaManual_(body.lunes)) return json_(errSemanaManual_()); if (body.dobles != null) guardarDobles_(body); if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); var rg = generarExtras_(body.lunes, { dias: body.dias, descanso: body.descanso, resto: body.resto, reabrir: body.reabrir }); if (body.deseo) { try { rg.medida = extraADeseo_(body.lunes, String(body.deseo).slice(0, 300)); if (rg.medida.ok) rg.resumen = (rg.resumen || '') + ' · + metcon a medida (' + rg.medida.dia.toLowerCase() + ' ' + rg.medida.turno + ')'; } catch (e) { rg.medida = { ok: false, avisos: [String(e && e.message || e)] }; } } if (body.aprobar) { try { rg.aprobados = aprobarPlanSemana_(body.lunes); } catch (e) { rg.aprobarError = String(e && e.message || e); } } refrescarResumen_(); MEMO = null; inicioTras_(body.lunes); return json_({ ok: true, extras: rg, semana: semanaCompleta_(body.ver || body.lunes) });
       case 'posicion':   return json_({ ok: true, posicion: conMemo_(function () { return posicionOptima_(body); }) });
       case 'bloque_editar': editarBloque_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
       case 'intercambiar': intercambiarBloques_(body.a, body.b); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
@@ -181,8 +182,10 @@ function accion_(a, body, user) {
       case 'salud': return json_({ ok: true, salud: saludEstado_() });
       case 'sueno':      return json_({ ok: true, sueno: suenoGuardar_(body) });   // v0.36 · DN-27-55 · sueño ≥8 h (21_pendientes_v036.gs)
       case 'feedback_extra': var fxr = feedbackExtra_(body); return json_({ ok: true, registro: fxr, pool: POOL_SUG_ });
-      case 'registrar_dia': var nRd = registrarDia_(body.iso); return json_({ ok: true, n: nRd, semana: semanaCompleta_(body.iso) });
+      case 'registrar_dia': var nRd = registrarDia_(body.iso, { hechos: body.hechos, no: body.no, rpe: body.rpe }); return json_({ ok: true, n: nRd, semana: semanaCompleta_(body.iso) });
       case 'regla_activa': reglaActiva_(body.clave, !!body.activa); return json_(Object.assign({ ok: true }, datosAprendizaje_()));
+      case 'semana_manual': semanaManualGuardar_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver || body.lunes) });
+      case 'molestia': var rm = molestia_(body); if (!body.simular) rm.semana = semanaCompleta_(body.ver); return json_(rm);
       case 'lesion_zonas': return json_({ ok: true, zonas: ZONAS_LESION_ });
       case 'competis': return json_({ ok: true, competis: listaCompetisApp_(), copia: leerConfig_().competis_copia || '' });
       case 'competi_seguir': seguirCompeti_(body); return json_({ ok: true, competis: listaCompetisApp_(), preguntas: preguntasCompetis_() });
@@ -222,6 +225,14 @@ function accion_(a, body, user) {
     }
     return json_({ ok: false, error: 'accion_desconocida' });
   }
+}
+
+/** v0.40 · DNPM261201: todo lo que la app necesita al abrir, en una llamada. Cada parte opcional falla sola sin tumbar el arranque. */
+function arranque_(body, user) {
+  var res = { ok: true, email: user.email, config: leerConfig_(), semana: semanaCacheada_(body.semana) };
+  try { res.gabi = avisosGabiApi_(); } catch (e) { Logger.log('arranque · avisos Gabi: ' + e); }
+  try { var mk = listar_(HOJAS.MARCAS); res.marcas = mk; res.vigentes = marcasVigentes_(mk); res.pctBloque = listaPctBloque_(); } catch (e2) { Logger.log('arranque · marcas: ' + e2); }
+  return res;
 }
 
 function json_(o) {
@@ -5711,29 +5722,85 @@ function sembrarMotorWods_() {
 var GEMINI_GRATIS_ = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 var GEMINI_DEF_ = GEMINI_GRATIS_[0];
 function geminiModelo_() { var m = String(leerConfig_().gemini_modelo || '').trim(); return !m || /^gemini-2\./.test(m) ? GEMINI_DEF_ : m; }
-/** Devuelve { ok, texto, modelo, code, error }. maxTok = tokens de salida. */
+/** ¿Error transitorio (merece reintento y, si persiste, otro modelo)? code 0 = fallo de red. */
+function geminiTransitorio_(code) { return code === 0 || code === 429 || code === 500 || code === 502 || code === 503 || code === 504; }
+/**
+ * Devuelve { ok, texto, modelo, code, error }. maxTok = tokens de salida.
+ * v0.21.3 · ante 429/5xx/red reintenta 2 veces (espera 2 s y 5 s; presupuesto total <= 15 s por llamada); si sigue fallando pasa al siguiente
+ * modelo gratuito SIN tocar CONFIG › gemini_modelo (solo se cambia de forma permanente cuando el modelo ya no existe). 400/401/403 no se reintentan.
+ */
 function geminiLlamar_(prompt, maxTok, temp) {
   var key = PROPS.getProperty('GEMINI_KEY');
   if (!key) return { ok: false, error: 'sin clave (Propiedades del script › GEMINI_KEY)' };
   var actual = geminiModelo_(), lista = [actual].concat(GEMINI_GRATIS_.filter(function (m) { return m !== actual; })), ult = null;
+  var esperas = [2000, 5000], gastado = 0, desaparecido = false, fallos = 0;
   for (var i = 0; i < lista.length; i++) {
     var modelo = lista[i], gen = { temperature: temp == null ? 0.4 : temp, maxOutputTokens: (maxTok || 1500) * (/^gemini-2\.5/.test(modelo) ? 1 : 3) };
     if (/^gemini-2\.5-flash/.test(modelo)) gen.thinkingConfig = { thinkingBudget: 0 };
-    var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent', {
-      method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
-      payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gen }) });
-    var code = res.getResponseCode(), body = res.getContentText();
+    var code = 0, body = '', intento = 0;
+    while (true) {
+      try {
+        var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent', {
+          method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
+          payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gen }) });
+        code = res.getResponseCode(); body = res.getContentText();
+      } catch (eNet) { code = 0; body = String(eNet && eNet.message || eNet); }
+      if (code === 200 || !geminiTransitorio_(code) || intento >= esperas.length || gastado + esperas[intento] > 15000) break;
+      Utilities.sleep(esperas[intento]); gastado += esperas[intento]; intento++;
+    }
     if (code === 200) {
       var j = JSON.parse(body), txt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
-      if (modelo !== String(leerConfig_().gemini_modelo || '').trim()) ponerConfig_('gemini_modelo', modelo, 'Modelo de Gemini (nivel gratuito). Si deja de existir, el servidor pasa solo al siguiente gratuito: ' + GEMINI_GRATIS_.join(' → '));
+      if (desaparecido && modelo !== String(leerConfig_().gemini_modelo || '').trim()) ponerConfig_('gemini_modelo', modelo, 'Modelo de Gemini (nivel gratuito). Si deja de existir, el servidor pasa solo al siguiente gratuito: ' + GEMINI_GRATIS_.join(' → '));
+      if (fallos) { try { ponerConfig_('gemini_ultimo_ok', hoyTxt_() + ' · ' + modelo, 'Último éxito de Gemini tras algún fallo (fecha · modelo que respondió)'); } catch (eOk) {} }
       return { ok: true, texto: txt, modelo: modelo, code: 200 };
     }
-    ult = { ok: false, code: code, modelo: modelo, error: 'HTTP ' + code + ' · ' + body.slice(0, 300) };
-    // solo se cambia de modelo si este ya no existe / no está disponible; con 429 (cuota) o 5xx se para y se reintenta otro día
-    if (!(code === 404 || (code === 400 && /not (found|supported|available)|no longer|deprecat|unsupported model/i.test(body)) || (code === 403 && /not available|access/i.test(body)))) break;
+    fallos++;
+    ult = { ok: false, code: code, modelo: modelo, error: (code ? 'HTTP ' + code : 'red') + ' · ' + body.slice(0, 300) };
+    var noExiste = code === 404 || (code === 400 && /not (found|supported|available)|no longer|deprecat|unsupported model/i.test(body)) || (code === 403 && /not available|access/i.test(body));
+    if (noExiste) desaparecido = true;
+    // se pasa al siguiente modelo si este no existe o sigue saturado/caído tras los reintentos; 400/401/403 (clave, petición) cortan
+    if (!(noExiste || geminiTransitorio_(code))) break;
   }
   ponerConfig_('gemini_ultimo_error', hoyTxt_() + ' · ' + ult.modelo + ' · ' + ult.error, 'Último error de Gemini (lo lee Claude)');
   return ult;
+}
+
+// ---------- v0.21.3 · cola de tareas con Gemini que fallaron del todo (se reintentan de madrugada) ----------
+/** Anota {tarea, arg, t} en la propiedad 'gemini_pendientes' (máx. 20, sin duplicados tarea+arg). */
+function geminiPendiente_(tarea, arg) {
+  try {
+    var q = []; try { q = JSON.parse(PROPS.getProperty('gemini_pendientes') || '[]') || []; } catch (e) { q = []; }
+    arg = String(arg || '');
+    if (q.some(function (x) { return x.tarea === tarea && String(x.arg) === arg; })) return;
+    q.push({ tarea: tarea, arg: arg, t: ahora_() });
+    PROPS.setProperty('gemini_pendientes', JSON.stringify(q.slice(-20)));
+  } catch (e) { Logger.log('gemini_pendientes: ' + e); }
+}
+/** Reintenta lo pendiente (feedback semanal, informe mensual). Lo que vuelva a fallar se vuelve a anotar solo. Devuelve un texto-resumen. */
+function geminiReintentarPendientes() {
+  var q = []; try { q = JSON.parse(PROPS.getProperty('gemini_pendientes') || '[]') || []; } catch (e) { q = []; }
+  if (!q.length) return 'nada';
+  if (!PROPS.getProperty('GEMINI_KEY')) return 'sin clave';
+  PROPS.setProperty('gemini_pendientes', '[]');
+  var ok = 0, mal = 0;
+  q.forEach(function (x) {
+    try {
+      if (x.tarea === 'feedback_semana' && typeof inicioFeedbackSemana_ === 'function') {
+        var l = lunesDe_(x.arg), r = inicioFeedbackSemana_(l);
+        if (r && r.modelo && r.modelo !== 'sin IA') {
+          try { inicioPintarFeedback_(l, r); } catch (eP) {}
+          var mes = 'semana ' + l, fila = listar_(HOJAS.INFORMES).filter(function (z) { return String(z.MES) === mes; })[0];
+          if (fila) actualizarFila_(HOJAS.INFORMES, fila._fila, { TEXTO: String(r.texto).slice(0, 40000), MODELO: r.modelo });
+          ok++;
+        } else mal++;
+      } else if (x.tarea === 'informe_mensual' && typeof informeMensual_ === 'function') {
+        var ant = listar_(HOJAS.INFORMES).filter(function (z) { return String(z.MES) === String(x.arg) && z.MODELO === 'sin IA'; })[0];
+        var inf = informeMensual_({ reintento: true });
+        if (inf && inf.modelo && inf.modelo !== 'sin IA') { if (ant) actualizarFila_(HOJAS.INFORMES, ant._fila, { TEXTO: String(inf.texto).slice(0, 40000), MODELO: inf.modelo }); ok++; } else mal++;
+      }
+    } catch (e) { mal++; geminiPendiente_(x.tarea, x.arg); }
+  });
+  return ok + ' resueltos · ' + mal + ' siguen sin IA';
 }
 
 // ---------- 4 · Gemini: explicación científica de los WODs sin CIENCIA ----------
@@ -5765,6 +5832,7 @@ function motorDiario_sin_() {
   try { est.push('nuevos ' + alimentarMotor_(2)); } catch (e) { est.push('alimentar FALLO ' + e); }
   try { est.push('reanalizados ' + reanalizarMotor_()); } catch (e) { est.push('reanalizar FALLO ' + e); }
   try { est.push('Gemini ' + geminiExplicar_(8)); } catch (e) { est.push('Gemini FALLO ' + String(e).slice(0, 120)); }
+  try { var gp = geminiReintentarPendientes(); if (gp !== 'nada') est.push('Gemini pendientes ' + gp); } catch (e) { est.push('Gemini pendientes FALLO ' + String(e).slice(0, 80)); }
   try { est.push('JSON ' + exportarBdJson_().wods + ' WODs'); } catch (e) { est.push('JSON FALLO ' + String(e).slice(0, 120)); }
   try { avisarCompetis_(); } catch (e) { est.push('competis FALLO ' + String(e).slice(0, 80)); }
   try { est.push('pendientes caducados ' + caducarPendientes_()); } catch (e) { est.push('pendientes FALLO ' + String(e).slice(0, 80)); }
@@ -7392,10 +7460,31 @@ function aprendizajeSemanal(lunesRef) {
   return r.analisis + ' bloques · ' + r.cambios + ' cambios · ' + (r.preguntas + nia) + ' preguntas';
 }
 function menuAprendizaje() { var t = aprendizajeSemanal(leerConfig_().semana_bloques || ''); SpreadsheetApp.getUi().alert('Aprendizaje: ' + t + '\n\nResponde en «Road to Elite · Motor» › ' + HOJAS.APR_DN + ' o en la app › Menú › Aprendizaje.'); }
+// v0.40 · DNPM261205: las preguntas «semanal» caducan a los 7 días y la app ve como mucho DN_MAX_VISIBLES_, las más importantes primero.
+var DN_MAX_VISIBLES_ = 5, DN_CADUCA_DIAS_ = 7;
+/** Prioridad (menor = antes): propuestas de impacto/prioridad alta → resto de propuestas → IA → semanales; dentro, la más reciente primero. */
+function dnPrioridad_(r) {
+  var t = String(r.TIPO || ''), q = String(r.PREGUNTA || '');
+  if (t === 'propuesta') return /Impacto: alto|Prioridad alta/i.test(q) ? 0 : 1;
+  return t === 'ia' ? 2 : 3;
+}
+function dnCaducar_(dn) {
+  var lim = sumarDias(hoyIso_(), -DN_CADUCA_DIAS_), n = 0;
+  dn.forEach(function (r) {
+    if (r.ESTADO === 'PENDIENTE' && String(r.TIPO || '') === 'semanal' && celdaIso_(r.LUNES) && celdaIso_(r.LUNES) < lim) {
+      actualizarFila_(HOJAS.APR_DN, r._fila, { ESTADO: 'CADUCADA' }); r.ESTADO = 'CADUCADA'; n++;
+    }
+  });
+  if (n) MEMO = null;
+  return n;
+}
 function datosAprendizaje_() {
   procesarDeathnote_();
   var dn = listar_(HOJAS.APR_DN);
-  return { preguntas: dn.filter(function (r) { return r.ESTADO === 'PENDIENTE'; }).map(function (r) { return { id: r.ID, lunes: celdaIso_(r.LUNES), bloque: r.BLOQUE, tipo: r.TIPO, pregunta: r.PREGUNTA, opciones: String(r.OPCIONES || '').split(' | ').filter(Boolean) }; }),
+  try { dnCaducar_(dn); } catch (eC) { Logger.log('Deathnote · caducar: ' + eC); }
+  var pend = dn.filter(function (r) { return r.ESTADO === 'PENDIENTE'; })
+    .sort(function (a, b) { return dnPrioridad_(a) - dnPrioridad_(b) || (celdaIso_(b.LUNES) > celdaIso_(a.LUNES) ? 1 : celdaIso_(b.LUNES) < celdaIso_(a.LUNES) ? -1 : 0) || (a._fila - b._fila); });
+  return { total: pend.length, preguntas: pend.slice(0, DN_MAX_VISIBLES_).map(function (r) { return { id: r.ID, lunes: celdaIso_(r.LUNES), bloque: r.BLOQUE, tipo: r.TIPO, pregunta: r.PREGUNTA, opciones: String(r.OPCIONES || '').split(' | ').filter(Boolean) }; }),
     contestadas: dn.filter(function (r) { return r.ESTADO === 'APLICADA'; }).length,
     reglas: listar_(HOJAS.APR_REG).map(function (r) { var pe = parseFloat(String(r.PESO).replace(',', '.')) || 0; return { clave: r.CLAVE, texto: r.TEXTO, peso: pe, n: +r.EVIDENCIAS || 0, origen: r.ORIGEN, activa: r.ACTIVA !== 'No', firme: r.ACTIVA !== 'No' && (Math.abs(pe) >= UMBRAL_REGLA_ || r.TIPO === 'NOTA') }; }).sort(function (a, b) { return Math.abs(b.peso) - Math.abs(a.peso); }).slice(0, 80),
     texto: reglasAprendidasTexto_(40) };
@@ -7994,11 +8083,27 @@ function feedbackExtra_(b) {
   return guardarRegistro_(o);
 }
 /** «Todo hecho como estaba»: todos los bloques del día sin registro pasan a hechos de una vez. */
-function registrarDia_(iso) {
+/**
+ * «Todo hecho» / v0.40 «Cerrar día» (DNPM261203). opts (opcional):
+ *  · hechos: [ID_PLAN] → solo esos se marcan hechos (si falta: todos los PROGRAMADO sin registro del día).
+ *  · no: [ID_PLAN] → se registran como NO hechos (HECHO «No»), para que el aprendizaje sepa qué se saltó.
+ *  · rpe: 1–10 → RPE de la sesión para los hechos.
+ *  Los bloques «para la clase» (ORIGEN CLASE) no se registran nunca.
+ */
+function registrarDia_(iso, opts) {
+  opts = opts || {};
   iso = celdaIso_(iso) || hoyIso_(); if (iso > hoyIso_()) throw new Error('fecha_futura');
+  var lista = function (v) { return Array.isArray(v) ? v.map(String).slice(0, 60) : null; };
+  var hechos = lista(opts.hechos), no = lista(opts.no) || [], rpe = Math.round(Number(opts.rpe));
+  if (!(rpe >= 1 && rpe <= 10)) rpe = '';
   var reg = {}; listar_(HOJAS.REGISTRO).forEach(function (r) { if (r.ID_PLAN && celdaIso_(r.FECHA) === iso) reg[r.ID_PLAN] = 1; });
-  var nuevas = listar_(HOJAS.PLAN).filter(function (r) { return celdaIso_(r.FECHA) === iso && r.ESTADO === 'PROGRAMADO' && !reg[r.ID]; })
-    .map(function (r) { return { FECHA: isoAFecha(iso), ID_PLAN: r.ID, BLOQUE: r['TÍTULO'] || r.BLOQUE || '', HECHO: 'Sí', NOTAS: 'Todo hecho (un toque)', REGISTRADO: ahora_() }; });
+  var nuevas = listar_(HOJAS.PLAN).filter(function (r) { return celdaIso_(r.FECHA) === iso && r.ESTADO === 'PROGRAMADO' && !reg[r.ID] && String(r.ORIGEN || '') !== 'CLASE'; })
+    .filter(function (r) { return !hechos || hechos.indexOf(String(r.ID)) >= 0 || no.indexOf(String(r.ID)) >= 0; })
+    .map(function (r) {
+      var esNo = no.indexOf(String(r.ID)) >= 0;
+      return { FECHA: isoAFecha(iso), ID_PLAN: r.ID, BLOQUE: r['TÍTULO'] || r.BLOQUE || '', HECHO: esNo ? 'No' : 'Sí', RPE: esNo ? '' : rpe,
+        NOTAS: esNo ? 'No hecho (cerrar día)' : (hechos ? 'Cerrar día' : 'Todo hecho (un toque)'), REGISTRADO: ahora_() };
+    });
   if (nuevas.length) { bloqueo_(function () { filasEnHoja_(HOJAS.REGISTRO, nuevas); }); MEMO = null; }
   return nuevas.length;
 }
@@ -9808,7 +9913,7 @@ function instalarDisparadorLunes_() {
   return reintentar_(function () { return ScriptApp.newTrigger('resumenLunes').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).nearMinute(0).inTimezone(CONFIG.ZONA).create(); }, 'disparador resumenLunes');
 }
 /** Informe mensual con Gemini (gratis): qué mejoró, qué se estancó y 3 ajustes. Lo guarda en Motor › INFORMES. */
-function informeMensual_() {
+function informeMensual_(opts) {
   var hoy = hoyIso_(), partes = [];
   if (typeof rendimiento_ === 'function') { try { partes.push('RENDIMIENTO (indicadores):\n' + JSON.stringify(rendimiento_()).slice(0, 3500)); } catch (e) {} }
   if (typeof residuo_ === 'function') { try { partes.push('RESIDUO (lo que no se cubre):\n' + JSON.stringify(residuo_()).slice(0, 2500)); } catch (e) {} }
@@ -9824,9 +9929,10 @@ function informeMensual_() {
   } catch (e) { g = { ok: false, error: String(e && e.message || e) }; }
   if (g && g.ok && String(g.texto || '').trim()) { texto = String(g.texto).replace(/[*#`]/g, '').trim(); modelo = g.modelo || 'Gemini'; }
   else texto = 'Informe sin IA (Gemini no ha respondido' + (g && g.error ? ': ' + String(g.error).slice(0, 120) : '') + '). Datos en bruto del mes:\n\n' + datos;
-  anadirFila_(HOJAS.INFORMES, { FECHA: isoAFecha(hoy), MES: hoy.slice(0, 7), TEXTO: texto.slice(0, 40000), MODELO: modelo });
+  if (modelo === 'sin IA' && g && !g.ok && typeof geminiPendiente_ === 'function' && !/sin clave/.test(String(g.error || ''))) geminiPendiente_('informe_mensual', hoy.slice(0, 7));
+  if (!(opts && opts.reintento && modelo === 'sin IA')) anadirFila_(HOJAS.INFORMES, { FECHA: isoAFecha(hoy), MES: hoy.slice(0, 7), TEXTO: texto.slice(0, 40000), MODELO: modelo });
   MEMO = null;
-  return { fecha: hoy, texto: texto };
+  return { fecha: hoy, texto: texto, modelo: modelo };
 }
 
 // ===================== 3 · SALUD DE LAS TAREAS AUTOMÁTICAS =====================
@@ -9844,6 +9950,7 @@ function conSalud_(nombre, fn) {
   try { res = fn(); } catch (e) { err = e; }
   try { saludRegistrar_(nombre, !err, err ? (err && err.message || err) : ''); } catch (e2) { Logger.log('salud: ' + e2); }
   try { invalidarSemana_(); } catch (e3) { Logger.log('invalidar: ' + e3); }
+  try { calentarSemana_(); } catch (e4) { Logger.log('calentar: ' + e4); }   // v0.40 · DNPM261202: la próxima apertura encuentra la semana ya montada
   if (err) throw err;
   return res;
 }
@@ -9929,8 +10036,8 @@ function invalidarSemana_() { PROPS.setProperty('rev_datos', String((parseInt(PR
 function semanaCacheada_(semana) {
   if (semana && !isoOk_(semana)) return semanaCompleta_(semana);
   var lunes = lunesDe_(semana || hoyIso_()), c = CacheService.getScriptCache(), rev = PROPS.getProperty('rev_datos') || '0';
-  // v0.31.1 · el Sheet manda: cualquier cambio en el libro (a mano, por la API o desde otro sitio) invalida la caché de la app
-  try { rev += '.' + DriveApp.getFileById(miLibro_().getId()).getLastUpdated().getTime(); } catch (eLu) {}
+  // v0.40 · DNPM261202: ya no se mira la fecha de modificación del libro en Drive (cualquier escritura de una tarea horaria la cambiaba y la caché no servía nunca).
+  //   El Sheet sigue mandando: las ediciones a mano suben rev_datos en alEditarHoja (disparador instalado), las de la API en doPost y las de las tareas en conSalud_.
   var base = 'sem|' + lunes + '|' + hoyIso_() + '|' + rev;
   try {
     var n = parseInt(c.get(base + '|n'), 10);
@@ -9950,8 +10057,15 @@ function semanaCacheada_(semana) {
   });
   return res;
 }
-var SOLO_LECTURA_ = ['inicio', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
+var SOLO_LECTURA_ = ['inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
   'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba'];
+/** v0.40 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
+function calentarSemana_() {
+  var h = +Utilities.formatDate(new Date(), CONFIG.ZONA || 'Europe/Madrid', 'H');
+  if (h < 5 || h >= 23) return;
+  semanaCacheada_(null);
+  var dow = new Date().getDay(); if (dow === 0 || dow === 6) semanaCacheada_(sumarDias(lunesDe_(hoyIso_()), 7));
+}
 function esSoloLectura_(accion) { return SOLO_LECTURA_.indexOf(String(accion)) >= 0; }
 
 // ---- c · escrituras por lotes ----
@@ -11431,7 +11545,9 @@ function usoMensual() {
   });
   var porUso = function (a, b) { return (c30[b] || 0) - (c30[a] || 0) || (a < b ? -1 : 1); };
   var claves = function (pref, mapa) { return Object.keys(mapa).filter(function (k) { return k.indexOf(pref) === 0; }); };
-  var orden = claves('menu:', c30).sort(porUso).map(function (k) { return k.slice(5); });
+  // v0.40 · DNPM261204: con menos de 30 días de datos no se reordena (orden vacío = la app deja el orden de siempre, con sus grupos)
+  var pocos = !desde || desde > l30;
+  var orden = pocos ? [] : claves('menu:', c30).sort(porUso).map(function (k) { return k.slice(5); });
   var act60 = claves('menu:', c60).map(function (k) { return k.slice(5); });
   ponerConfig_('menu_orden', JSON.stringify({ t: hoy, desde: desde, orden: orden, act60: act60 }),
     'Orden del menú por uso (lo calcula usoMensual el día 1): desde = primer día con datos; orden = por uso en 30 días; act60 = con uso en 60 días');
@@ -11441,7 +11557,8 @@ function usoMensual() {
   };
   var texto = 'USO DE LA APP · 30 días hasta ' + isoAFecha(hoy) + (desde ? ' (datos desde ' + isoAFecha(desde) + ')' : ' (aún sin datos)') + '\n' +
     lista('menu:', 'Menú') + '\n' + lista('barra:', 'Barra inferior') + '\n' + lista('herr:', 'Herramientas') + '\n' +
-    'Con uso en 60 días: ' + (act60.length ? act60.join(', ') : 'nada') + '. Orden guardado en APP · CONFIG › menu_orden.';
+    'Con uso en 60 días: ' + (act60.length ? act60.join(', ') : 'nada') + '. ' + (pocos ? 'Menos de 30 días de datos: el menú mantiene el orden de siempre.' : 'Orden guardado en APP · CONFIG › menu_orden.') + '\n' +
+    lista('app:', 'Aperturas') + '\n' + lista('vista:', 'Vistas');
   var ya = listar_(HOJAS.INFORMES).filter(function (r) { return String(r.MODELO || '') === 'uso' && celdaIso_(r.FECHA) === hoy; })[0];
   if (ya) actualizarFila_(HOJAS.INFORMES, ya._fila, { TEXTO: texto });
   else anadirFila_(HOJAS.INFORMES, { FECHA: isoAFecha(hoy), MES: hoy.slice(0, 7), TEXTO: texto, MODELO: 'uso' });
@@ -11997,7 +12114,7 @@ function inicioFeedbackSemana_(lunes, opts) {
     } catch (e) { g = { ok: false }; }
   }
   if (g && g.ok && String(g.texto || '').trim()) { texto = String(g.texto).replace(/[*#`]/g, '').replace(/\s*\n\s*/g, ' ').trim(); modelo = g.modelo || 'Gemini'; }
-  else texto = 'Resumen sin IA: ' + num;
+  else { texto = 'Resumen sin IA: ' + num; if (g && !g.ok && typeof geminiPendiente_ === 'function' && !/sin clave/.test(String(g.error || ''))) geminiPendiente_('feedback_semana', lunes); }
   var rec = { t: ahora_(), texto: texto.slice(0, 1500), modelo: modelo };
   MEMO = null;
   ponerConfig_('inicio_feedback_' + lunes, JSON.stringify(rec), 'Feedback semanal (INICIO y Motor › INFORMES)');
@@ -13751,4 +13868,89 @@ function dsInicioFilas_(S) {
       est2: (sem[c.semaforo] || '') + ' ' + c.prog + '/' + c.min + ' · ' + Math.round(c.pProg * 100) + ' %', cubierta: c.pProg >= 1, orden: 0 });
   });
   return out;
+}
+// ===================== v0.40 · SEMANA A MANO Y MOLESTIA (DNPM261206) =====================
+/*
+ * (a) Semana a mano: marca MANUAL = «Sí» en APP · SEMANAS (por lunes). Con la marca, «Cargar extras» (generar_extras / extras_previa) se bloquea.
+ *     El flag llega al front en semana.conf.MANUAL (conf = fila de APP · SEMANAS).
+ * (b) Molestia: pasa a APP · PENDIENTES los bloques NO Fabrik y NO clase (PROGRAMADO/BORRADOR) que cargan una zona, entre dos fechas.
+ *     Criterio: palabras clave por zona (mapa MOLESTIA_CLAVES_, alineado con los movimientos de LESIONES_BASE_ del modo lesión).
+ *     Devuelve además una propuesta de agrupación para la semana siguiente (solo texto; no programa nada).
+ */
+ESQUEMA['APP · SEMANAS'].cab.push('MANUAL'); ESQUEMA['APP · SEMANAS'].anchos.push(70);
+
+var MOLESTIA_CLAVES_ = {
+  'HOMBRO': 'HSPU|HANDSTAND|PINO|HSW|WALL WALK|PRESS|JERK|STOH|SNATCH|OVERHEAD|\\bOHS\\b|THRUSTER|WALL BALL|MUSCLE.?UP|\\bBMU\\b|\\bRMU\\b|DIPS|KIPPING|PULL.?UP|CHEST TO BAR|\\bC2B\\b|CUERDA|ROPE|LEGLESS',
+  'CODO / MUÑECA': 'PULL.?UP|CHEST TO BAR|\\bC2B\\b|T2B|TOES TO BAR|MUSCLE.?UP|ROPE|CUERDA|FARMER|FRONT SQUAT|THRUSTER|CLEAN|FRONT RACK|PUSH.?UP|HSPU|DIPS|BURPEE|HANDSTAND|WALL WALK',
+  'LUMBAR': 'DEADLIFT|PESO MUERTO|\\bRDL\\b|SWING|GOOD MORNING|CLEAN|SNATCH|\\bGHD\\b|T2B|TOES TO BAR|V-?UPS|SIT-?UPS|BOX JUMP|DOUBLE UNDER|\\bRUN\\b|CARRERA|BACK SQUAT',
+  'RODILLA': 'SQUAT|SENTADILLA|LUNGE|ZANCADA|BOX JUMP|JUMP|SALTO|DOUBLE UNDER|\\bRUN\\b|CARRERA|THRUSTER|WALL BALL|BURPEE|CLEAN|SNATCH',
+  'CADERA / ISQUIOS': 'DEADLIFT|PESO MUERTO|\\bRDL\\b|SWING|SPRINT|\\bRUN\\b|CARRERA|LUNGE|ZANCADA|GOOD MORNING|CLEAN|SNATCH|SQUAT|SENTADILLA',
+  'TOBILLO / AQUILES': 'JUMP|SALTO|DOUBLE UNDER|COMBA|\\bRUN\\b|CARRERA|SPRINT|BOX|BURPEE|LUNGE|ZANCADA',
+  'CUELLO / TRAPECIO': 'HSPU|HANDSTAND|PINO|HSW|WALL WALK|CUERDA|ROPE|SNATCH|JERK|STOH|OVERHEAD|\\bOHS\\b|LEGLESS|KIPPING|PULL.?UP|C2B|CHEST TO BAR|MUSCLE.?UP|SHRUG|CLEAN|PRESS'
+};
+
+function semanaManual_(lunes) {
+  var x = filaSemana_(lunesDe_(lunes || hoyIso_()));
+  return !!x && /^(s[ií]|true|1)$/i.test(String(x.MANUAL || '').trim());
+}
+/** Respuesta estándar del bloqueo (generar_extras / extras_previa). */
+function errSemanaManual_() { return { ok: false, error: 'semana_manual', detalle: 'Semana programada a mano: «Cargar extras» bloqueado. Quita la marca para usarlo.' }; }
+
+/** Pone o quita la marca «a mano» de la semana (crea la fila de la semana si no existe). */
+function semanaManualGuardar_(b) {
+  var lunes = lunesDe_(b.lunes || hoyIso_()), v = b.activa ? 'Sí' : '';
+  asegurarColumna_(HOJAS.SEMANAS, 'MANUAL');
+  return bloqueo_(function () {
+    var x = filaSemana_(lunes);
+    if (x) actualizarFila_(HOJAS.SEMANAS, x._fila, { MANUAL: v });
+    else anadirFila_(HOJAS.SEMANAS, { LUNES: isoAFecha(lunes), ESTADO: 'Pendiente de confirmar', MANUAL: v });
+    MEMO = null; try { invalidarSemana_(); } catch (e) {}
+    return lunes;
+  });
+}
+
+function molestiaBloques_(zona, desde, hasta) {
+  var re = new RegExp(MOLESTIA_CLAVES_[zona], 'i'), vistos = {};
+  return listar_(HOJAS.PLAN).filter(function (r) {
+    var d = celdaIso_(r.FECHA), o = norm(r.ORIGEN);
+    if (!d || d < desde || d > hasta || o === 'FABRIK' || o === 'CLASE' || String(r.ID || '').indexOf('F-') === 0) return false;
+    if (!/^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO) || vistos[r.ID]) return false;
+    var m = (String(r['TÍTULO'] || '') + ' ' + String(r.CONTENIDO || '') + ' ' + String(r['CÓDIGOS'] || '')).match(re);
+    if (!m) return false;
+    vistos[r.ID] = 1; r._clave = m[0].toLowerCase(); return true;
+  });
+}
+
+/** Agrupación sugerida para la semana siguiente: por tipo de bloque. Solo texto. */
+function molestiaPropuesta_(bloques) {
+  var g = {}, ord = [];
+  bloques.forEach(function (r) {
+    var t = String(r.BLOQUE || r.ORIGEN || 'Otros').trim() || 'Otros';
+    if (!g[t]) { g[t] = []; ord.push(t); }
+    g[t].push(String(r['TÍTULO'] || r.BLOQUE || r.ID));
+  });
+  return ord.map(function (t) { return { tipo: t, bloques: g[t], sugerencia: g[t].length > 1 ? 'Juntar en una sesión de ' + t.toLowerCase() + ' (sin la carga de la zona)' : 'Colocar en un hueco libre' }; });
+}
+
+/** Acción «molestia»: {zona, desde, hasta, simular, ver}. Sin simular pasa los bloques a APP · PENDIENTES (semana destino = lunes siguiente al «hasta»). */
+function molestia_(b) {
+  var zona = String(b.zona || ''); if (!MOLESTIA_CLAVES_[zona]) throw new Error('zona_no_valida');
+  var desde = celdaIso_(b.desde) || hoyIso_(), hasta = celdaIso_(b.hasta) || sumarDias(lunesDe_(desde), 6);
+  if (hasta < desde) throw new Error('fechas_no_validas');
+  var motivo = 'Molestia: ' + zona, lista = molestiaBloques_(zona, desde, hasta);
+  var sal = lista.map(function (r) { return { id: r.ID, fecha: celdaIso_(r.FECHA), bloque: r['TÍTULO'] || r.BLOQUE || '', motivo: motivo + ' (' + r._clave + ')' }; });
+  if (b.simular) return { ok: true, simular: true, afectados: sal, zona: zona, desde: desde, hasta: hasta };
+  var destino = sumarDias(lunesDe_(hasta), 7);
+  bloqueo_(function () {
+    var plan = listar_(HOJAS.PLAN), sh = hojaMia_(HOJAS.PENDIENTES), cab = cabeceras_(sh), filas = [];
+    lista.forEach(function (r) {
+      filasPlanId_(r.ID, plan).forEach(function (x) { actualizarFila_(HOJAS.PLAN, x._fila, { ESTADO: 'NO HACER', ACTUALIZADO: ahora_() }); });
+      if (pendienteAbiertoDe_(r.ID)) return;
+      filas.push(filaDe_(cab, { ID: nuevoId_(), CREADO: ahora_(), 'FECHA ORIGINAL': r.FECHA || '', ID_PLAN: r.ID || '', BLOQUE: r['TÍTULO'] || r.BLOQUE || '',
+        TIPO: r.ORIGEN || 'EXTRA', MOTIVO: motivo, ESTADO: 'Pendiente', 'SEMANA DESTINO': isoAFecha(destino), CONTENIDO: String(r.CONTENIDO || '').slice(0, 1500), MIN: r.MIN || '' }));
+    });
+    if (filas.length) sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, filas.length, cab.length).setValues(filas);
+  });
+  MEMO = null; try { invalidarSemana_(); } catch (e) {}
+  return { ok: true, movidos: lista.length, afectados: sal, propuesta: molestiaPropuesta_(lista), destino: destino };
 }

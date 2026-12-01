@@ -157,11 +157,27 @@ function feedbackExtra_(b) {
   return guardarRegistro_(o);
 }
 /** «Todo hecho como estaba»: todos los bloques del día sin registro pasan a hechos de una vez. */
-function registrarDia_(iso) {
+/**
+ * «Todo hecho» / v0.40 «Cerrar día» (DNPM261203). opts (opcional):
+ *  · hechos: [ID_PLAN] → solo esos se marcan hechos (si falta: todos los PROGRAMADO sin registro del día).
+ *  · no: [ID_PLAN] → se registran como NO hechos (HECHO «No»), para que el aprendizaje sepa qué se saltó.
+ *  · rpe: 1–10 → RPE de la sesión para los hechos.
+ *  Los bloques «para la clase» (ORIGEN CLASE) no se registran nunca.
+ */
+function registrarDia_(iso, opts) {
+  opts = opts || {};
   iso = celdaIso_(iso) || hoyIso_(); if (iso > hoyIso_()) throw new Error('fecha_futura');
+  var lista = function (v) { return Array.isArray(v) ? v.map(String).slice(0, 60) : null; };
+  var hechos = lista(opts.hechos), no = lista(opts.no) || [], rpe = Math.round(Number(opts.rpe));
+  if (!(rpe >= 1 && rpe <= 10)) rpe = '';
   var reg = {}; listar_(HOJAS.REGISTRO).forEach(function (r) { if (r.ID_PLAN && celdaIso_(r.FECHA) === iso) reg[r.ID_PLAN] = 1; });
-  var nuevas = listar_(HOJAS.PLAN).filter(function (r) { return celdaIso_(r.FECHA) === iso && r.ESTADO === 'PROGRAMADO' && !reg[r.ID]; })
-    .map(function (r) { return { FECHA: isoAFecha(iso), ID_PLAN: r.ID, BLOQUE: r['TÍTULO'] || r.BLOQUE || '', HECHO: 'Sí', NOTAS: 'Todo hecho (un toque)', REGISTRADO: ahora_() }; });
+  var nuevas = listar_(HOJAS.PLAN).filter(function (r) { return celdaIso_(r.FECHA) === iso && r.ESTADO === 'PROGRAMADO' && !reg[r.ID] && String(r.ORIGEN || '') !== 'CLASE'; })
+    .filter(function (r) { return !hechos || hechos.indexOf(String(r.ID)) >= 0 || no.indexOf(String(r.ID)) >= 0; })
+    .map(function (r) {
+      var esNo = no.indexOf(String(r.ID)) >= 0;
+      return { FECHA: isoAFecha(iso), ID_PLAN: r.ID, BLOQUE: r['TÍTULO'] || r.BLOQUE || '', HECHO: esNo ? 'No' : 'Sí', RPE: esNo ? '' : rpe,
+        NOTAS: esNo ? 'No hecho (cerrar día)' : (hechos ? 'Cerrar día' : 'Todo hecho (un toque)'), REGISTRADO: ahora_() };
+    });
   if (nuevas.length) { bloqueo_(function () { filasEnHoja_(HOJAS.REGISTRO, nuevas); }); MEMO = null; }
   return nuevas.length;
 }

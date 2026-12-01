@@ -535,7 +535,7 @@ function inicioFeedbackSemana_(lunes, opts) {
     } catch (e) { g = { ok: false }; }
   }
   if (g && g.ok && String(g.texto || '').trim()) { texto = String(g.texto).replace(/[*#`]/g, '').replace(/\s*\n\s*/g, ' ').trim(); modelo = g.modelo || 'Gemini'; }
-  else texto = 'Resumen sin IA: ' + num;
+  else { texto = 'Resumen sin IA: ' + num; if (g && !g.ok && typeof geminiPendiente_ === 'function' && !/sin clave/.test(String(g.error || ''))) geminiPendiente_('feedback_semana', lunes); }
   var rec = { t: ahora_(), texto: texto.slice(0, 1500), modelo: modelo };
   MEMO = null;
   ponerConfig_('inicio_feedback_' + lunes, JSON.stringify(rec), 'Feedback semanal (INICIO y Motor › INFORMES)');

@@ -15,3 +15,7 @@ npm i terser          # una vez
 node tools/build.js   # src/ → app.js, m-menu.js, m-timer.js, styles.css, sw.js (minificados y versionados)
 ```
 No hay secretos en este repositorio. La clave de avisos (cuenta de servicio) vive solo en las Propiedades del script.
+
+## Antes de publicar
+- `node tools/smoke.js` debe acabar sin ningún `FALLO` (sale con código 1 si algo falla). Comprueba que `Code.gs` coincide con los módulos y se carga, el router del servidor, la sintaxis de `src/*.js`, el parseo de metcons del timer y, si `terser` está instalado, la minificación.
+- Norma de versiones: una versión grande por semana como máximo; los arreglos van en x.y.z.

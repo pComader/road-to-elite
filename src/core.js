@@ -565,11 +565,31 @@
     try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('rte-') === 0 && k !== 'rte-tema') localStorage.removeItem(k); }); } catch (e) {}
   }
 
+  // v0.40 · DNPM261201: si ya hay una carga en marcha de la misma semana, se reutiliza (antes salían dos «inicio» a la vez)
+  var CARGA_EN_CURSO = {};
   function cargar(semana) {
+    var kc = String(semana || '');
+    if (CARGA_EN_CURSO[kc]) return CARGA_EN_CURSO[kc];
+    var p = cargarSin(semana);
+    CARGA_EN_CURSO[kc] = p;
+    var fin = function () { delete CARGA_EN_CURSO[kc]; };
+    p.then(fin, fin);
+    return p;
+  }
+  function cargarSin(semana) {
     S.cargando = true;
     var primera = !S.config, ver0 = S.verDatos || 0;
-    return api({ action: primera ? 'inicio' : 'semana', semana: semana || null }).then(function (res) {
+    if (primera) usoContar('app:abrir');   // v0.40 · DNPM261204: cada apertura cuenta, aunque no se toque el menú
+    return api({ action: primera ? 'arranque' : 'semana', semana: semana || null }).then(function (res) {
+      // v0.40 · servidor anterior sin «arranque»: se pide «inicio» como siempre
+      if (primera && res && !res.ok && res.error === 'accion_desconocida') return api({ action: 'inicio', semana: semana || null });
+      return res;
+    }).then(function (res) {
       S.cargando = false;
+      // v0.40 · el arranque trae también los avisos de Gabi y las marcas: no hacen falta otras dos llamadas
+      if (res && res.ok && res.gabi && Array.isArray(res.gabi.avisos)) S._gabi = res.gabi.avisos;
+      var marcasYa = !!(res && res.ok && Array.isArray(res.marcas));
+      if (marcasYa) { if (res.pctBloque) prepararPctBloque(res.pctBloque); if (JSON.stringify(res.marcas) !== JSON.stringify(S.marcasFilas)) prepararMarcas(res.marcas); }
       // v0.31.2 · lo último manda: si mientras llegaba esta recarga se aplicó la respuesta de un cambio (no hacer, volver a programar, mover…),
       //   esta copia es anterior a ese cambio y no debe pisarlo: se pide otra vez.
       if (res.ok && (S.verDatos || 0) !== ver0 && S.data && (!semana || semana === S.data.semana)) { if (res.config) S.config = res.config; S.cargando = true; return cargar(semana); }
@@ -589,7 +609,7 @@
       vaciarCola();
       if (!semana || semana === lunesIso(res.semana.hoy)) precargarSiguiente(res.semana.lunes);
       // v0.36 · las marcas se releen SIEMPRE (antes solo si no había copia local: las de otro dispositivo, de la app de Gabi o del Sheet no llegaban nunca)
-      api({ action: 'marcas' }).then(function (r) { if (r.ok) { if (r.pctBloque) prepararPctBloque(r.pctBloque); if (JSON.stringify(r.marcas) !== JSON.stringify(S.marcasFilas)) prepararMarcas(r.marcas); render(); } });
+      if (!marcasYa) api({ action: 'marcas' }).then(function (r) { if (r.ok) { if (r.pctBloque) prepararPctBloque(r.pctBloque); if (JSON.stringify(r.marcas) !== JSON.stringify(S.marcasFilas)) prepararMarcas(r.marcas); render(); } });
       // v0.21.1 · los vídeos se releen cuando el servidor los ha leído de la Base de datos Vídeos (martes 06:00, tras la copia de la app de Gabi)
       var vv = res.semana.videosVer || '';
       if (!S.videos || !S.videos.length || (vv && leer('rte-videos-ver') !== vv)) api({ action: 'videos' }).then(function (r) { if (r.ok) { S.videos = r.videos; guardar('rte-videos', r.videos); guardar('rte-videos-ver', vv); prepararVideos(S.videos); render(); } });
@@ -633,6 +653,7 @@
     pintarBarra();
     var abiertos = [].map.call(document.querySelectorAll('#app details'), function (x) { return x.open; });
     var claveP = (S.vista || 'semana') + '|' + (d && d.semana) + '|' + S.dia;
+    if (d && S._vistaUso !== (S.vista || 'semana')) { S._vistaUso = S.vista || 'semana'; usoContar('vista:' + String(S._vistaUso).toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40)); }   // v0.40 · DNPM261204
     var mismoDia = S._pintado === claveP && !S._abrir;
     S._pintado = claveP;
     setTimeout(function () {
@@ -957,6 +978,46 @@
       '<div class="hint">Calculado con tu peso y la carga del día y del siguiente. ' + esc(c.fuentes || '') + '. No sustituye a un nutricionista.</div></div></details>';
   }
   /** v0.29 · bloques de hoy o anteriores aún sin registro (para «✓ Todo hecho»). */
+  // ---------- v0.40 · DNPM261203 · «Cerrar día»: lo pasado sin registrar se cierra de un toque ----------
+  function bloquesPorRegistrar(d, x) {
+    return x.bloques.filter(function (b) { return !b.opOculto && !/NO HACER|CANCELADO|PROPUESTA|OCULTO|BORRADOR/.test(norm(b.estado)) && norm(b.origen || '') !== 'CLASE' && !registroDe(x.iso, idPlanDe(x, b)); });
+  }
+  /** El día más reciente (hasta 3 atrás; hoy desde las 21:00) con bloques sin registrar, salvo los que se hayan dejado para luego. */
+  function diaPorCerrar(d) {
+    if (!d || !d.dias) return null;
+    var no = leer('rte-cerrar-no') || [], tarde = new Date().getHours() >= 21, lim = sumarDias(d.hoy, -3);
+    return d.dias.filter(function (x) { return (x.iso < d.hoy || (x.iso === d.hoy && tarde)) && x.iso >= lim && no.indexOf(x.iso) < 0 && bloquesPorRegistrar(d, x).length; })
+      .sort(function (a, b) { return a.iso < b.iso ? 1 : -1; })[0] || null;
+  }
+  function bannerCerrarDia(d) {
+    var x = diaPorCerrar(d); if (!x) return '';
+    var n = bloquesPorRegistrar(d, x).length, cuando = x.iso === d.hoy ? 'Hoy' : x.iso === sumarDias(d.hoy, -1) ? 'Ayer' : cap(NOMBRE_DIA[x.nombre] || x.iso);
+    return '<div class="draft-banner"><span>✅ <b>Cerrar día · ' + esc(cuando) + '</b>: ' + n + (n === 1 ? ' bloque sin registrar' : ' bloques sin registrar') + '.</span>' +
+      '<button class="btn sm" type="button" data-cerrar-luego="' + x.iso + '">Luego</button><button class="btn btn-primary sm" type="button" data-cerrar-dia="' + x.iso + '">Cerrar día</button></div>';
+  }
+  function abrirCerrarDia(iso) {
+    var d = S.data, x = d && d.dias.filter(function (y) { return y.iso === iso; })[0]; if (!x) return;
+    var bl = bloquesPorRegistrar(d, x), chips = '';
+    for (var k = 1; k <= 10; k++) chips += '<button type="button" class="rpe-chip" style="--c:' + rpeColor(String(k)) + '" data-cd-rpe="' + k + '" aria-pressed="false">' + k + '</button>';
+    abrirHoja('<div class="row"><h2>Cerrar ' + esc(NOMBRE_DIA[x.nombre] || '') + ' ' + esc(diaMes(iso)) + '</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
+      '<div class="hint">Todo va marcado como hecho. Quita solo lo que <b>no</b> hiciste.</div><div class="pr-list">' +
+      bl.map(function (b) { return '<label class="pr-row"><input type="checkbox" checked data-cd-id="' + esc(idPlanDe(x, b)) + '"> <span>' + esc(b.titulo || b.bloque || 'Bloque') + '</span></label>'; }).join('') + '</div>' +
+      '<div class="part-lbl">RPE de la sesión (opcional)</div><div class="chips" role="group" aria-label="RPE del 1 al 10">' + chips + '</div>' +
+      '<button class="btn btn-primary" type="button" id="cd-ok">Cerrar día</button>');
+    var rpe = '';
+    $scrim.querySelectorAll('[data-cd-rpe]').forEach(function (c) {
+      c.onclick = function () { rpe = rpe === c.dataset.cdRpe ? '' : c.dataset.cdRpe; $scrim.querySelectorAll('[data-cd-rpe]').forEach(function (z) { var on = z.dataset.cdRpe === rpe; z.classList.toggle('on', on); z.setAttribute('aria-pressed', String(on)); }); };
+    });
+    document.getElementById('cd-ok').onclick = function () {
+      var b = this, hechos = [], no = [];
+      $scrim.querySelectorAll('[data-cd-id]').forEach(function (c) { (c.checked ? hechos : no).push(c.dataset.cdId); });
+      b.disabled = true; b.textContent = 'Guardando…';
+      api({ action: 'registrar_dia', iso: iso, hechos: hechos, no: no, rpe: rpe, ver: d.semana }).then(ok).then(function (r) {
+        cerrarHoja(); aplicarSemana(r.semana); render();
+        toast('Día cerrado · ' + hechos.length + ' hecho' + (hechos.length === 1 ? '' : 's') + (no.length ? ' · ' + no.length + ' no' : ''));
+      }).catch(function (er) { b.disabled = false; b.textContent = 'Cerrar día'; toast(mensajeError(er.message)); });
+    };
+  }
   function hayPorRegistrar(d, x) {
     return x.bloques.some(function (b) { return !b.opOculto && !/NO HACER|CANCELADO|PROPUESTA/.test(norm(b.estado)) && !registroDe(x.iso, idPlanDe(x, b)); });
   }
@@ -1310,11 +1371,14 @@
       // unos parciales/vatios que no eran un resultado no se pierden: pasan a NOTAS
       if (prevDat && !o && txt !== prevDat && String(r.NOTAS || '').indexOf(prevDat) < 0) reg.NOTAS = (r.NOTAS ? r.NOTAS + ' · ' : '') + 'Parciales: ' + prevDat;
       if (y.tipo === 'Carga' && txt && !reg.CARGAS) reg.CARGAS = txt.split(' · ')[0];
-      boton.disabled = true; var txtBtn = boton.textContent; boton.textContent = 'Guardando…';
+      // v0.40 · DNPM261208: se pinta y se cierra al instante; el servidor confirma por detrás y, si falla, se deshace y se avisa
+      var antesR = S.data.registro.slice(), mismo = function (z) { return !(z.FECHA === reg.FECHA && z.ID_PLAN === reg.ID_PLAN); };
+      S.data.registro = S.data.registro.filter(mismo).concat([reg]);
+      cerrarHoja(); repintarFila(ref.iso, ref.id); toast(msg);
       apiGuardar({ action: 'registrar', registro: reg }).then(ok).then(function (res) {
-        S.data.registro = S.data.registro.filter(function (z) { return !(z.FECHA === reg.FECHA && z.ID_PLAN === reg.ID_PLAN); }).concat([res.registro || reg]);
-        cerrarHoja(); repintarFila(ref.iso, ref.id); toast(res.cola ? msg + ' · se enviará al volver la conexión' : msg);
-      }).catch(function (er) { boton.disabled = false; boton.textContent = txtBtn; toast(mensajeError(er.message)); });
+        if (res.registro) { S.data.registro = S.data.registro.filter(mismo).concat([res.registro]); }
+        if (res.cola) toast(msg + ' · se enviará al volver la conexión');
+      }).catch(function (er) { S.data.registro = antesR; repintarFila(ref.iso, ref.id); toast('No se guardó: ' + mensajeError(er.message)); });
     };
     document.getElementById('rs-ok').onclick = function () { var txt = textoResultado(y); if (txt != null) guardar(txt, this, 'Resultado guardado'); };
     var del = document.getElementById('rs-del');
@@ -1555,8 +1619,11 @@
     });
     var confOk = d.conf && /Confirmada|Programada/.test(d.conf.ESTADO || '');
     if (d.hayFabrik && !d.fabrikCargado && confOk && d.semana >= lunesIso(d.hoy)) h += '<div class="draft-banner"><span>Fabrik de esta semana sin cargar en tu plan</span><button class="btn sm" type="button" data-cargar-fabrik>Cargar Fabrik</button></div>';
-    if (d.extrasParcial && confOk && d.semana >= lunesIso(d.hoy)) h += '<div class="draft-banner"><span>Extras programados solo para ' + esc((d.extrasParcial.dias || []).map(function (x) { return DIAS_CORTOS[(new Date(x + 'T12:00:00').getDay() + 6) % 7]; }).join(', ')) + '. Cuando Gabi suba el resto, complétala.</span><button class="btn btn-primary sm" type="button" data-resto-semana>Programar resto de semana</button></div>';
+    var manual = d.conf && /^s[ií]/i.test(String(d.conf.MANUAL || ''));   // v0.40 · DNPM261206: semana programada a mano → sin «Cargar extras»
+    if (manual && d.semana >= lunesIso(d.hoy)) h += '<div class="draft-banner"><span>✍ Semana programada a mano: «Cargar extras» está bloqueado (Menú › Semana a mano para quitarlo).</span></div>';
+    else if (d.extrasParcial && confOk && d.semana >= lunesIso(d.hoy)) h += '<div class="draft-banner"><span>Extras programados solo para ' + esc((d.extrasParcial.dias || []).map(function (x) { return DIAS_CORTOS[(new Date(x + 'T12:00:00').getDay() + 6) % 7]; }).join(', ')) + '. Cuando Gabi suba el resto, complétala.</span><button class="btn btn-primary sm" type="button" data-resto-semana>Programar resto de semana</button></div>';
     else if (d.fabrikCargado && confOk && !d.extrasTxt && !d.borrador && d.semana >= lunesIso(d.hoy)) h += '<div class="draft-banner"><span>Fabrik cargado · faltan los extras, la carrera y los refuerzos</span><button class="btn btn-primary sm" type="button" data-cargar-extras>Cargar extras</button></div>';
+    h += bannerCerrarDia(d);
     var hayPlan = (d.plan || []).some(function (r) { return norm(r.ORIGEN) !== 'FABRIK' && /PROGRAMADO|BORRADOR/.test(norm(r.ESTADO)); });
     if (d.borrador) h += '<div class="draft-banner"><span>' + (hayPlan && (d.plan || []).some(function (r) { return norm(r.ESTADO) === 'PROGRAMADO' && norm(r.ORIGEN) !== 'FABRIK'; }) ? 'Hay cambios sin aprobar' : 'Plan de la semana pendiente de aprobar') + '</span><button class="btn sm" type="button" data-mananas>☀ Mañanas</button><button class="btn sm" type="button" data-ir-hoja>Revisar</button><button class="btn btn-primary sm" type="button" data-aprobar-plan>Aprobar</button></div>';
     else if (hayPlan) h += '<div class="ok-banner"><span>✓ Plan aprobado</span><button class="btn-ghost sm" type="button" data-mananas>☀ Mañanas</button><button class="btn-ghost sm" type="button" data-ir-hoja>Revisar</button></div>';
@@ -2464,12 +2531,15 @@
     if ((b = t.closest('[data-v]')) && b.classList.contains('vid-row')) { abrirVideo(+b.dataset.v); return; }
     if ((b = t.closest('[data-reg]'))) { abrirRegistro(JSON.parse(b.dataset.reg)); return; }
     if ((b = t.closest('[data-hecho]'))) {
-      var rf = JSON.parse(b.dataset.hecho); b.disabled = true;
+      var rf = JSON.parse(b.dataset.hecho);
       var rg = { FECHA: aTxt(rf.iso), ID_PLAN: rf.id, BLOQUE: rf.bloque, HECHO: 'Sí' };
+      // v0.40 · DNPM261208: «Hecho» se ve al momento; si el servidor lo rechaza, se deshace
+      var antesH = S.data.registro.slice(), otroH = function (y) { return !(y.FECHA === rg.FECHA && y.ID_PLAN === rg.ID_PLAN); };
+      S.data.registro = S.data.registro.filter(otroH).concat([rg]); render(); toast('Hecho ✔ · «Editar» para añadir RPE o datos');
       apiGuardar({ action: 'registrar', registro: rg }).then(ok).then(function (res) {
-        S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === rg.FECHA && y.ID_PLAN === rg.ID_PLAN); }).concat([res.registro || rg]);
-        render(); toast(res.cola ? 'Hecho ✔ · se enviará al volver la conexión' : 'Hecho ✔ · «Editar» para añadir RPE o datos');
-      }).catch(falloApi(b));
+        if (res.registro) S.data.registro = S.data.registro.filter(otroH).concat([res.registro]);
+        if (res.cola) toast('Hecho ✔ · se enviará al volver la conexión');
+      }).catch(function (er) { S.data.registro = antesH; render(); toast('No se guardó: ' + mensajeError(er.message)); });
       return;
     }
     if ((b = t.closest('[data-rpe-rap]'))) {   // v0.34 · RPE del bloque: un toque y se guarda (como en la app de Gabi)
@@ -2492,6 +2562,8 @@
       api({ action: 'dia_aprobar', iso: b.dataset.diaAprobar, ver: S.data.semana }).then(ok).then(function (r) { aplicarSemana(r.semana); render(); toast('Día aprobado: INICIO y nutrición de ese día actualizados'); }).catch(falloApi(b));
       return;
     }
+    if ((b = t.closest('[data-cerrar-dia]'))) { abrirCerrarDia(b.dataset.cerrarDia); return; }
+    if ((b = t.closest('[data-cerrar-luego]'))) { var ln = leer('rte-cerrar-no') || []; ln.push(b.dataset.cerrarLuego); guardar('rte-cerrar-no', ln.slice(-14)); render(); return; }
     if ((b = t.closest('[data-todo-hecho]'))) {
       if (!confirmar(b, '¿Todo hecho? Toca otra vez')) return;
       b.disabled = true;

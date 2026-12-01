@@ -20,6 +20,7 @@
   function renderAjustes() {
     var d = S.data || {}, tema = leer('rte-tema') || 'oscuro';
     var hechos = (d.registro || []).length;
+    var manual = !!(d.conf && /^(s[ií]|true)$/i.test(String(d.conf.MANUAL || '')));
     var html = cabeceraVista('Menú', 'Semana') +
       '<section class="me"><div class="who big">P</div><div><b>Pablo</b><div class="hint">' + esc(S.email || '') + '</div></div></section>';
     var L = function (id, ico, txt, cls) { return '<button class="set-link' + (cls ? ' ' + cls : '') + '" type="button" id="' + id + '"><span class="set-ico">' + ico + '</span>' + txt + '<span class="go">›</span></button>'; };
@@ -34,6 +35,8 @@
       { k: 'reest', g: 'Semana', h: L('ir-reest', '🔀', 'Reestructurar · viaje, reorganizar, competi', 'reest-link') },
       { k: 'hoja', g: 'Semana', h: L('ir-hoja', '☰', 'Hoja de la semana · bloques') },
       { k: 'reprogramar', g: 'Semana', h: L('ir-reprogramar', '↻', 'Reprogramar semana · recoloca lo automático desde hoy') },
+      { k: 'semanaManual', g: 'Semana', h: L('ir-manual', (manual ? '☑' : '☐'), 'Semana a mano (bloquea Cargar extras)' + (manual ? ' · activa' : '')) },
+      { k: 'molestia', g: 'Semana', h: L('ir-molestia', '🩹', 'Molestia · pasar bloques a pendientes') },
       { k: 'extras', g: 'Semana', h: L('ir-extras', '⊕', 'Extras semana en curso') },
       { k: 'calendario', g: 'Semana', h: L('ir-calendario', '▦', 'Calendario de eventos') },
       { k: 'cobertura', g: 'Semana', h: L('ir-cobertura', '%', 'Estímulos semana y mes · carrera') },
@@ -110,6 +113,11 @@
     document.getElementById('ir-hoja').onclick = function () { S.vista = 'hoja'; render(); window.scrollTo({ top: 0 }); };
     // v0.31.2 · Menú › Reprogramar: el aviso «semana ya programada» remitía aquí pero el botón no existía
     document.getElementById('ir-reprogramar').onclick = function () { if (!S.data) return; abrirPreviaExtras(S.data.semana, null, { reabrir: true, modo: 'semana' }); };
+    document.getElementById('ir-manual').onclick = function () {
+      if (!S.data) return; var b = this, on = !manual; b.disabled = true;
+      api({ action: 'semana_manual', lunes: S.data.semana, activa: on, ver: S.data.semana }).then(ok).then(function (r) { aplicarSemana(r.semana); S._abrir = null; render(); toast(on ? 'Semana a mano: extras bloqueados' : 'Semana a mano quitada'); }).catch(falloApi(b));
+    };
+    document.getElementById('ir-molestia').onclick = function () { if (S.data) abrirMolestia(); };
     document.getElementById('ir-extras').onclick = function () { S.vista = 'extras'; S.extrasCurso = null; render(); window.scrollTo({ top: 0 }); };
     document.getElementById('s-wods').addEventListener('toggle', function () { if (this.open) cargarWods(); });
     if (S._abrir === 's-wods') cargarWods();
@@ -130,6 +138,39 @@
     }
   }
 
+  /** v0.40 · Molestia: elige zona y fechas, mira qué afecta (simular) y pasa los bloques no Fabrik a pendientes. Muestra la propuesta de agrupación. */
+  function abrirMolestia() {
+    var hoy = new Date(), hoyI = hoy.getFullYear() + '-' + ('0' + (hoy.getMonth() + 1)).slice(-2) + '-' + ('0' + hoy.getDate()).slice(-2);
+    var dom = sumarDias(S.data.semana, 6); if (dom < hoyI) dom = hoyI;
+    abrirHoja('<div class="row"><h2>Molestia</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
+      '<div class="hint">Pasa a pendientes los bloques que no son de Fabrik ni clase y cargan la zona.</div>' +
+      '<label for="mo-z">Zona</label><select id="mo-z"><option value="">Cargando…</option></select>' +
+      '<div class="three"><div><label for="mo-d">Desde</label><input id="mo-d" type="date" value="' + hoyI + '"></div>' +
+      '<div><label for="mo-h">Hasta</label><input id="mo-h" type="date" value="' + dom + '"></div></div>' +
+      '<div class="row"><button class="btn-ghost" id="mo-ver" type="button">Ver qué afecta</button><button class="btn" id="mo-ok" type="button">Pasar a pendientes</button></div>' +
+      '<div id="mo-res" class="hint"></div>');
+    var $ = function (i) { return document.getElementById(i); }, res = $('mo-res');
+    api({ action: 'lesion_zonas' }).then(ok).then(function (r) {
+      $('mo-z').innerHTML = Object.keys(r.zonas || {}).map(function (z) { return '<option>' + esc(z) + '</option>'; }).join('');
+    }).catch(function () { $('mo-z').innerHTML = '<option value="">No se cargaron las zonas</option>'; });
+    var cuerpo = function (simular) { return { action: 'molestia', zona: $('mo-z').value, desde: $('mo-d').value, hasta: $('mo-h').value, simular: simular, ver: S.data.semana }; };
+    $('mo-ver').onclick = function () {
+      var b = this; if (!$('mo-z').value) { toast('Elige una zona'); return; } b.disabled = true;
+      api(cuerpo(true)).then(ok).then(function (r) {
+        b.disabled = false;
+        res.innerHTML = r.afectados.length ? '<b>' + r.afectados.length + ' bloques afectados</b><ul>' + r.afectados.map(function (a) { return '<li>' + esc(a.fecha) + ' · ' + esc(a.bloque) + ' <span class="hint">' + esc(a.motivo) + '</span></li>'; }).join('') + '</ul>' : 'No hay bloques afectados.';
+      }).catch(falloApi(b));
+    };
+    $('mo-ok').onclick = function () {
+      var b = this; if (!$('mo-z').value) { toast('Elige una zona'); return; } b.disabled = true;
+      api(cuerpo(false)).then(ok).then(function (r) {
+        b.disabled = false; if (r.semana) aplicarSemana(r.semana);
+        res.innerHTML = '<b>' + r.movidos + ' bloques a pendientes</b>' + (r.propuesta && r.propuesta.length ? '<div>Propuesta para la semana siguiente:</div><ul>' + r.propuesta.map(function (g) { return '<li><b>' + esc(g.tipo) + '</b>: ' + g.bloques.map(esc).join(', ') + '<div class="hint">' + esc(g.sugerencia) + '</div></li>'; }).join('') + '</ul>' : '');
+        toast(r.movidos + ' bloques a pendientes');
+      }).catch(falloApi(b));
+    };
+  }
+
   /** Resumen rápido de lo registrado en la semana que se está viendo. */
   /** menu_orden (APP · CONFIG): { t, desde, orden: [claves por uso en 30 días], act60: [claves con uso en 60 días] }. Se recuerda en el móvil por si aún no ha llegado la configuración. */
   function ordenMenu() {
@@ -137,7 +178,7 @@
       var raw = S.config && S.config.menu_orden;
       if (raw) guardar('rte-menu-orden', raw); else raw = leer('rte-menu-orden');
       var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      return o && Array.isArray(o.orden) ? o : null;
+      return o && Array.isArray(o.orden) && o.orden.length ? o : null;   // v0.40 · DNPM261204: orden vacío (menos de 30 días de datos) = orden de siempre, con grupos
     } catch (e) { return null; }
   }
   function htmlResumenSemana(d) {

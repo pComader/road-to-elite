@@ -86,7 +86,9 @@ function usoMensual() {
   });
   var porUso = function (a, b) { return (c30[b] || 0) - (c30[a] || 0) || (a < b ? -1 : 1); };
   var claves = function (pref, mapa) { return Object.keys(mapa).filter(function (k) { return k.indexOf(pref) === 0; }); };
-  var orden = claves('menu:', c30).sort(porUso).map(function (k) { return k.slice(5); });
+  // v0.40 · DNPM261204: con menos de 30 días de datos no se reordena (orden vacío = la app deja el orden de siempre, con sus grupos)
+  var pocos = !desde || desde > l30;
+  var orden = pocos ? [] : claves('menu:', c30).sort(porUso).map(function (k) { return k.slice(5); });
   var act60 = claves('menu:', c60).map(function (k) { return k.slice(5); });
   ponerConfig_('menu_orden', JSON.stringify({ t: hoy, desde: desde, orden: orden, act60: act60 }),
     'Orden del menú por uso (lo calcula usoMensual el día 1): desde = primer día con datos; orden = por uso en 30 días; act60 = con uso en 60 días');
@@ -96,7 +98,8 @@ function usoMensual() {
   };
   var texto = 'USO DE LA APP · 30 días hasta ' + isoAFecha(hoy) + (desde ? ' (datos desde ' + isoAFecha(desde) + ')' : ' (aún sin datos)') + '\n' +
     lista('menu:', 'Menú') + '\n' + lista('barra:', 'Barra inferior') + '\n' + lista('herr:', 'Herramientas') + '\n' +
-    'Con uso en 60 días: ' + (act60.length ? act60.join(', ') : 'nada') + '. Orden guardado en APP · CONFIG › menu_orden.';
+    'Con uso en 60 días: ' + (act60.length ? act60.join(', ') : 'nada') + '. ' + (pocos ? 'Menos de 30 días de datos: el menú mantiene el orden de siempre.' : 'Orden guardado en APP · CONFIG › menu_orden.') + '\n' +
+    lista('app:', 'Aperturas') + '\n' + lista('vista:', 'Vistas');
   var ya = listar_(HOJAS.INFORMES).filter(function (r) { return String(r.MODELO || '') === 'uso' && celdaIso_(r.FECHA) === hoy; })[0];
   if (ya) actualizarFila_(HOJAS.INFORMES, ya._fila, { TEXTO: texto });
   else anadirFila_(HOJAS.INFORMES, { FECHA: isoAFecha(hoy), MES: hoy.slice(0, 7), TEXTO: texto, MODELO: 'uso' });

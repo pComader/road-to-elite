@@ -267,29 +267,85 @@ function sembrarMotorWods_() {
 var GEMINI_GRATIS_ = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 var GEMINI_DEF_ = GEMINI_GRATIS_[0];
 function geminiModelo_() { var m = String(leerConfig_().gemini_modelo || '').trim(); return !m || /^gemini-2\./.test(m) ? GEMINI_DEF_ : m; }
-/** Devuelve { ok, texto, modelo, code, error }. maxTok = tokens de salida. */
+/** ¿Error transitorio (merece reintento y, si persiste, otro modelo)? code 0 = fallo de red. */
+function geminiTransitorio_(code) { return code === 0 || code === 429 || code === 500 || code === 502 || code === 503 || code === 504; }
+/**
+ * Devuelve { ok, texto, modelo, code, error }. maxTok = tokens de salida.
+ * v0.21.3 · ante 429/5xx/red reintenta 2 veces (espera 2 s y 5 s; presupuesto total <= 15 s por llamada); si sigue fallando pasa al siguiente
+ * modelo gratuito SIN tocar CONFIG › gemini_modelo (solo se cambia de forma permanente cuando el modelo ya no existe). 400/401/403 no se reintentan.
+ */
 function geminiLlamar_(prompt, maxTok, temp) {
   var key = PROPS.getProperty('GEMINI_KEY');
   if (!key) return { ok: false, error: 'sin clave (Propiedades del script › GEMINI_KEY)' };
   var actual = geminiModelo_(), lista = [actual].concat(GEMINI_GRATIS_.filter(function (m) { return m !== actual; })), ult = null;
+  var esperas = [2000, 5000], gastado = 0, desaparecido = false, fallos = 0;
   for (var i = 0; i < lista.length; i++) {
     var modelo = lista[i], gen = { temperature: temp == null ? 0.4 : temp, maxOutputTokens: (maxTok || 1500) * (/^gemini-2\.5/.test(modelo) ? 1 : 3) };
     if (/^gemini-2\.5-flash/.test(modelo)) gen.thinkingConfig = { thinkingBudget: 0 };
-    var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent', {
-      method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
-      payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gen }) });
-    var code = res.getResponseCode(), body = res.getContentText();
+    var code = 0, body = '', intento = 0;
+    while (true) {
+      try {
+        var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent', {
+          method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
+          payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gen }) });
+        code = res.getResponseCode(); body = res.getContentText();
+      } catch (eNet) { code = 0; body = String(eNet && eNet.message || eNet); }
+      if (code === 200 || !geminiTransitorio_(code) || intento >= esperas.length || gastado + esperas[intento] > 15000) break;
+      Utilities.sleep(esperas[intento]); gastado += esperas[intento]; intento++;
+    }
     if (code === 200) {
       var j = JSON.parse(body), txt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('').trim();
-      if (modelo !== String(leerConfig_().gemini_modelo || '').trim()) ponerConfig_('gemini_modelo', modelo, 'Modelo de Gemini (nivel gratuito). Si deja de existir, el servidor pasa solo al siguiente gratuito: ' + GEMINI_GRATIS_.join(' → '));
+      if (desaparecido && modelo !== String(leerConfig_().gemini_modelo || '').trim()) ponerConfig_('gemini_modelo', modelo, 'Modelo de Gemini (nivel gratuito). Si deja de existir, el servidor pasa solo al siguiente gratuito: ' + GEMINI_GRATIS_.join(' → '));
+      if (fallos) { try { ponerConfig_('gemini_ultimo_ok', hoyTxt_() + ' · ' + modelo, 'Último éxito de Gemini tras algún fallo (fecha · modelo que respondió)'); } catch (eOk) {} }
       return { ok: true, texto: txt, modelo: modelo, code: 200 };
     }
-    ult = { ok: false, code: code, modelo: modelo, error: 'HTTP ' + code + ' · ' + body.slice(0, 300) };
-    // solo se cambia de modelo si este ya no existe / no está disponible; con 429 (cuota) o 5xx se para y se reintenta otro día
-    if (!(code === 404 || (code === 400 && /not (found|supported|available)|no longer|deprecat|unsupported model/i.test(body)) || (code === 403 && /not available|access/i.test(body)))) break;
+    fallos++;
+    ult = { ok: false, code: code, modelo: modelo, error: (code ? 'HTTP ' + code : 'red') + ' · ' + body.slice(0, 300) };
+    var noExiste = code === 404 || (code === 400 && /not (found|supported|available)|no longer|deprecat|unsupported model/i.test(body)) || (code === 403 && /not available|access/i.test(body));
+    if (noExiste) desaparecido = true;
+    // se pasa al siguiente modelo si este no existe o sigue saturado/caído tras los reintentos; 400/401/403 (clave, petición) cortan
+    if (!(noExiste || geminiTransitorio_(code))) break;
   }
   ponerConfig_('gemini_ultimo_error', hoyTxt_() + ' · ' + ult.modelo + ' · ' + ult.error, 'Último error de Gemini (lo lee Claude)');
   return ult;
+}
+
+// ---------- v0.21.3 · cola de tareas con Gemini que fallaron del todo (se reintentan de madrugada) ----------
+/** Anota {tarea, arg, t} en la propiedad 'gemini_pendientes' (máx. 20, sin duplicados tarea+arg). */
+function geminiPendiente_(tarea, arg) {
+  try {
+    var q = []; try { q = JSON.parse(PROPS.getProperty('gemini_pendientes') || '[]') || []; } catch (e) { q = []; }
+    arg = String(arg || '');
+    if (q.some(function (x) { return x.tarea === tarea && String(x.arg) === arg; })) return;
+    q.push({ tarea: tarea, arg: arg, t: ahora_() });
+    PROPS.setProperty('gemini_pendientes', JSON.stringify(q.slice(-20)));
+  } catch (e) { Logger.log('gemini_pendientes: ' + e); }
+}
+/** Reintenta lo pendiente (feedback semanal, informe mensual). Lo que vuelva a fallar se vuelve a anotar solo. Devuelve un texto-resumen. */
+function geminiReintentarPendientes() {
+  var q = []; try { q = JSON.parse(PROPS.getProperty('gemini_pendientes') || '[]') || []; } catch (e) { q = []; }
+  if (!q.length) return 'nada';
+  if (!PROPS.getProperty('GEMINI_KEY')) return 'sin clave';
+  PROPS.setProperty('gemini_pendientes', '[]');
+  var ok = 0, mal = 0;
+  q.forEach(function (x) {
+    try {
+      if (x.tarea === 'feedback_semana' && typeof inicioFeedbackSemana_ === 'function') {
+        var l = lunesDe_(x.arg), r = inicioFeedbackSemana_(l);
+        if (r && r.modelo && r.modelo !== 'sin IA') {
+          try { inicioPintarFeedback_(l, r); } catch (eP) {}
+          var mes = 'semana ' + l, fila = listar_(HOJAS.INFORMES).filter(function (z) { return String(z.MES) === mes; })[0];
+          if (fila) actualizarFila_(HOJAS.INFORMES, fila._fila, { TEXTO: String(r.texto).slice(0, 40000), MODELO: r.modelo });
+          ok++;
+        } else mal++;
+      } else if (x.tarea === 'informe_mensual' && typeof informeMensual_ === 'function') {
+        var ant = listar_(HOJAS.INFORMES).filter(function (z) { return String(z.MES) === String(x.arg) && z.MODELO === 'sin IA'; })[0];
+        var inf = informeMensual_({ reintento: true });
+        if (inf && inf.modelo && inf.modelo !== 'sin IA') { if (ant) actualizarFila_(HOJAS.INFORMES, ant._fila, { TEXTO: String(inf.texto).slice(0, 40000), MODELO: inf.modelo }); ok++; } else mal++;
+      }
+    } catch (e) { mal++; geminiPendiente_(x.tarea, x.arg); }
+  });
+  return ok + ' resueltos · ' + mal + ' siguen sin IA';
 }
 
 // ---------- 4 · Gemini: explicación científica de los WODs sin CIENCIA ----------
@@ -321,6 +377,7 @@ function motorDiario_sin_() {
   try { est.push('nuevos ' + alimentarMotor_(2)); } catch (e) { est.push('alimentar FALLO ' + e); }
   try { est.push('reanalizados ' + reanalizarMotor_()); } catch (e) { est.push('reanalizar FALLO ' + e); }
   try { est.push('Gemini ' + geminiExplicar_(8)); } catch (e) { est.push('Gemini FALLO ' + String(e).slice(0, 120)); }
+  try { var gp = geminiReintentarPendientes(); if (gp !== 'nada') est.push('Gemini pendientes ' + gp); } catch (e) { est.push('Gemini pendientes FALLO ' + String(e).slice(0, 80)); }
   try { est.push('JSON ' + exportarBdJson_().wods + ' WODs'); } catch (e) { est.push('JSON FALLO ' + String(e).slice(0, 120)); }
   try { avisarCompetis_(); } catch (e) { est.push('competis FALLO ' + String(e).slice(0, 80)); }
   try { est.push('pendientes caducados ' + caducarPendientes_()); } catch (e) { est.push('pendientes FALLO ' + String(e).slice(0, 80)); }

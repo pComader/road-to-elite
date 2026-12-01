@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.39.0',
+  VERSION: '0.40.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -83,6 +83,7 @@ function accion_(a, body, user) {
     switch (a) {
       case 'inicio':     return json_({ ok: true, email: user.email, config: leerConfig_(), semana: semanaCacheada_(body.semana) });
       case 'semana':     return json_({ ok: true, semana: semanaCacheada_(body.semana) });
+      case 'arranque':   return json_(arranque_(body, user));   // v0.40 · DNPM261201: una sola llamada al abrir (config + semana + avisos de Gabi + marcas)
       case 'registrar':  var rgo = guardarRegistro_(body.registro || {}); try { gabiTrasRegistro_(rgo); } catch (eG) { Logger.log('Sync Gabi · registro: ' + eG); } return json_({ ok: true, registro: rgo });
       case 'registro_borrar': borrarRegistro_(body.registro || {}); return json_({ ok: true });
       case 'marcas':     var mkL = listar_(HOJAS.MARCAS); return json_({ ok: true, marcas: mkL, vigentes: marcasVigentes_(mkL), pctBloque: listaPctBloque_() });   // v0.36 · RM vigente = el más reciente
@@ -147,11 +148,11 @@ function accion_(a, body, user) {
                          actualizarFila_(HOJAS.PENDIENTES, pd._fila, { ESTADO: body.estado }); return json_({ ok: true, pendientes: pendientesAbiertos_() });
       // --- v0.9: Fabrik en el plan, extras automáticos, hoja de la semana, refuerzos, notas, WODs, avisos ---
       case 'cargar_fabrik': var rf = cargarFabrikSemana_(body.lunes); if (rf && rf.ok) inicioTras_(body.lunes); return json_({ ok: true, carga: rf, semana: semanaCompleta_(body.ver || body.lunes) });
-      case 'extras_previa': if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); return json_(previaExtras_(body));
+      case 'extras_previa': if (semanaManual_(body.lunes)) return json_(errSemanaManual_()); if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); return json_(previaExtras_(body));
       case 'config_set': if (['endurance_manana'].indexOf(body.clave) < 0) throw new Error('clave_no_permitida');
                          ponerConfig_(body.clave, body.valor ? 'Sí' : 'No', 'Endurance de mañana: la Z2 (carrera/erg) solo por la mañana; el domingo de comodín (Sí/No, también desde aquí)');
                          return json_({ ok: true, config: leerConfig_() });
-      case 'generar_extras': if (body.dobles != null) guardarDobles_(body); if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); var rg = generarExtras_(body.lunes, { dias: body.dias, descanso: body.descanso, resto: body.resto, reabrir: body.reabrir }); if (body.deseo) { try { rg.medida = extraADeseo_(body.lunes, String(body.deseo).slice(0, 300)); if (rg.medida.ok) rg.resumen = (rg.resumen || '') + ' · + metcon a medida (' + rg.medida.dia.toLowerCase() + ' ' + rg.medida.turno + ')'; } catch (e) { rg.medida = { ok: false, avisos: [String(e && e.message || e)] }; } } if (body.aprobar) { try { rg.aprobados = aprobarPlanSemana_(body.lunes); } catch (e) { rg.aprobarError = String(e && e.message || e); } } refrescarResumen_(); MEMO = null; inicioTras_(body.lunes); return json_({ ok: true, extras: rg, semana: semanaCompleta_(body.ver || body.lunes) });
+      case 'generar_extras': if (semanaManual_(body.lunes)) return json_(errSemanaManual_()); if (body.dobles != null) guardarDobles_(body); if (body.molestia !== undefined) guardarMolestia_(body.lunes, body.molestia); var rg = generarExtras_(body.lunes, { dias: body.dias, descanso: body.descanso, resto: body.resto, reabrir: body.reabrir }); if (body.deseo) { try { rg.medida = extraADeseo_(body.lunes, String(body.deseo).slice(0, 300)); if (rg.medida.ok) rg.resumen = (rg.resumen || '') + ' · + metcon a medida (' + rg.medida.dia.toLowerCase() + ' ' + rg.medida.turno + ')'; } catch (e) { rg.medida = { ok: false, avisos: [String(e && e.message || e)] }; } } if (body.aprobar) { try { rg.aprobados = aprobarPlanSemana_(body.lunes); } catch (e) { rg.aprobarError = String(e && e.message || e); } } refrescarResumen_(); MEMO = null; inicioTras_(body.lunes); return json_({ ok: true, extras: rg, semana: semanaCompleta_(body.ver || body.lunes) });
       case 'posicion':   return json_({ ok: true, posicion: conMemo_(function () { return posicionOptima_(body); }) });
       case 'bloque_editar': editarBloque_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
       case 'intercambiar': intercambiarBloques_(body.a, body.b); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
@@ -181,8 +182,10 @@ function accion_(a, body, user) {
       case 'salud': return json_({ ok: true, salud: saludEstado_() });
       case 'sueno':      return json_({ ok: true, sueno: suenoGuardar_(body) });   // v0.36 · DN-27-55 · sueño ≥8 h (21_pendientes_v036.gs)
       case 'feedback_extra': var fxr = feedbackExtra_(body); return json_({ ok: true, registro: fxr, pool: POOL_SUG_ });
-      case 'registrar_dia': var nRd = registrarDia_(body.iso); return json_({ ok: true, n: nRd, semana: semanaCompleta_(body.iso) });
+      case 'registrar_dia': var nRd = registrarDia_(body.iso, { hechos: body.hechos, no: body.no, rpe: body.rpe }); return json_({ ok: true, n: nRd, semana: semanaCompleta_(body.iso) });
       case 'regla_activa': reglaActiva_(body.clave, !!body.activa); return json_(Object.assign({ ok: true }, datosAprendizaje_()));
+      case 'semana_manual': semanaManualGuardar_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver || body.lunes) });
+      case 'molestia': var rm = molestia_(body); if (!body.simular) rm.semana = semanaCompleta_(body.ver); return json_(rm);
       case 'lesion_zonas': return json_({ ok: true, zonas: ZONAS_LESION_ });
       case 'competis': return json_({ ok: true, competis: listaCompetisApp_(), copia: leerConfig_().competis_copia || '' });
       case 'competi_seguir': seguirCompeti_(body); return json_({ ok: true, competis: listaCompetisApp_(), preguntas: preguntasCompetis_() });
@@ -222,6 +225,14 @@ function accion_(a, body, user) {
     }
     return json_({ ok: false, error: 'accion_desconocida' });
   }
+}
+
+/** v0.40 · DNPM261201: todo lo que la app necesita al abrir, en una llamada. Cada parte opcional falla sola sin tumbar el arranque. */
+function arranque_(body, user) {
+  var res = { ok: true, email: user.email, config: leerConfig_(), semana: semanaCacheada_(body.semana) };
+  try { res.gabi = avisosGabiApi_(); } catch (e) { Logger.log('arranque · avisos Gabi: ' + e); }
+  try { var mk = listar_(HOJAS.MARCAS); res.marcas = mk; res.vigentes = marcasVigentes_(mk); res.pctBloque = listaPctBloque_(); } catch (e2) { Logger.log('arranque · marcas: ' + e2); }
+  return res;
 }
 
 function json_(o) {

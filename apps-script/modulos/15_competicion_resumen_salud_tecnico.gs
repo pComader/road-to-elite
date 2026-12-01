@@ -252,7 +252,7 @@ function instalarDisparadorLunes_() {
   return reintentar_(function () { return ScriptApp.newTrigger('resumenLunes').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).nearMinute(0).inTimezone(CONFIG.ZONA).create(); }, 'disparador resumenLunes');
 }
 /** Informe mensual con Gemini (gratis): qué mejoró, qué se estancó y 3 ajustes. Lo guarda en Motor › INFORMES. */
-function informeMensual_() {
+function informeMensual_(opts) {
   var hoy = hoyIso_(), partes = [];
   if (typeof rendimiento_ === 'function') { try { partes.push('RENDIMIENTO (indicadores):\n' + JSON.stringify(rendimiento_()).slice(0, 3500)); } catch (e) {} }
   if (typeof residuo_ === 'function') { try { partes.push('RESIDUO (lo que no se cubre):\n' + JSON.stringify(residuo_()).slice(0, 2500)); } catch (e) {} }
@@ -268,9 +268,10 @@ function informeMensual_() {
   } catch (e) { g = { ok: false, error: String(e && e.message || e) }; }
   if (g && g.ok && String(g.texto || '').trim()) { texto = String(g.texto).replace(/[*#`]/g, '').trim(); modelo = g.modelo || 'Gemini'; }
   else texto = 'Informe sin IA (Gemini no ha respondido' + (g && g.error ? ': ' + String(g.error).slice(0, 120) : '') + '). Datos en bruto del mes:\n\n' + datos;
-  anadirFila_(HOJAS.INFORMES, { FECHA: isoAFecha(hoy), MES: hoy.slice(0, 7), TEXTO: texto.slice(0, 40000), MODELO: modelo });
+  if (modelo === 'sin IA' && g && !g.ok && typeof geminiPendiente_ === 'function' && !/sin clave/.test(String(g.error || ''))) geminiPendiente_('informe_mensual', hoy.slice(0, 7));
+  if (!(opts && opts.reintento && modelo === 'sin IA')) anadirFila_(HOJAS.INFORMES, { FECHA: isoAFecha(hoy), MES: hoy.slice(0, 7), TEXTO: texto.slice(0, 40000), MODELO: modelo });
   MEMO = null;
-  return { fecha: hoy, texto: texto };
+  return { fecha: hoy, texto: texto, modelo: modelo };
 }
 
 // ===================== 3 · SALUD DE LAS TAREAS AUTOMÁTICAS =====================
@@ -288,6 +289,7 @@ function conSalud_(nombre, fn) {
   try { res = fn(); } catch (e) { err = e; }
   try { saludRegistrar_(nombre, !err, err ? (err && err.message || err) : ''); } catch (e2) { Logger.log('salud: ' + e2); }
   try { invalidarSemana_(); } catch (e3) { Logger.log('invalidar: ' + e3); }
+  try { calentarSemana_(); } catch (e4) { Logger.log('calentar: ' + e4); }   // v0.40 · DNPM261202: la próxima apertura encuentra la semana ya montada
   if (err) throw err;
   return res;
 }
@@ -373,8 +375,8 @@ function invalidarSemana_() { PROPS.setProperty('rev_datos', String((parseInt(PR
 function semanaCacheada_(semana) {
   if (semana && !isoOk_(semana)) return semanaCompleta_(semana);
   var lunes = lunesDe_(semana || hoyIso_()), c = CacheService.getScriptCache(), rev = PROPS.getProperty('rev_datos') || '0';
-  // v0.31.1 · el Sheet manda: cualquier cambio en el libro (a mano, por la API o desde otro sitio) invalida la caché de la app
-  try { rev += '.' + DriveApp.getFileById(miLibro_().getId()).getLastUpdated().getTime(); } catch (eLu) {}
+  // v0.40 · DNPM261202: ya no se mira la fecha de modificación del libro en Drive (cualquier escritura de una tarea horaria la cambiaba y la caché no servía nunca).
+  //   El Sheet sigue mandando: las ediciones a mano suben rev_datos en alEditarHoja (disparador instalado), las de la API en doPost y las de las tareas en conSalud_.
   var base = 'sem|' + lunes + '|' + hoyIso_() + '|' + rev;
   try {
     var n = parseInt(c.get(base + '|n'), 10);
@@ -394,8 +396,15 @@ function semanaCacheada_(semana) {
   });
   return res;
 }
-var SOLO_LECTURA_ = ['inicio', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
+var SOLO_LECTURA_ = ['inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
   'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba'];
+/** v0.40 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
+function calentarSemana_() {
+  var h = +Utilities.formatDate(new Date(), CONFIG.ZONA || 'Europe/Madrid', 'H');
+  if (h < 5 || h >= 23) return;
+  semanaCacheada_(null);
+  var dow = new Date().getDay(); if (dow === 0 || dow === 6) semanaCacheada_(sumarDias(lunesDe_(hoyIso_()), 7));
+}
 function esSoloLectura_(accion) { return SOLO_LECTURA_.indexOf(String(accion)) >= 0; }
 
 // ---- c · escrituras por lotes ----
