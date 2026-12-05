@@ -71,14 +71,13 @@ function molestia_(b) {
   if (b.simular) return { ok: true, simular: true, afectados: sal, zona: zona, desde: desde, hasta: hasta };
   var destino = sumarDias(lunesDe_(hasta), 7);
   bloqueo_(function () {
-    var plan = listar_(HOJAS.PLAN), sh = hojaMia_(HOJAS.PENDIENTES), cab = cabeceras_(sh), filas = [];
+    var plan = listar_(HOJAS.PLAN), filas = [];
     lista.forEach(function (r) {
       filasPlanId_(r.ID, plan).forEach(function (x) { actualizarFila_(HOJAS.PLAN, x._fila, { ESTADO: 'NO HACER', ACTUALIZADO: ahora_() }); });
       if (pendienteAbiertoDe_(r.ID)) return;
-      filas.push(filaDe_(cab, { ID: nuevoId_(), CREADO: ahora_(), 'FECHA ORIGINAL': r.FECHA || '', ID_PLAN: r.ID || '', BLOQUE: r['TÍTULO'] || r.BLOQUE || '',
-        TIPO: r.ORIGEN || 'EXTRA', MOTIVO: motivo, ESTADO: 'Pendiente', 'SEMANA DESTINO': isoAFecha(destino), CONTENIDO: String(r.CONTENIDO || '').slice(0, 1500), MIN: r.MIN || '' }));
+      filas.push(bancoFilaDe_(r, motivo, { NOTAS: 'Molestia: listo para programar desde el ' + isoAFecha(destino) }));   // v0.44 · al banco (no se programa solo)
     });
-    if (filas.length) sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, filas.length, cab.length).setValues(filas);
+    if (filas.length) { filasEnHoja_(HOJAS.PENDIENTES, filas); BANCO_SUCIO_ = true; }
   });
   MEMO = null; try { invalidarSemana_(); } catch (e) {}
   return { ok: true, movidos: lista.length, afectados: sal, propuesta: molestiaPropuesta_(lista), destino: destino };

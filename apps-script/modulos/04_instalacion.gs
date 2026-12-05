@@ -20,8 +20,10 @@ function configurarSin_() {
   reintentar_(function () { return ScriptApp.newTrigger('domingoNoche').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(22).nearMinute(15).inTimezone(CONFIG.ZONA).create(); }, 'disparador');   // termina antes del informe de las 23:30
   logc_('OK · Carpeta de backups: ' + DriveApp.getFolderById(CONFIG.BACKUPS_ID).getName());
   // Pestaña «APP · SEMANA EN BLOQUES»: mover/intercambiar desde el Sheet y repintarla al abrirlo
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (['alEditarHoja', 'alAbrirHoja'].indexOf(t.getHandlerFunction()) >= 0) borrarDisp_(t); });
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (['alEditarHoja', 'alAbrirHoja', 'alCambiarHoja'].indexOf(t.getHandlerFunction()) >= 0) borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('alEditarHoja').forSpreadsheet(CONFIG.SHEET_ID).onEdit().create(); }, 'disparador');
+  reintentar_(function () { return ScriptApp.newTrigger('alCambiarHoja').forSpreadsheet(CONFIG.SHEET_ID).onChange().create(); }, 'disparador alCambiarHoja');   // v0.44 · Sheet → app: cualquier cambio invalida la caché de la semana
+  logc_('OK · Sincronización Sheet → app: disparadores alEditarHoja (onEdit) y alCambiarHoja (onChange) instalados; caché de la semana ≤9 min');
   reintentar_(function () { return ScriptApp.newTrigger('alAbrirHoja').forSpreadsheet(CONFIG.SHEET_ID).onOpen().create(); }, 'disparador');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'revisarAvisos') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('revisarAvisos').timeBased().everyHours(1).create(); }, 'disparador');
@@ -46,6 +48,7 @@ function configurarSin_() {
   reintentar_(function () { return ScriptApp.newTrigger('feedbackSemanalDomingo').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(21).nearMinute(30).inTimezone(CONFIG.ZONA).create(); }, 'disparador feedbackSemanalDomingo');
   try { logc_('OK · Unificación: ' + unificar_()); } catch (e) { logc_('AVISO · Unificación (no se ha borrado nada): ' + e); }
   prepararHojas();
+  try { MEMO = null; logc_('OK · Banco de pendientes (v0.44): ' + prepararBanco_()); } catch (e) { logc_('AVISO · Banco de pendientes: ' + e); }
   try { logc_('OK · Base de datos de WODs: ' + prepararBd_()); } catch (e) { logc_('AVISO · Base de datos de WODs: ' + e); }
   try { logc_('OK · Competis copiadas de ProgramAPP: ' + copiarCompetis_() + ' nuevas'); } catch (e) { logc_('AVISO · Competis: ' + e); }
   try { MEMO = null; logc_('OK · Buscador de competis (lunes 15:00 con competisLunes): ' + prepararBuscadorCompetis_()); } catch (e) { logc_('AVISO · Buscador de competis: ' + e); }

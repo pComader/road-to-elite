@@ -65,7 +65,8 @@ function doPost(e) {
     if (op && cacheOp.get(op)) return json_({ ok: true, repetida: true });
     // v0.31.2 · la caché de la semana se invalida ANTES y después de escribir: una lectura en paralelo no puede guardar lo de antes con la revisión de después
     if (!esSoloLectura_(a)) try { invalidarSemana_(); } catch (eI0) {}
-    var res; try { res = accion_(a, body, user); } finally { if (!esSoloLectura_(a)) try { invalidarSemana_(); } catch (eI) {} }
+    var res; try { res = accion_(a, body, user); } finally { if (!esSoloLectura_(a)) { try { bancoOrdenarSiToca_(); } catch (eB) {} try { invalidarSemana_(); } catch (eI) {} } }
+    try { if (res && res.semana && typeof res.semana === 'object') res.semana._rev = revDatos_(); } catch (eR) {}   // v0.44 · la app compara su revisión al volver a primer plano
     if (op && res && res.ok) cacheOp.put(op, '1', 21600);
     var ms = Date.now() - t0;
     if (ms > 4000) { Logger.log('LENTO · ' + a + ' · ' + ms + ' ms'); try { lentoGuardar_(a, ms); } catch (eL) { Logger.log('LENTO · no se pudo guardar en Motor: ' + eL); } }   // v0.35 · también en Motor › SALUD · LENTOS
@@ -142,6 +143,9 @@ function accion_(a, body, user) {
       case 'plantilla':  guardarPlantilla_(body.plantilla || {}); return json_({ ok: true, plantillas: listar_(HOJAS.PLANTILLAS) });
       case 'push_token': guardarTokenPush_(body.token); return json_({ ok: true });
       case 'push_prueba': return json_({ ok: true, enviados: enviarPush_('Road To Elite', 'Los avisos funcionan en este dispositivo.') });
+      case 'pendientes_banco': case 'pend_marcar': case 'pend_estado': case 'pend_propuesta': case 'pend_programar': return json_(bancoApi_(a, body));   // v0.44 · banco de pendientes (29_banco_pendientes.gs)
+      case 'version':    return json_({ ok: true, rev: revDatos_(), version: CONFIG.VERSION });   // v0.44 · ¿ha cambiado algo (app o Sheet) desde la última carga?
+      case 'estimulos_cambio': return json_({ ok: true, lista: conMemo_(function () { return estimulosCambio_(body.id, body.lunes); }) });   // v0.44 · todos los estímulos por nombre, los más afines primero (30_cambio_estimulo.gs)
       case 'pendiente_editar': editarPendiente_(body); return json_({ ok: true, pendientes: pendientesAbiertos_() });
       case 'pendiente':  var pd = listar_(HOJAS.PENDIENTES).filter(function (r) { return r.ID === String(body.id); })[0];
                          if (!pd) throw new Error('no_encontrado');
@@ -296,6 +300,7 @@ function programApp_() { return SpreadsheetApp.openById(CONFIG.PROGRAMAPP_ID); }
 function hojaMia_(nombre) {
   if (HOJAS_ABIERTAS_[nombre]) return HOJAS_ABIERTAS_[nombre];
   var sh = (ESQ_BD_[nombre] ? motorLibro_() : ESQ_VID_[nombre] ? videosLibro_() : miLibro_()).getSheetByName(nombre);
+  if (!sh && nombre === HOJAS.PENDIENTES && typeof bancoCrear_ === 'function') return bancoCrear_();   // v0.44 · el banco de pendientes se crea (y migra) la primera vez
   if (!sh) throw new Error('Falta la pestaña ' + nombre);
   sh._rte = nombre;
   return (HOJAS_ABIERTAS_[nombre] = sh);

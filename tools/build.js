@@ -3,8 +3,8 @@ const fs=require('fs'),path=require('path'),crypto=require('crypto'),{minify}=re
 const R='/home/claude/road-to-elite';
 (async()=>{
   // Módulos diferidos: m-menu.js (menú), m-timer.js (timer), m-comp.js (competis), m-apr.js (aprendizaje), m-rend.js (rendimiento/sesión/resumen/salud)
-  // y m-nutri.js (alimentación, v0.35). Si falta su fuente en src/ se omite sin fallar (y se borra el .js compilado de una versión anterior).
-  const out={'app.js':'core.js','m-menu.js':'menu.js','m-timer.js':'timer.js','m-comp.js':'comp.js','m-apr.js':'apr.js','m-rend.js':'rend.js','m-nutri.js':'nutri.js'};
+  // m-nutri.js (alimentación, v0.35) y m-pend.js (banco de pendientes y cambio de estímulo, v0.44). Si falta su fuente en src/ se omite sin fallar (y se borra el .js compilado de una versión anterior).
+  const out={'app.js':'core.js','m-menu.js':'menu.js','m-timer.js':'timer.js','m-comp.js':'comp.js','m-apr.js':'apr.js','m-rend.js':'rend.js','m-nutri.js':'nutri.js','m-pend.js':'pend.js'};
   const h=crypto.createHash('sha1');
   for(const [dst,src] of Object.entries(out)){
     if(!fs.existsSync(path.join(R,'src',src))){ if(fs.existsSync(path.join(R,dst))) fs.unlinkSync(path.join(R,dst)); console.log(dst.padEnd(12),'(sin src/'+src+': omitido)'); continue; }

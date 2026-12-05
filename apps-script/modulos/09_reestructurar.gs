@@ -709,7 +709,7 @@ function reestAplicar_(id, ajustes) {
     P.cambios.forEach(function (c) {
       var r = c.id ? plan[c.id] : null;
       if (c.accion === 'quitar') return;
-      if (c.accion === 'nuevo' && c.pendId) { var pq = listar_(HOJAS.PENDIENTES).filter(function (q) { return q.ID === c.pendId; })[0]; if (pq) actualizarFila_(HOJAS.PENDIENTES, pq._fila, { ESTADO: 'Reprogramado', 'SEMANA DESTINO': isoAFecha(lunesDe_(c.iso)) }); }
+      if (c.accion === 'nuevo' && c.pendId) { var pq = listar_(HOJAS.PENDIENTES).filter(function (q) { return q.ID === c.pendId; })[0]; if (pq) actualizarFila_(HOJAS.PENDIENTES, pq._fila, { ESTADO: bancoProgramado_(c.iso), 'SEMANA DESTINO': isoAFecha(lunesDe_(c.iso)) }); }
       if (c.accion === 'nuevo') { var o = Object.assign({}, c.nuevo); delete o._iso; delete o._turno; delete o._min; delete o._comp; delete o._fila; if (!o.ORIGEN) o.ORIGEN = 'REORGANIZADO';
         o['POR QUÉ (cursiva)'] = [o['POR QUÉ (cursiva)'], c.motivo].filter(Boolean).join(' · '); nuevas.push(fila(o, c.iso, c.turno)); return; }
       if (c.accion === 'nuevo-pendiente') { anadirPendiente_({ 'TÍTULO': c.titulo, ORIGEN: 'COMPENSACIÓN' }, c.motivo + ' (' + id + ')'); return; }

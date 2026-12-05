@@ -469,7 +469,7 @@ function generarExtras_(lunes, opts) {
     filas.sort(function (a, b) { return b - a; }).forEach(function (f) { sh.deleteRow(f); });
     MEMO = null;
     listar_(HOJAS.REFUERZOS).forEach(function (r) { if (refsLiberar[r.ID] && r.ESTADO === 'Programado') actualizarFila_(HOJAS.REFUERZOS, r._fila, { ESTADO: 'Pendiente' }); });
-    listar_(HOJAS.PENDIENTES).forEach(function (r) { if (pendLiberar[r.ID] && (r.ESTADO === 'Propuesto' || (opts.reabrir && r.ESTADO === 'Reprogramado'))) actualizarFila_(HOJAS.PENDIENTES, r._fila, { ESTADO: 'Pendiente', 'SEMANA DESTINO': '' }); });
+    listar_(HOJAS.PENDIENTES).forEach(function (r) { if (pendLiberar[r.ID] && BANCO_COLOCADO_.test(r.ESTADO)) actualizarFila_(HOJAS.PENDIENTES, r._fila, { ESTADO: 'Pendiente', 'SEMANA DESTINO': '', 'ID PROGRAMADO': '' }); });   // v0.44 · vuelve al banco
   });
   MEMO = null;
   var planGen = null, planGenL = function () { return planGen || (planGen = listar_(HOJAS.PLAN)); };   // v0.36 · el PLAN no se escribe hasta el final: una sola lectura en vez de una por pendiente/código
@@ -561,14 +561,14 @@ function generarExtras_(lunes, opts) {
     CARR.semanaTipo = tipoSem; log.push('Semana sin requisito semanal: ' + EXC);
   }
   // v0.16.3 · Z2 no hecha (pendiente, por cualquier vía) → la semana siguiente +25 % de sus minutos en la Z2 más larga del plan
-  var z2Usados = {}, z2Pend = EXC ? [] : pendientesAbiertos_().filter(function (p) { return p._Z2 && p.ESTADO === 'Pendiente' && celdaIso_(p['FECHA ORIGINAL']) < lunes; });
+  var z2Usados = {}, z2Pend = EXC ? [] : pendientesAbiertos_().filter(function (p) { return p._Z2 && p.ESTADO === 'Pendiente' && bancoSi_(p) && celdaIso_(p['FECHA ORIGINAL']) < lunes; });   // v0.44 · solo si está marcada «Semana que viene»
   var z2Dest = CARR.filter(function (s) { return /\b(W01|W02)\b/.test(s['CÓDIGOS'] || ''); }).sort(function (a, b) { return (parseFloat(b.MIN) || 0) - (parseFloat(a.MIN) || 0); })[0];
   if (z2Pend.length && z2Dest) {
     var z2Extra = z2Pend.reduce(function (a, p) { return a + Math.max(5, Math.round((parseFloat(p._MIN) || 40) * 0.25)); }, 0);
     z2Dest.MIN = (parseFloat(z2Dest.MIN) || 0) + z2Extra;
     z2Dest.CONTENIDO = (z2Dest.CONTENIDO || '') + '\n\n+ ' + z2Extra + '′ más en Z2 (+25 % de la Z2 no hecha: ' + z2Pend.map(function (p) { return p['FECHA ORIGINAL']; }).join(', ') + '). Misma zona, conversacional.';
     z2Dest['POR QUÉ (cursiva)'] = (z2Dest['POR QUÉ (cursiva)'] || '') + ' Lleva +' + z2Extra + '′ por la Z2 que quedó pendiente (regla: +25 % la semana siguiente).';
-    z2Pend.forEach(function (p) { z2Usados[p.ID] = 1; if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: 'Propuesto', 'SEMANA DESTINO': isoAFecha(lunes), NOTAS: '+25 % sumado a la Z2 «' + z2Dest['TÍTULO'] + '»' }); });
+    z2Pend.forEach(function (p) { z2Usados[p.ID] = 1; if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: bancoProgramado_(lunes), 'SEMANA DESTINO': isoAFecha(lunes), NOTAS: '+25 % sumado a la Z2 «' + z2Dest['TÍTULO'] + '»' }); });
     log.push('Z2 pendiente: +' + z2Extra + '′ en «' + z2Dest['TÍTULO'] + '»');
   }
   // v0.32 · programación por MICROBLOQUES (fijo + rotación S1–S4) desde APP · CONFIG › microbloques_desde; en la operación (salvo la previa) manda el generador clásico
@@ -604,14 +604,14 @@ function generarExtras_(lunes, opts) {
     cola.push({ o: o, al: function () { if (!sim) actualizarFila_(HOJAS.REFUERZOS, r._fila, { ESTADO: 'Programado', 'CÓDIGO': c || '' }); } });
   });
   var pausaP = pausaCodigos_();
-  pendientesAbiertos_().filter(function (p) { return !EXC && p.ESTADO === 'Pendiente' && celdaIso_(p['FECHA ORIGINAL']) < lunes && !z2Usados[p.ID] && !/EN PAUSA/.test(p.NOTAS || '') && !(pausaP.length && codigosDe_((planGenL().filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {})['CÓDIGOS']).some(function (c) { return pausaP.indexOf(c) >= 0; })); }).forEach(function (p) {
+  pendientesAbiertos_().filter(function (p) { return !EXC && p.ESTADO === 'Pendiente' && bancoSi_(p) && celdaIso_(p['FECHA ORIGINAL']) < lunes && !z2Usados[p.ID] && !/EN PAUSA/.test(p.NOTAS || '') && !(pausaP.length && codigosDe_((planGenL().filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {})['CÓDIGOS']).some(function (c) { return pausaP.indexOf(c) >= 0; })); }).forEach(function (p) {
     var orig = planGenL().filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {};
     var z2m = p._Z2 ? Math.max(10, Math.round((parseFloat(p._MIN) || 40) * 0.25)) : 0;
     if (!z2m && p._MAS25) { p._MIN = Math.round((parseFloat(p._MIN || orig.MIN) || 30) * 1.25); p._CONTENIDO = '+25 % DE VOLUMEN (lo pediste al dejarlo pendiente): ' + p._MIN + '′ en total, misma intensidad.\n\n' + (p._CONTENIDO || orig.CONTENIDO || ''); }
     var o = { ORIGEN: orig.ORIGEN && norm(orig.ORIGEN) !== 'FABRIK' ? orig.ORIGEN : 'EXTRA', 'TÍTULO': (z2m ? 'Z2 extra +25 % · ' : 'Pendiente · ') + (p.BLOQUE || orig['TÍTULO'] || ''),
       CONTENIDO: z2m ? z2m + '′ de Z2 suave (conversación, misma zona): el 25 % de la Z2 no hecha del ' + p['FECHA ORIGINAL'] + '.' : (p._CONTENIDO || orig.CONTENIDO || ''), MIN: z2m || p._MIN || orig.MIN || 15,
       'CÓDIGOS': orig['CÓDIGOS'] || '', INTENSIDAD: orig.INTENSIDAD || '', 'POR QUÉ (cursiva)': 'Recolocado desde el ' + p['FECHA ORIGINAL'] + (p.MOTIVO ? ' (' + p.MOTIVO + ')' : '') + '. Solo cuenta cuando lo hagas.', PENDIENTE_ID: p.ID, _prio: 'pendiente' };
-    cola.push({ o: o, al: function () { if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: 'Propuesto', 'SEMANA DESTINO': isoAFecha(lunes) }); } });
+    cola.push({ o: o, al: function () { if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: bancoProgramado_(o.FECHA || lunes), 'SEMANA DESTINO': isoAFecha(lunes), 'ID PROGRAMADO': o.ID || '' }); } });
   });
   var MBE = null;
   if (MBM) { MBE = { lunes: lunes, cat: cat, CARR: CARR, OP: OP, ctx: ctx, colocar: colocar, candDe: candDe, nuevos: nuevos, log: log, sim: sim, permitidos: permitidos, esAuto: esAuto };

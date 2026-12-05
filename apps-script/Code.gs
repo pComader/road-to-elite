@@ -65,7 +65,8 @@ function doPost(e) {
     if (op && cacheOp.get(op)) return json_({ ok: true, repetida: true });
     // v0.31.2 · la caché de la semana se invalida ANTES y después de escribir: una lectura en paralelo no puede guardar lo de antes con la revisión de después
     if (!esSoloLectura_(a)) try { invalidarSemana_(); } catch (eI0) {}
-    var res; try { res = accion_(a, body, user); } finally { if (!esSoloLectura_(a)) try { invalidarSemana_(); } catch (eI) {} }
+    var res; try { res = accion_(a, body, user); } finally { if (!esSoloLectura_(a)) { try { bancoOrdenarSiToca_(); } catch (eB) {} try { invalidarSemana_(); } catch (eI) {} } }
+    try { if (res && res.semana && typeof res.semana === 'object') res.semana._rev = revDatos_(); } catch (eR) {}   // v0.44 · la app compara su revisión al volver a primer plano
     if (op && res && res.ok) cacheOp.put(op, '1', 21600);
     var ms = Date.now() - t0;
     if (ms > 4000) { Logger.log('LENTO · ' + a + ' · ' + ms + ' ms'); try { lentoGuardar_(a, ms); } catch (eL) { Logger.log('LENTO · no se pudo guardar en Motor: ' + eL); } }   // v0.35 · también en Motor › SALUD · LENTOS
@@ -142,6 +143,9 @@ function accion_(a, body, user) {
       case 'plantilla':  guardarPlantilla_(body.plantilla || {}); return json_({ ok: true, plantillas: listar_(HOJAS.PLANTILLAS) });
       case 'push_token': guardarTokenPush_(body.token); return json_({ ok: true });
       case 'push_prueba': return json_({ ok: true, enviados: enviarPush_('Road To Elite', 'Los avisos funcionan en este dispositivo.') });
+      case 'pendientes_banco': case 'pend_marcar': case 'pend_estado': case 'pend_propuesta': case 'pend_programar': return json_(bancoApi_(a, body));   // v0.44 · banco de pendientes (29_banco_pendientes.gs)
+      case 'version':    return json_({ ok: true, rev: revDatos_(), version: CONFIG.VERSION });   // v0.44 · ¿ha cambiado algo (app o Sheet) desde la última carga?
+      case 'estimulos_cambio': return json_({ ok: true, lista: conMemo_(function () { return estimulosCambio_(body.id, body.lunes); }) });   // v0.44 · todos los estímulos por nombre, los más afines primero (30_cambio_estimulo.gs)
       case 'pendiente_editar': editarPendiente_(body); return json_({ ok: true, pendientes: pendientesAbiertos_() });
       case 'pendiente':  var pd = listar_(HOJAS.PENDIENTES).filter(function (r) { return r.ID === String(body.id); })[0];
                          if (!pd) throw new Error('no_encontrado');
@@ -296,6 +300,7 @@ function programApp_() { return SpreadsheetApp.openById(CONFIG.PROGRAMAPP_ID); }
 function hojaMia_(nombre) {
   if (HOJAS_ABIERTAS_[nombre]) return HOJAS_ABIERTAS_[nombre];
   var sh = (ESQ_BD_[nombre] ? motorLibro_() : ESQ_VID_[nombre] ? videosLibro_() : miLibro_()).getSheetByName(nombre);
+  if (!sh && nombre === HOJAS.PENDIENTES && typeof bancoCrear_ === 'function') return bancoCrear_();   // v0.44 · el banco de pendientes se crea (y migra) la primera vez
   if (!sh) throw new Error('Falta la pestaña ' + nombre);
   sh._rte = nombre;
   return (HOJAS_ABIERTAS_[nombre] = sh);
@@ -1318,6 +1323,9 @@ function alAbrirHoja() {
 /** Disparador instalable al editar el Sheet: cambios en la pestaña de la semana. */
 function alEditarHoja(e) {
   try { invalidarSemana_(); } catch (x) {}
+  try { alEditarHojaSin_(e); } finally { try { bancoOrdenarSiToca_(); } catch (x1) {} try { invalidarSemana_(); } catch (x2) {} }   // v0.44 · también DESPUÉS: una lectura en paralelo no deja en caché lo de antes
+}
+function alEditarHojaSin_(e) {
   try {
     var sh = e.range.getSheet(); if (sh.getName() === COMP_VISTA_) { editarCompetisSheet_(e); return; }
     if (sh.getName() === HOJAS.PLAN) { estadoEditadoEnPlan_(e); return; }   // v0.31.1 · el Sheet manda
@@ -1369,7 +1377,7 @@ function alEditarHoja(e) {
     if (c === 8 && /DESHACER FUSI/.test(String(v))) { desfusionar_(id); MEMO = null; pintarHojaSemana_(lunes); SpreadsheetApp.getActive().toast('Fusión deshecha', 'Road To Elite', 4); return; }
     if (c === 8) {   // v0.22 · estado desde el Sheet
       var ev = String(v || '').trim(), xr = filaPlanId_(id); if (!xr) return;   // v0.31.2 · la fila vigente si hay duplicadas
-      if (ev === 'CANCELADO') noHacer_({ id: id, fecha: celdaIso_(xr.FECHA), cancelar: true, motivo: 'Cancelado desde el Sheet' });
+      if (ev === 'CANCELADO') { noHacer_({ id: id, fecha: celdaIso_(xr.FECHA), cancelar: true, motivo: 'Cancelado desde el Sheet' }); MEMO = null; pintarHojaSemana_(lunes); SpreadsheetApp.getActive().toast('Cancelado. Para guardarlo en el banco de pendientes elige «A PENDIENTES».', 'Road To Elite', 6); return; }
       else if (/^(PROGRAMADO|BORRADOR)$/.test(ev) && /^(CANCELADO|NO HACER|SIN HUECO)$/.test(xr.ESTADO)) reactivarBloque_(id, ev);   // v0.31.1 · también desde NO HACER · v0.31.2 · y a BORRADOR
       else if (ev === 'NO HACER') noHacer_({ id: id, fecha: celdaIso_(xr.FECHA), motivo: 'No hacer desde el Sheet' });
       else if (ev === 'A PENDIENTES') quitarBloque_({ id: id, pendiente: true, motivo: 'Desde APP · SEMANA EN BLOQUES' });
@@ -1563,7 +1571,7 @@ function aprobarPlanSemana_(lunes) {
       var d = celdaIso_(r.FECHA);
       if (d >= lunes && d <= fin && r.ESTADO === 'BORRADOR') {
         actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: 'PROGRAMADO', ACTUALIZADO: ahora_() }); n++;
-        if (r.PENDIENTE_ID) { var p = listar_(HOJAS.PENDIENTES).filter(function (x) { return x.ID === r.PENDIENTE_ID; })[0]; if (p) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: 'Reprogramado' }); }
+        if (r.PENDIENTE_ID) { var p = listar_(HOJAS.PENDIENTES).filter(function (x) { return x.ID === r.PENDIENTE_ID; })[0]; if (p) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: bancoProgramado_(r.FECHA), 'ID PROGRAMADO': r.ID }); }
       }
     });
     var s = filaSemana_(lunes), hu = {};
@@ -1574,12 +1582,10 @@ function aprobarPlanSemana_(lunes) {
   return n;
 }
 
+/** v0.44 · al banco de pendientes (APP · BANCO PENDIENTES) con su carencia, tier y clase. No se programa solo: «Semana que viene» = No. */
 function anadirPendiente_(r, motivo) {
-  var sh = hojaMia_(HOJAS.PENDIENTES), cab = cabeceras_(sh);
-  var tipo = r.ORIGEN || (String(r.ID || '').indexOf('F-') === 0 ? 'FABRIK' : 'EXTRA');
-  sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, cab.length).setValues([filaDe_(cab, {
-    ID: nuevoId_(), CREADO: ahora_(), 'FECHA ORIGINAL': r.FECHA || '', ID_PLAN: r.ID || '', BLOQUE: r['TÍTULO'] || r.BLOQUE || '', TIPO: tipo,
-    MOTIVO: String(motivo || '').slice(0, 1000), ESTADO: 'Pendiente' })]);
+  filasEnHoja_(HOJAS.PENDIENTES, [bancoFilaDe_(r, motivo)]);
+  MEMO = null; BANCO_SUCIO_ = true;
 }
 
 /** Aprueba o rechaza una propuesta de cambios (filas del PLAN con ese CAMBIO_ID). */
@@ -1627,24 +1633,25 @@ function noHacer_(b) {
       filas.forEach(function (r) { actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: est, ACTUALIZADO: ahora_() }); });   // v0.31.2 · todas las copias del ID
       if (b.cancelar) quitarRegistroDe_(id);   // v0.26 · cancelado = fuera del cómputo, también si lo habías marcado como hecho
       if (b.cancelar) cerrarPendientesDe_(id, 'Descartado', 'Cancelado ' + ahora_());   // v0.31.2 · cancelado no va a pendientes (si venía de NO HACER, sale)
-      else if (!pendienteAbiertoDe_(id)) anadirPendiente_(x, motivo);   // v0.31.2 · sin duplicar el pendiente
+      if ((b.banco === undefined ? !b.cancelar : !!b.banco) && !pendienteAbiertoDe_(id)) anadirPendiente_(x, (b.cancelar ? 'Cancelado' : 'No hacer') + (motivo ? ': ' + motivo : ''));   // v0.44 · la app pregunta si va al banco (cancelar también)   // v0.31.2 · sin duplicar el pendiente
     } else {
       var sh = hojaMia_(HOJAS.PLAN), cab = cabeceras_(sh), iso = celdaIso_(b.fecha);
       var o = { ID: id, FECHA: isoAFecha(iso), 'DÍA': diaDe_(iso), TURNO: b.turno || 'PM', ORDEN: b.orden || 50, ORIGEN: 'FABRIK', FABRIK_REF: b.ref || '',
         'TÍTULO': b.titulo || '', ESTADO: est, ACTUALIZADO: ahora_() };
       sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, cab.length).setValues([filaDe_(cab, o)]);
-      if (!b.cancelar) anadirPendiente_(o, motivo);
+      if (b.banco === undefined ? !b.cancelar : !!b.banco) anadirPendiente_(o, (b.cancelar ? 'Cancelado' : 'No hacer') + (motivo ? ': ' + motivo : ''));
     }
   });
 }
 
 /** v0.31.2 · ¿Hay un pendiente abierto (Pendiente o Propuesto) de ese bloque? */
-function pendienteAbiertoDe_(idPlan) { return listar_(HOJAS.PENDIENTES).some(function (p) { return p.ID_PLAN === idPlan && /^(Pendiente|Propuesto)$/i.test(p.ESTADO); }); }
+function pendienteAbiertoDe_(idPlan) { return listar_(HOJAS.PENDIENTES).some(function (p) { return p.ID_PLAN === idPlan && /^(Pendiente|Propuesto|Programado)/i.test(p.ESTADO); }); }   // v0.44 · ya en el banco (esperando o recolocado)
 /** v0.31.2 · Cierra los pendientes abiertos de un bloque (la última decisión manda). Si ya estaban recolocados en otra semana (Propuesto),
  *  el borrador recolocado se borra; lo ya aprobado allí no se toca. Devuelve las filas del PLAN borradas. */
 function cerrarPendientesDe_(idPlan, estado, nota) {
   var ps = listar_(HOJAS.PENDIENTES).filter(function (p) { return p.ID_PLAN === idPlan && /^(Pendiente|Propuesto)$/i.test(p.ESTADO); });
   if (!ps.length) return [];
+  if (estado === 'Reprogramado') { var xo = filaPlanId_(idPlan); estado = bancoProgramado_(xo ? xo.FECHA : hoyIso_()); }   // v0.44 · estados del banco: Pendiente / Programado dd/mm / Descartado
   var ids = {}; ps.forEach(function (p) { ids[p.ID] = 1; actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: estado, NOTAS: ((p.NOTAS ? p.NOTAS + ' · ' : '') + nota).slice(0, 1000) }); });
   var sh = hojaMia_(HOJAS.PLAN), borr = listar_(HOJAS.PLAN).filter(function (r) { return r.PENDIENTE_ID && ids[r.PENDIENTE_ID] && /^(BORRADOR|SIN HUECO)$/.test(r.ESTADO); })
     .map(function (r) { return r._fila; }).sort(function (a, b) { return b - a; });
@@ -1877,18 +1884,20 @@ function dosisPorAmbito_(o, ambito) {
   return o;
 }
 function ambitoDeCodigo_(c) { var ms = cacheMetas_().metas.filter(function (m) { return m.ACTIVA !== 'No' && codigosDe_(m['CÓDIGOS']).indexOf(c) >= 0; }); return ms.some(function (m) { return m['ÁMBITO'] === 'Semana'; }) ? 'Semana' : ms.length ? 'Mes' : ''; }
-/** Cambia un bloque extra (borrador o programado, no Fabrik) por otro estímulo del catálogo. Cuenta el nuevo código en semana y mes. */
+/** Cambia un bloque extra (borrador o programado, no Fabrik; también carrera y ergo) por otro estímulo del catálogo. Cuenta el nuevo código en semana y mes.
+ *  v0.44 · conserva día, turno y orden; con la dosis tipo del elegido (MOTOR · DOSIS si el catálogo no trae contenido) y los minutos del bloque entre estímulos de minutos. */
 function cambiarEstimulo_(id, codigo) {
   codigo = String(codigo || '').trim().toUpperCase();
-  var cat = catalogo_(), e = cat[codigo]; if (!e || !e.CONTENIDO) throw new Error('estimulo_no_encontrado');
-  var r = listar_(HOJAS.PLAN).filter(function (x) { return x.ID === String(id || ''); })[0];
+  var cat = catalogo_(), e = cat[codigo]; if (!e || !(e.CONTENIDO || dosisTipoDe_(codigo))) throw new Error('estimulo_no_encontrado');
+  var filas = filasPlanId_(String(id || '')), r = filas[0];
   if (!r) throw new Error('no_encontrado');
   if (norm(r.ORIGEN) === 'FABRIK') throw new Error('fabrik_no_se_cambia');
-  var o = { 'TÍTULO': e.NOMBRE, BLOQUE: e.NOMBRE, CONTENIDO: String(e.CONTENIDO) + (e['DATOS A REGISTRAR'] ? '\n\nRegistra: ' + e['DATOS A REGISTRAR'] : ''), MIN: String(e.MIN || r.MIN || 10), INTENSIDAD: e.INTENSIDAD || '', 'CÓDIGOS': codigo, ORIGEN: e.ORIGEN || r.ORIGEN,
-    'POR QUÉ (cursiva)': (e['POR QUÉ (cursiva)'] || '') + ' · Elegido por ti en lugar de «' + (r['TÍTULO'] || r.BLOQUE) + '» (' + (r['CÓDIGOS'] || 'sin código') + ').', GENERADO: 'manual ' + ahora_() + ' (candado · estímulo elegido)', ACTUALIZADO: ahora_() };
+  var cm = contenidoCambio_(codigo, e, r);
+  var o = { 'TÍTULO': e.NOMBRE, BLOQUE: e.NOMBRE, CONTENIDO: cm.cont + (e['DATOS A REGISTRAR'] ? '\n\nRegistra: ' + e['DATOS A REGISTRAR'] : ''), MIN: String(cm.min), INTENSIDAD: e.INTENSIDAD || '', 'CÓDIGOS': codigo, ORIGEN: e.ORIGEN || r.ORIGEN,
+    'POR QUÉ (cursiva)': (e['POR QUÉ (cursiva)'] || '') + ' · Elegido por ti en lugar de «' + (r['TÍTULO'] || r.BLOQUE) + '».', GENERADO: 'manual ' + ahora_() + ' (candado · estímulo elegido)', ACTUALIZADO: ahora_() };
   dosisPorAmbito_(o, ambitoDeCodigo_(codigo));
-  actualizarFila_(HOJAS.PLAN, r._fila, o);
-  return { id: r.ID, antes: r['CÓDIGOS'], ahora: codigo };
+  bloqueo_(function () { filas.forEach(function (x) { actualizarFila_(HOJAS.PLAN, x._fila, o); }); });
+  return { id: r.ID, antes: r['CÓDIGOS'], ahora: codigo, titulo: e.NOMBRE, min: o.MIN };
 }
 // ===================== v0.24 · PROGRAMAR DESDE EL SHEET (sesión, día o semana) =====================
 function programarRango_(lunes, iso, turno) {
@@ -2020,7 +2029,8 @@ function estadoEditadoEnPlan_(e) {
     var nuevo = String(o.ESTADO || '').trim(), viejo = e.range.getNumRows() === 1 ? String(e.oldValue || '') : '';
     if (tocaEstado) {
       if (/^(PROGRAMADO|BORRADOR)$/.test(nuevo)) corre(cerrarPendientesDe_(o.ID, 'Reprogramado', 'Vuelto a programar desde el Sheet ' + ahora_()));
-      else if (nuevo === 'CANCELADO') { corre(cerrarPendientesDe_(o.ID, 'Descartado', 'Cancelado desde el Sheet ' + ahora_())); quitarRegistroDe_(o.ID); }   // v0.31.2 · como en la app
+      else if (nuevo === 'CANCELADO') { corre(cerrarPendientesDe_(o.ID, 'Descartado', 'Cancelado desde el Sheet ' + ahora_())); quitarRegistroDe_(o.ID);   // v0.31.2 · como en la app
+        try { SpreadsheetApp.getActive().toast('Cancelado. Si quieres guardarlo en el banco de pendientes, pon ESTADO = NO HACER (o «A PENDIENTES» en la semana en bloques).', 'Road To Elite', 8); } catch (eT) {} }
       if (nuevo === 'NO HACER' && viejo !== 'NO HACER' && !pendienteAbiertoDe_(o.ID)) anadirPendiente_(o, 'No hacer desde APP · PLAN');
     }
     var sello = { ACTUALIZADO: ahora_() };
@@ -2122,8 +2132,10 @@ function configurarSin_() {
   reintentar_(function () { return ScriptApp.newTrigger('domingoNoche').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(22).nearMinute(15).inTimezone(CONFIG.ZONA).create(); }, 'disparador');   // termina antes del informe de las 23:30
   logc_('OK · Carpeta de backups: ' + DriveApp.getFolderById(CONFIG.BACKUPS_ID).getName());
   // Pestaña «APP · SEMANA EN BLOQUES»: mover/intercambiar desde el Sheet y repintarla al abrirlo
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (['alEditarHoja', 'alAbrirHoja'].indexOf(t.getHandlerFunction()) >= 0) borrarDisp_(t); });
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (['alEditarHoja', 'alAbrirHoja', 'alCambiarHoja'].indexOf(t.getHandlerFunction()) >= 0) borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('alEditarHoja').forSpreadsheet(CONFIG.SHEET_ID).onEdit().create(); }, 'disparador');
+  reintentar_(function () { return ScriptApp.newTrigger('alCambiarHoja').forSpreadsheet(CONFIG.SHEET_ID).onChange().create(); }, 'disparador alCambiarHoja');   // v0.44 · Sheet → app: cualquier cambio invalida la caché de la semana
+  logc_('OK · Sincronización Sheet → app: disparadores alEditarHoja (onEdit) y alCambiarHoja (onChange) instalados; caché de la semana ≤9 min');
   reintentar_(function () { return ScriptApp.newTrigger('alAbrirHoja').forSpreadsheet(CONFIG.SHEET_ID).onOpen().create(); }, 'disparador');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'revisarAvisos') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('revisarAvisos').timeBased().everyHours(1).create(); }, 'disparador');
@@ -2148,6 +2160,7 @@ function configurarSin_() {
   reintentar_(function () { return ScriptApp.newTrigger('feedbackSemanalDomingo').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(21).nearMinute(30).inTimezone(CONFIG.ZONA).create(); }, 'disparador feedbackSemanalDomingo');
   try { logc_('OK · Unificación: ' + unificar_()); } catch (e) { logc_('AVISO · Unificación (no se ha borrado nada): ' + e); }
   prepararHojas();
+  try { MEMO = null; logc_('OK · Banco de pendientes (v0.44): ' + prepararBanco_()); } catch (e) { logc_('AVISO · Banco de pendientes: ' + e); }
   try { logc_('OK · Base de datos de WODs: ' + prepararBd_()); } catch (e) { logc_('AVISO · Base de datos de WODs: ' + e); }
   try { logc_('OK · Competis copiadas de ProgramAPP: ' + copiarCompetis_() + ' nuevas'); } catch (e) { logc_('AVISO · Competis: ' + e); }
   try { MEMO = null; logc_('OK · Buscador de competis (lunes 15:00 con competisLunes): ' + prepararBuscadorCompetis_()); } catch (e) { logc_('AVISO · Buscador de competis: ' + e); }
@@ -3121,7 +3134,7 @@ function generarExtras_(lunes, opts) {
     filas.sort(function (a, b) { return b - a; }).forEach(function (f) { sh.deleteRow(f); });
     MEMO = null;
     listar_(HOJAS.REFUERZOS).forEach(function (r) { if (refsLiberar[r.ID] && r.ESTADO === 'Programado') actualizarFila_(HOJAS.REFUERZOS, r._fila, { ESTADO: 'Pendiente' }); });
-    listar_(HOJAS.PENDIENTES).forEach(function (r) { if (pendLiberar[r.ID] && (r.ESTADO === 'Propuesto' || (opts.reabrir && r.ESTADO === 'Reprogramado'))) actualizarFila_(HOJAS.PENDIENTES, r._fila, { ESTADO: 'Pendiente', 'SEMANA DESTINO': '' }); });
+    listar_(HOJAS.PENDIENTES).forEach(function (r) { if (pendLiberar[r.ID] && BANCO_COLOCADO_.test(r.ESTADO)) actualizarFila_(HOJAS.PENDIENTES, r._fila, { ESTADO: 'Pendiente', 'SEMANA DESTINO': '', 'ID PROGRAMADO': '' }); });   // v0.44 · vuelve al banco
   });
   MEMO = null;
   var planGen = null, planGenL = function () { return planGen || (planGen = listar_(HOJAS.PLAN)); };   // v0.36 · el PLAN no se escribe hasta el final: una sola lectura en vez de una por pendiente/código
@@ -3213,14 +3226,14 @@ function generarExtras_(lunes, opts) {
     CARR.semanaTipo = tipoSem; log.push('Semana sin requisito semanal: ' + EXC);
   }
   // v0.16.3 · Z2 no hecha (pendiente, por cualquier vía) → la semana siguiente +25 % de sus minutos en la Z2 más larga del plan
-  var z2Usados = {}, z2Pend = EXC ? [] : pendientesAbiertos_().filter(function (p) { return p._Z2 && p.ESTADO === 'Pendiente' && celdaIso_(p['FECHA ORIGINAL']) < lunes; });
+  var z2Usados = {}, z2Pend = EXC ? [] : pendientesAbiertos_().filter(function (p) { return p._Z2 && p.ESTADO === 'Pendiente' && bancoSi_(p) && celdaIso_(p['FECHA ORIGINAL']) < lunes; });   // v0.44 · solo si está marcada «Semana que viene»
   var z2Dest = CARR.filter(function (s) { return /\b(W01|W02)\b/.test(s['CÓDIGOS'] || ''); }).sort(function (a, b) { return (parseFloat(b.MIN) || 0) - (parseFloat(a.MIN) || 0); })[0];
   if (z2Pend.length && z2Dest) {
     var z2Extra = z2Pend.reduce(function (a, p) { return a + Math.max(5, Math.round((parseFloat(p._MIN) || 40) * 0.25)); }, 0);
     z2Dest.MIN = (parseFloat(z2Dest.MIN) || 0) + z2Extra;
     z2Dest.CONTENIDO = (z2Dest.CONTENIDO || '') + '\n\n+ ' + z2Extra + '′ más en Z2 (+25 % de la Z2 no hecha: ' + z2Pend.map(function (p) { return p['FECHA ORIGINAL']; }).join(', ') + '). Misma zona, conversacional.';
     z2Dest['POR QUÉ (cursiva)'] = (z2Dest['POR QUÉ (cursiva)'] || '') + ' Lleva +' + z2Extra + '′ por la Z2 que quedó pendiente (regla: +25 % la semana siguiente).';
-    z2Pend.forEach(function (p) { z2Usados[p.ID] = 1; if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: 'Propuesto', 'SEMANA DESTINO': isoAFecha(lunes), NOTAS: '+25 % sumado a la Z2 «' + z2Dest['TÍTULO'] + '»' }); });
+    z2Pend.forEach(function (p) { z2Usados[p.ID] = 1; if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: bancoProgramado_(lunes), 'SEMANA DESTINO': isoAFecha(lunes), NOTAS: '+25 % sumado a la Z2 «' + z2Dest['TÍTULO'] + '»' }); });
     log.push('Z2 pendiente: +' + z2Extra + '′ en «' + z2Dest['TÍTULO'] + '»');
   }
   // v0.32 · programación por MICROBLOQUES (fijo + rotación S1–S4) desde APP · CONFIG › microbloques_desde; en la operación (salvo la previa) manda el generador clásico
@@ -3256,14 +3269,14 @@ function generarExtras_(lunes, opts) {
     cola.push({ o: o, al: function () { if (!sim) actualizarFila_(HOJAS.REFUERZOS, r._fila, { ESTADO: 'Programado', 'CÓDIGO': c || '' }); } });
   });
   var pausaP = pausaCodigos_();
-  pendientesAbiertos_().filter(function (p) { return !EXC && p.ESTADO === 'Pendiente' && celdaIso_(p['FECHA ORIGINAL']) < lunes && !z2Usados[p.ID] && !/EN PAUSA/.test(p.NOTAS || '') && !(pausaP.length && codigosDe_((planGenL().filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {})['CÓDIGOS']).some(function (c) { return pausaP.indexOf(c) >= 0; })); }).forEach(function (p) {
+  pendientesAbiertos_().filter(function (p) { return !EXC && p.ESTADO === 'Pendiente' && bancoSi_(p) && celdaIso_(p['FECHA ORIGINAL']) < lunes && !z2Usados[p.ID] && !/EN PAUSA/.test(p.NOTAS || '') && !(pausaP.length && codigosDe_((planGenL().filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {})['CÓDIGOS']).some(function (c) { return pausaP.indexOf(c) >= 0; })); }).forEach(function (p) {
     var orig = planGenL().filter(function (r) { return r.ID === p.ID_PLAN; })[0] || {};
     var z2m = p._Z2 ? Math.max(10, Math.round((parseFloat(p._MIN) || 40) * 0.25)) : 0;
     if (!z2m && p._MAS25) { p._MIN = Math.round((parseFloat(p._MIN || orig.MIN) || 30) * 1.25); p._CONTENIDO = '+25 % DE VOLUMEN (lo pediste al dejarlo pendiente): ' + p._MIN + '′ en total, misma intensidad.\n\n' + (p._CONTENIDO || orig.CONTENIDO || ''); }
     var o = { ORIGEN: orig.ORIGEN && norm(orig.ORIGEN) !== 'FABRIK' ? orig.ORIGEN : 'EXTRA', 'TÍTULO': (z2m ? 'Z2 extra +25 % · ' : 'Pendiente · ') + (p.BLOQUE || orig['TÍTULO'] || ''),
       CONTENIDO: z2m ? z2m + '′ de Z2 suave (conversación, misma zona): el 25 % de la Z2 no hecha del ' + p['FECHA ORIGINAL'] + '.' : (p._CONTENIDO || orig.CONTENIDO || ''), MIN: z2m || p._MIN || orig.MIN || 15,
       'CÓDIGOS': orig['CÓDIGOS'] || '', INTENSIDAD: orig.INTENSIDAD || '', 'POR QUÉ (cursiva)': 'Recolocado desde el ' + p['FECHA ORIGINAL'] + (p.MOTIVO ? ' (' + p.MOTIVO + ')' : '') + '. Solo cuenta cuando lo hagas.', PENDIENTE_ID: p.ID, _prio: 'pendiente' };
-    cola.push({ o: o, al: function () { if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: 'Propuesto', 'SEMANA DESTINO': isoAFecha(lunes) }); } });
+    cola.push({ o: o, al: function () { if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: bancoProgramado_(o.FECHA || lunes), 'SEMANA DESTINO': isoAFecha(lunes), 'ID PROGRAMADO': o.ID || '' }); } });
   });
   var MBE = null;
   if (MBM) { MBE = { lunes: lunes, cat: cat, CARR: CARR, OP: OP, ctx: ctx, colocar: colocar, candDe: candDe, nuevos: nuevos, log: log, sim: sim, permitidos: permitidos, esAuto: esAuto };
@@ -5397,7 +5410,7 @@ function reestAplicar_(id, ajustes) {
     P.cambios.forEach(function (c) {
       var r = c.id ? plan[c.id] : null;
       if (c.accion === 'quitar') return;
-      if (c.accion === 'nuevo' && c.pendId) { var pq = listar_(HOJAS.PENDIENTES).filter(function (q) { return q.ID === c.pendId; })[0]; if (pq) actualizarFila_(HOJAS.PENDIENTES, pq._fila, { ESTADO: 'Reprogramado', 'SEMANA DESTINO': isoAFecha(lunesDe_(c.iso)) }); }
+      if (c.accion === 'nuevo' && c.pendId) { var pq = listar_(HOJAS.PENDIENTES).filter(function (q) { return q.ID === c.pendId; })[0]; if (pq) actualizarFila_(HOJAS.PENDIENTES, pq._fila, { ESTADO: bancoProgramado_(c.iso), 'SEMANA DESTINO': isoAFecha(lunesDe_(c.iso)) }); }
       if (c.accion === 'nuevo') { var o = Object.assign({}, c.nuevo); delete o._iso; delete o._turno; delete o._min; delete o._comp; delete o._fila; if (!o.ORIGEN) o.ORIGEN = 'REORGANIZADO';
         o['POR QUÉ (cursiva)'] = [o['POR QUÉ (cursiva)'], c.motivo].filter(Boolean).join(' · '); nuevas.push(fila(o, c.iso, c.turno)); return; }
       if (c.accion === 'nuevo-pendiente') { anadirPendiente_({ 'TÍTULO': c.titulo, ORIGEN: 'COMPENSACIÓN' }, c.motivo + ' (' + id + ')'); return; }
@@ -7967,7 +7980,9 @@ function materialTexto_(o, iso) {
   return o;
 }
 // ---------- pendientes: una semana y fuera ----------
-function caducarPendientes_() {
+// v0.44 · ya no: el banco de pendientes guarda los bloques hasta que los programas o los descartas (Pablo 05/12).
+function caducarPendientes_() { return 0; }
+function caducarPendientesV043_() {
   var lunes = lunesDe_(hoyIso_()), n = 0;
   listar_(HOJAS.PENDIENTES).forEach(function (r) {
     if (r.ESTADO !== 'Pendiente' && r.ESTADO !== 'Propuesto') return;
@@ -10065,12 +10080,12 @@ function semanaCacheada_(semana) {
   [90000, 30000].some(function (tam) {
     try {
       var put = {}, k = 0; for (var p = 0; p < json.length; p += tam) put[base + '|' + (k++)] = json.slice(p, p + tam);
-      put[base + '|n'] = String(k); c.putAll(put, 900); return true;
+      put[base + '|n'] = String(k); c.putAll(put, 540); return true;   // v0.44 · ≤9 min: red de seguridad para las ediciones por API (no disparan onEdit)
     } catch (e) { return false; }
   });
   return res;
 }
-var SOLO_LECTURA_ = ['inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
+var SOLO_LECTURA_ = ['version', 'estimulos_cambio', 'inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
   'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco'];
 /** v0.41 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
 function calentarSemana_() {
@@ -10123,7 +10138,7 @@ ESQUEMA[HOJAS.AVISOS_GABI] = { cab: ['ID', 'TIPO', 'TÍTULO', 'MENSAJE', 'DESDE'
   anchos: [110, 70, 220, 380, 95, 95, 160, 120, 170, 120, 120, 120], negrita: 'TÍTULO' };
 var GABI_EMAIL_DEF_ = 'gaabriel905@gmail.com';   // ATLETAS: NOMBRE «Gabi», ROL Coach (leído el 23/11/2026). Se puede cambiar en APP · CONFIG › gabi_email
 var GABI_DIAS_L_ = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-function gabiEscribibles_() { return ['FEEDBACK', 'RESULTADOS', 'MARCAS']; }
+function gabiEscribibles_() { return ['FEEDBACK', 'RESULTADOS', 'MARCAS', 'ATLETAS']; }   // v0.44 · ATLETAS: SOLO las columnas de RM de la fila de Pablo (gabiEscribir_)
 
 // ---------- configuración ----------
 function gabiSi_(v, def) { var s = norm(v == null || v === '' ? def : v).trim(); return /^(SI|S|TRUE|1|VERDADERO)$/.test(s); }
@@ -10170,6 +10185,7 @@ function gabiEscribir_(T, f, cambios, yo) {
   var cE = T.cab.EMAIL; if (cE === undefined) throw new Error('gabi_sin_email');
   var actual = String(T.sh.getRange(f.fila, cE + 1).getDisplayValues()[0][0] || '').toLowerCase().trim();
   if (actual !== yo) throw new Error('gabi_fila_ajena');
+  if (T.nombre === 'ATLETAS' && Object.keys(cambios).some(function (k) { return GABI_RM_COLS_.indexOf(k) < 0; })) throw new Error('gabi_columna_no_permitida');
   Object.keys(cambios).forEach(function (k) {
     if (T.cab[k] === undefined || k === 'EMAIL') return;
     T.sh.getRange(f.fila, T.cab[k] + 1).setValue(celdaSegura_(cambios[k]));
@@ -10178,7 +10194,7 @@ function gabiEscribir_(T, f, cambios, yo) {
 }
 /** Fila nueva de Pablo (al final, o en la fila «fila» ya insertada). */
 function gabiNuevaFila_(T, o, yo, fila) {
-  if (gabiEscribibles_().indexOf(T.nombre) < 0) throw new Error('gabi_pestana_no_permitida');
+  if (gabiEscribibles_().indexOf(T.nombre) < 0 || T.nombre === 'ATLETAS') throw new Error('gabi_pestana_no_permitida');
   o.EMAIL = yo;
   var fila2 = fila || T.sh.getLastRow() + 1, ar = [];
   for (var j = 0; j < T.ancho; j++) ar.push('');
@@ -10282,16 +10298,16 @@ function syncGabi_(opc) {
     MEMO = null;
     var E = gabiEstado_(), nuevas = [];
     if (cf.sync) {
-      if (!opc.marca) try { gabiSyncBloques_(libro, cf, P, E, nuevas, out, opc.ids || null); } catch (e) { out.errores.push('bloques: ' + (e && e.message || e)); }
-      if (!opc.ids) try { gabiSyncMarcas_(libro, cf, P, E, nuevas, out, opc.marca || null); } catch (e) { out.errores.push('marcas: ' + (e && e.message || e)); }
+      if (!opc.marca && !opc.marcas) try { gabiSyncBloques_(libro, cf, P, E, nuevas, out, opc.ids || null); } catch (e) { out.errores.push('bloques: ' + (e && e.message || e)); }
+      if (!opc.ids || opc.marcas) try { gabiSyncMarcas_(libro, cf, P, E, nuevas, out, opc.marca || null); } catch (e) { out.errores.push('marcas: ' + (e && e.message || e)); }
     }
     if (nuevas.length) filasEnHoja_(HOJAS.SYNC_GABI, nuevas.map(function (x) { return { CLAVE: x.CLAVE, VALOR: x.VALOR, RTE: x.RTE, ACTUALIZADO: x.ACTUALIZADO }; }));
-    if (cf.avisos && !opc.ids && !opc.marca) try { gabiAvisos_(libro, cf, P, out); } catch (e) { out.errores.push('avisos: ' + (e && e.message || e)); }
+    if (cf.avisos && !opc.ids && !opc.marca && !opc.marcas) try { gabiAvisos_(libro, cf, P, out); } catch (e) { out.errores.push('avisos: ' + (e && e.message || e)); }
     MEMO = null;
   });
-  if (!opc.ids && !opc.marca) {
-    var txt = ahora_() + ' · bloques ↑' + out.bloques.subidos + ' ↓' + out.bloques.bajados + ' · resultados ↑' + out.resultados.subidos + ' ↓' + out.resultados.bajados +
-      ' · marcas ↑' + out.marcas.subidas + ' ↓' + out.marcas.bajadas + ' · avisos de Gabi ' + out.avisos.nuevos + ' (correos ' + out.avisos.correos + ')' + (out.errores.length ? ' · ERRORES: ' + out.errores.join(' | ') : '');
+  if ((!opc.ids && !opc.marca) || opc.marcas) {
+    var txt = ahora_() + (opc.marcas ? ' · (tras guardar marca)' : '') + ' · bloques ↑' + out.bloques.subidos + ' ↓' + out.bloques.bajados + ' · resultados ↑' + out.resultados.subidos + ' ↓' + out.resultados.bajados +
+      ' · marcas ↑' + out.marcas.subidas + ' ↓' + out.marcas.bajadas + ' · RM en ATLETAS ' + (out.marcas.rm || 0) + ' · avisos de Gabi ' + out.avisos.nuevos + ' (correos ' + out.avisos.correos + ')' + (out.errores.length ? ' · ERRORES: ' + out.errores.join(' | ') : '');
     try { ponerConfig_('sync_gabi_ultimo', txt, 'Última sincronización con la app de Gabi'); } catch (e) { Logger.log('sync_gabi_ultimo: ' + e); }
     try { CacheService.getScriptCache().put('gabi_sync_reciente', '1', 600); } catch (e) {}
   }
@@ -10379,14 +10395,14 @@ function gabiTipoRteAGabi_(m) { var t = norm(m.TIPO).trim(); if (t === '1RM' || 
 function gabiSyncMarcas_(libro, cf, P, E, nuevas, out, soloMarca) {
   var MK = gabiTabla_(libro, 'MARCAS', 'EMAIL'); if (!MK) return;
   var clave = function (mov, iso, val) { return 'mk|' + norm(mov).replace(/\s+/g, ' ').trim() + '|' + iso + '|' + gabiValor_(val); };
-  var enGabi = {}, enRte = {}, rteFilas = listar_(HOJAS.MARCAS);
+  var enGabi = {}, enRte = {}, rteFilas = listar_(HOJAS.MARCAS), vigK = gabiClavesVigentes_(rteFilas, clave);   // v0.44 · la vigente sube aunque sea anterior a sync_gabi_desde
   MK.filas.forEach(function (f) { if (!gabiEsMia_(MK, f, cf.yo)) return; var iso = celdaIso_(MK.g(f, 'FECHA')); if (iso && MK.g(f, 'MARCA') && MK.g(f, 'VALOR')) enGabi[clave(MK.g(f, 'MARCA'), iso, MK.g(f, 'VALOR'))] = f; });
   rteFilas.forEach(function (m) { var iso = celdaIso_(m.FECHA); if (iso && m.MOVIMIENTO && m.VALOR) enRte[clave(m.MOVIMIENTO, iso, m.VALOR)] = m; });
   var bajar = [];
   Object.keys(enRte).forEach(function (k) {
     var m = enRte[k], iso = celdaIso_(m.FECHA);
-    if (enGabi[k]) { if (iso >= cf.desde) gabiGuardarEstado_(E, k, 'ambos', 'marca', nuevas); return; }
-    if (E[k] || iso < cf.desde || /^App Gabi/i.test(String(m.FUENTE || ''))) return;
+    if (enGabi[k]) { if (iso >= cf.desde || vigK[k]) gabiGuardarEstado_(E, k, 'ambos', 'marca', nuevas); return; }
+    if (E[k] || (iso < cf.desde && !vigK[k]) || /^App Gabi/i.test(String(m.FUENTE || ''))) return;
     if (soloMarca && k !== clave(soloMarca.MOVIMIENTO, celdaIso_(soloMarca.FECHA), soloMarca.VALOR)) return;
     var tipo = gabiTipoRteAGabi_(m); if (!tipo) return;   // 3RM, distancia…: la app de Gabi no tiene ese tipo
     var o = { ATLETA: P.nombre, MARCA: String(m.MOVIMIENTO).toUpperCase().trim(), TIPO: tipo, VALOR: String(m.VALOR).replace('.', ','), FECHA: isoAFecha(iso), EVENTO: '', NOTAS: 'Road To Elite' + (m.NOTAS ? ' · ' + String(m.NOTAS).slice(0, 120) : '') };
@@ -10402,7 +10418,8 @@ function gabiSyncMarcas_(libro, cf, P, E, nuevas, out, soloMarca) {
     bajar.push({ FECHA: isoAFecha(iso), MOVIMIENTO: MK.g(f, 'MARCA').toUpperCase(), TIPO: t[0], VALOR: gabiNumero_(gabiValor_(MK.g(f, 'VALOR'))), UNIDAD: t[1], EVENTO: MK.g(f, 'EVENTO'), NOTAS: MK.g(f, 'NOTAS'), FUENTE: 'App Gabi (sync ' + hoyTxt_() + ')' });
     out.marcas.bajadas++; gabiGuardarEstado_(E, k, 'ambos', 'Gabi ' + iso, nuevas);
   });
-  if (bajar.length) filasEnHoja_(HOJAS.MARCAS, bajar);
+  if (bajar.length) { filasEnHoja_(HOJAS.MARCAS, bajar); MEMO = null; }
+  try { gabiSyncRm_(libro, cf, P, E, nuevas, out, listar_(HOJAS.MARCAS)); } catch (eRm) { out.errores.push('RM ATLETAS: ' + (eRm && eRm.message || eRm)); }   // v0.44
 }
 /** Inserta la marca dentro del grupo «▸ Pablo» (tras su última fila). Sin grupo: debajo de «＋ AÑADE…» o al final. */
 function gabiInsertarMarca_(MK, o, yo, nombre) {
@@ -10482,7 +10499,8 @@ function gabiTrasRegistro_(o) {   // v0.40 · ya no sincroniza en la respuesta: 
   marcarSucio_('gabi', String(o.ID_PLAN));
   return { diferido: true };
 }
-function gabiTrasMarca_(m) { if (!m || !gabiCfg_().sync) return null; return syncGabi_({ marca: m }); }
+/** v0.44 · guardar una marca ya no espera a la app de Gabi: se apunta y la sube procesarDiferido() en ≤1 min (marcas + RM de ATLETAS). */
+function gabiTrasMarca_(m) { if (!m || !gabiCfg_().sync) return null; marcarSucio_('marcas', '1'); return { diferido: true }; }
 /** Cada hora, desde revisarAvisos. */
 function syncGabiHora_() { var cf = gabiCfg_(); if (!cf.sync && !cf.avisos) return null; return syncGabi_({}); }
 /** Al abrir la app: avisos de Gabi (y una sincronización si la última fue hace más de 10 min). */
@@ -13928,11 +13946,11 @@ function asegurarDisparadorDiferido_() {
   c.put('disp_diferido', '1', 21600);
 }
 function sucioPendiente_() {
-  var p = PROPS.getProperties(), out = { gabi: [], resumen: false, claves: [], vistos: {} };
+  var p = PROPS.getProperties(), out = { gabi: [], resumen: false, marcas: false, claves: [], vistos: {} };
   Object.keys(p).forEach(function (k) {
     if (k.indexOf(SUCIO_) !== 0) return;
     var x = k.split('|'); out.claves.push(k); out.vistos[k] = p[k];
-    if (x[1] === 'gabi') out.gabi.push(x.slice(2).join('|')); else if (x[1] === 'resumen') out.resumen = true;
+    if (x[1] === 'gabi') out.gabi.push(x.slice(2).join('|')); else if (x[1] === 'resumen') out.resumen = true; else if (x[1] === 'marcas') out.marcas = true;
   });
   return out;
 }
@@ -13952,6 +13970,10 @@ function procesarDiferido_() {
   if (s.gabi.length) {
     try { syncGabi_({ ids: s.gabi }); out.gabi = s.gabi.length; s.gabi.forEach(function (id) { quitarSucio_(SUCIO_ + 'gabi|' + id, s.vistos); }); }
     catch (e) { out.errores.push('gabi: ' + (e && e.message || e)); Logger.log('Diferido · Gabi: ' + e); }
+  }
+  if (s.marcas) {   // v0.44 · marcas guardadas en la app → MARCAS y RM de ATLETAS en la app de Gabi
+    try { quitarSucio_(SUCIO_ + 'marcas|1', s.vistos); var rm = syncGabi_({ marcas: true }); out.marcas = rm.marcas; if (rm.errores.length) Logger.log('Diferido · marcas: ' + rm.errores.join(' | ')); }
+    catch (e) { PROPS.setProperty(SUCIO_ + 'marcas|1', String(Date.now())); out.errores.push('marcas: ' + (e && e.message || e)); Logger.log('Diferido · marcas: ' + e); }
   }
   if (s.resumen) {
     try { quitarSucio_(SUCIO_ + 'resumen|1', s.vistos); analizarCarrera_(); out.resumen = true; }
@@ -14061,14 +14083,13 @@ function molestia_(b) {
   if (b.simular) return { ok: true, simular: true, afectados: sal, zona: zona, desde: desde, hasta: hasta };
   var destino = sumarDias(lunesDe_(hasta), 7);
   bloqueo_(function () {
-    var plan = listar_(HOJAS.PLAN), sh = hojaMia_(HOJAS.PENDIENTES), cab = cabeceras_(sh), filas = [];
+    var plan = listar_(HOJAS.PLAN), filas = [];
     lista.forEach(function (r) {
       filasPlanId_(r.ID, plan).forEach(function (x) { actualizarFila_(HOJAS.PLAN, x._fila, { ESTADO: 'NO HACER', ACTUALIZADO: ahora_() }); });
       if (pendienteAbiertoDe_(r.ID)) return;
-      filas.push(filaDe_(cab, { ID: nuevoId_(), CREADO: ahora_(), 'FECHA ORIGINAL': r.FECHA || '', ID_PLAN: r.ID || '', BLOQUE: r['TÍTULO'] || r.BLOQUE || '',
-        TIPO: r.ORIGEN || 'EXTRA', MOTIVO: motivo, ESTADO: 'Pendiente', 'SEMANA DESTINO': isoAFecha(destino), CONTENIDO: String(r.CONTENIDO || '').slice(0, 1500), MIN: r.MIN || '' }));
+      filas.push(bancoFilaDe_(r, motivo, { NOTAS: 'Molestia: listo para programar desde el ' + isoAFecha(destino) }));   // v0.44 · al banco (no se programa solo)
     });
-    if (filas.length) sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, filas.length, cab.length).setValues(filas);
+    if (filas.length) { filasEnHoja_(HOJAS.PENDIENTES, filas); BANCO_SUCIO_ = true; }
   });
   MEMO = null; try { invalidarSemana_(); } catch (e) {}
   return { ok: true, movidos: lista.length, afectados: sal, propuesta: molestiaPropuesta_(lista), destino: destino };
@@ -14604,3 +14625,402 @@ prepararDosis_ = function () {
   if (c.plio_inicio === undefined) { ponerConfig_('plio_inicio', '', 'v0.43 · fecha de inicio de la vuelta de la pliometría (vacío = permiso de impacto de la clínica o D0)'); n++; }
   return prepararDosisV042_() + (n ? ' · ' + n + ' claves de pliometría' : '');
 };
+// ===================== v0.44 · BANCO DE PENDIENTES (Pablo, 05/12/2026) =====================
+/*
+ * «A partir de ahora lo de Pendientes no se programa automáticamente para la semana siguiente.»
+ *  · Pestaña nueva «APP · BANCO PENDIENTES» (HOJAS.PENDIENTES apunta aquí: todo lo que antes iba a APP · PENDIENTES —no hecho, no hacer,
+ *    molestia, reestructurar, quitar de la hoja— cae ahora en el banco). «APP · PENDIENTES» queda como histórico (solo lectura para la app).
+ *    Al crearse el banco se copian las filas «Pendiente» del histórico (ID igual) y en el histórico pasan a «Migrado».
+ *  · Orden del banco: primero los bloques por TIER (SS > S > A) y PRIORIDAD de la carencia (APP · CARENCIAS ↔ MOTOR · DOSIS por códigos),
+ *    después los METCON; dentro, por fecha original. El banco se reordena solo al escribir en él.
+ *  · ESTADO: Pendiente · Programado dd/mm · Descartado. «SEMANA QUE VIENE» = Sí → «Cargar extras» de la semana siguiente lo coloca
+ *    con el motor de siempre; con «No» se queda esperando (no caduca).
+ *  · «Programar ahora» (pend_programar): mejor hueco de la semana con el motor de colocación (contextoSemana_ / puntuarHuecos_, 48 h,
+ *    dobles de la semana) + reglas de la dosis (jueves técnico, máx. 2 intensos añadidos, tope de HSPU EXTRA). Si la semana está cargada,
+ *    propone sustituir un EXTRA generado por la app (nunca Fabrik ni lo tuyo, salvo que lo elijas tú) con su motivo.
+ *    Confirmar: hueco propuesto · sustituir el extra X · día/turno a mano · sustituir a mano cualquier bloque.
+ */
+HOJAS.PEND_ARCHIVO = 'APP · PENDIENTES';
+HOJAS.PENDIENTES = 'APP · BANCO PENDIENTES';
+var BANCO_CAB_ = ['ID', 'TIER', 'PRIORIDAD', 'CARENCIA', 'CLASE', 'BLOQUE', 'MIN', 'SEMANA QUE VIENE', 'ESTADO', 'CONTENIDO', 'CÓDIGOS', 'ORIGEN', 'FECHA ORIGINAL', 'ID_PLAN', 'TIPO',
+  'MOTIVO', 'SEMANA DESTINO', 'ID PROGRAMADO', 'NOTAS', 'CREADO'];
+ESQUEMA[HOJAS.PENDIENTES] = {
+  cab: BANCO_CAB_, anchos: [80, 45, 70, 230, 75, 300, 45, 90, 120, 340, 90, 130, 95, 95, 85, 260, 100, 95, 240, 120],
+  fechas: ['FECHA ORIGINAL'], negrita: 'BLOQUE', congelarCol: 2, color: '#f59e0b',
+  listas: { TIER: ['SS', 'S', 'A', '—'], CLASE: ['BLOQUE', 'METCON'], 'SEMANA QUE VIENE': ['Sí', 'No'], TIPO: ['FABRIK', 'EXTRA', 'CARRERA', 'Z6–Z8', 'TÉCNICA', 'MOVILIDAD'] },
+  colores: [['ESTADO', '^Descartado', '#eeeeee', '#8a8a8a'], ['ESTADO', '^Programado', '#e0f5e6'], ['SEMANA QUE VIENE', '^Sí', '#dbeafe'], ['ESTADO', '^Pendiente', '#fff7e0']]
+};
+if (typeof VISIBLES_ !== 'undefined' && VISIBLES_.indexOf(HOJAS.PENDIENTES) < 0) VISIBLES_.push(HOJAS.PENDIENTES);
+['pendientes_banco', 'pend_propuesta'].forEach(function (a) { if (SOLO_LECTURA_.indexOf(a) < 0) SOLO_LECTURA_.push(a); });
+var BANCO_ABIERTO_ = /^(Pendiente|Propuesto)$/i;        // en el banco, esperando (Propuesto = histórico de v0.43)
+var BANCO_COLOCADO_ = /^(Programado|Propuesto|Reprogramado)\b/i;
+var PEND_UMBRAL_ = 6;                                    // puntos del motor por encima de los cuales el hueco ya no es «razonable»
+
+// ---------- 1 · pestaña, migración y orden ----------
+/** Crea el banco (lo llama hojaMia_ la primera vez que hace falta) y copia las filas «Pendiente» del histórico. */
+function bancoCrear_() {
+  var ss = miLibro_(), esq = {}; esq[HOJAS.PENDIENTES] = ESQUEMA[HOJAS.PENDIENTES];
+  if (!ss.getSheetByName(HOJAS.PENDIENTES)) prepararEsquema_(ss, esq);
+  var sh = ss.getSheetByName(HOJAS.PENDIENTES); sh._rte = HOJAS.PENDIENTES; HOJAS_ABIERTAS_[HOJAS.PENDIENTES] = sh;
+  try { bancoMigrar_(); } catch (e) { Logger.log('Banco · migración: ' + e); }
+  return sh;
+}
+/** Idempotente: filas «Pendiente» (o «Propuesto») de APP · PENDIENTES que aún no están en el banco. Devuelve cuántas. */
+function bancoMigrar_() {
+  var old = miLibro_().getSheetByName(HOJAS.PEND_ARCHIVO); if (!old) return 0;
+  var ya = {}; listarHoja_(HOJAS.PENDIENTES).forEach(function (r) { if (r.ID) ya[r.ID] = 1; });
+  var plan = {}; try { listar_(HOJAS.PLAN).forEach(function (r) { plan[r.ID] = r; }); } catch (e) {}
+  var filas = listarHoja_(HOJAS.PEND_ARCHIVO).filter(function (r) { return r.ID && BANCO_ABIERTO_.test(String(r.ESTADO).trim()) && !ya[r.ID]; });
+  if (!filas.length) return 0;
+  var nuevas = filas.map(function (p) {
+    var o = plan[p.ID_PLAN] || {};
+    var base = Object.assign({}, o, { ID: p.ID_PLAN, 'TÍTULO': p.BLOQUE || o['TÍTULO'], CONTENIDO: p.CONTENIDO || o.CONTENIDO || '', MIN: p.MIN || o.MIN || '', FECHA: p['FECHA ORIGINAL'] || o.FECHA, ORIGEN: p.TIPO || o.ORIGEN });
+    return bancoFilaDe_(base, p.MOTIVO, { ID: p.ID, CREADO: p.CREADO, NOTAS: p.NOTAS || '', ORIGEN: 'Migrado de APP · PENDIENTES' });
+  });
+  filasEnHoja_(HOJAS.PENDIENTES, nuevas);
+  bloqueo_(function () { filas.forEach(function (p) { actualizarFila_(HOJAS.PEND_ARCHIVO, p._fila, { ESTADO: 'Migrado', NOTAS: ((p.NOTAS ? p.NOTAS + ' · ' : '') + '→ APP · BANCO PENDIENTES ' + ahora_()).slice(0, 1000) }); }); });
+  MEMO = null; bancoOrdenar_();
+  return nuevas.length;
+}
+function prepararBanco_() { hojaMia_(HOJAS.PENDIENTES); var n = bancoMigrar_(); bancoOrdenar_(); return n + ' filas migradas · banco ordenado (' + listarHoja_(HOJAS.PENDIENTES).length + ' filas)'; }
+function bancoRangoTier_(t) { return t === 'SS' ? 3 : t === 'S' ? 2 : t === 'A' ? 1 : 0; }
+/** Clave de orden: Pendientes primero; bloques (tier, prioridad) antes que metcons; luego fecha original. */
+function bancoClave_(r) {
+  var est = /^Pendiente/i.test(r.ESTADO) ? 0 : BANCO_COLOCADO_.test(r.ESTADO) ? 1 : 2, met = norm(r.CLASE) === 'METCON' ? 1 : 0;
+  var pr = parseFloat(String(r.PRIORIDAD || '').replace(',', '.')); if (isNaN(pr)) pr = 99;
+  return [est, met, met ? 0 : 3 - bancoRangoTier_(String(r.TIER || '').trim()), met ? 0 : pr, celdaIso_(r['FECHA ORIGINAL']) || '9999', String(r.CREADO || '')];
+}
+function bancoCmp_(a, b) { var ka = bancoClave_(a), kb = bancoClave_(b); for (var i = 0; i < ka.length; i++) { if (ka[i] < kb[i]) return -1; if (ka[i] > kb[i]) return 1; } return 0; }
+/** Reescribe la pestaña en orden (solo si hace falta). Sin fórmulas en el banco: se escriben los valores tal cual. */
+function bancoOrdenar_() {
+  var sh = hojaMia_(HOJAS.PENDIENTES), filas = listarHoja_(HOJAS.PENDIENTES); if (filas.length < 2) return 0;
+  var ord = filas.slice().sort(bancoCmp_);
+  if (ord.every(function (r, i) { return r === filas[i]; })) return 0;
+  var cab = cabeceras_(sh);
+  bloqueo_(function () { sh.getRange(2, 1, ord.length, cab.length).setValues(ord.map(function (o) { return filaDe_(cab, o); })); });
+  MEMO = null; return ord.length;
+}
+
+// ---------- 2 · carencia, tier y clase de un bloque ----------
+var BANCO_CAR_ = null;
+/** {tier, prioridad, carencia} por códigos: MOTOR · DOSIS (códigos dedicados, de conteo y accesorios) → APP · CARENCIAS (nombre y orden). */
+function bancoCarencia_(cods) {
+  if (!BANCO_CAR_) {
+    var D = []; try { D = dsCatalogo_(); } catch (e) {}
+    var C = []; try { C = focoCarencias_(); } catch (e2) {}
+    BANCO_CAR_ = { D: D, C: C };
+  }
+  var hit = null, rango = function (d, c) { return d.ded === c || d.codsL.indexOf(c) >= 0 ? 2 : (d.accL || []).indexOf(c) >= 0 ? 1 : 0; };
+  (cods || []).forEach(function (c) { BANCO_CAR_.D.forEach(function (d) {
+    var r = rango(d, c); if (!r) return;
+    var p = bancoRangoTier_(d.tier) * 10 + r;
+    if (!hit || p > hit.p) hit = { p: p, d: d };
+  }); });
+  if (!hit) return { tier: '—', prioridad: '', carencia: 'Sin carencia asignada' };
+  var car = BANCO_CAR_.C.filter(function (x) { return (x.est || []).some(function (e) { return norm(e).trim() === norm(hit.d.est).trim(); }); })[0];
+  return { tier: (car && car.tier) || hit.d.tier, prioridad: car ? String(car.orden) : '', carencia: car ? car.carencia : hit.d.est + ' · ' + hit.d.comp };
+}
+function bancoEsMetcon_(r) {
+  try { if (fbEsMetcon_(r)) return true; } catch (e) {}
+  return /^\s*(METCON|WOD)\b/.test(norm(r['TÍTULO'] || r.BLOQUE || '')) || /\bMETCON\b/.test(norm(r['TÍTULO'] || ''));
+}
+/** Fila del banco a partir de una fila del PLAN (o algo con su forma). extra = columnas que mandan. */
+function bancoFilaDe_(r, motivo, extra) {
+  var txt = (r['TÍTULO'] || r.BLOQUE || '') + '\n' + (r.CONTENIDO || ''), cods = codigosDe_(r['CÓDIGOS']), met = bancoEsMetcon_(r);
+  if (!cods.length) try { cods = codigosTexto_(txt, catalogo_(), met); } catch (e) { cods = []; }
+  var car = bancoCarencia_(cods), tipo = r.ORIGEN || (String(r.ID || '').indexOf('F') === 0 ? 'FABRIK' : 'EXTRA');
+  return Object.assign({ ID: nuevoId_(), TIER: car.tier, PRIORIDAD: car.prioridad, CARENCIA: car.carencia, CLASE: met ? 'METCON' : 'BLOQUE',
+    BLOQUE: String(r['TÍTULO'] || r.BLOQUE || '').slice(0, 200), MIN: r.MIN || '', 'SEMANA QUE VIENE': 'No', ESTADO: 'Pendiente',
+    CONTENIDO: String(r.CONTENIDO || '').slice(0, 4000), 'CÓDIGOS': cods.join('|'), ORIGEN: bancoOrigen_(motivo), 'FECHA ORIGINAL': r.FECHA ? isoAFecha(celdaIso_(r.FECHA)) : '',
+    ID_PLAN: r.ID || '', TIPO: tipo, MOTIVO: String(motivo || '').slice(0, 1000), 'SEMANA DESTINO': '', 'ID PROGRAMADO': '', NOTAS: '', CREADO: ahora_() }, extra || {});
+}
+function bancoOrigen_(motivo) {
+  var m = norm(motivo);
+  return /CANCELAD/.test(m) ? 'Cancelado' : /NO HECHO/.test(m) ? 'No hecho' : /MOLESTIA/.test(m) ? 'Molestia' : /REESTRUCTUR/.test(m) ? 'Reestructuración' : /SIN HUECO/.test(m) ? 'Sin hueco' : 'No hacer';
+}
+/** Estado «Programado dd/mm» del día en que queda colocado. */
+function bancoProgramado_(iso) { return 'Programado ' + isoAFecha(celdaIso_(iso) || hoyIso_()).slice(0, 5); }
+
+// ---------- 3 · API: lista, marcar, descartar ----------
+function bancoLista_() {
+  hojaMia_(HOJAS.PENDIENTES);
+  var filas = listar_(HOJAS.PENDIENTES).slice().sort(bancoCmp_), hace = sumarDias(hoyIso_(), -21);
+  // se enseña lo que espera y lo colocado o descartado en las últimas 3 semanas (lo demás sigue en el Sheet)
+  return filas.filter(function (r) { return /^Pendiente/i.test(r.ESTADO) || (celdaIso_(String(r.CREADO || '').slice(0, 10)) || '9999') >= hace || (celdaIso_(r['SEMANA DESTINO']) || '') >= hace; }).map(function (r) {
+    return { id: r.ID, tier: String(r.TIER || '—'), prioridad: r.PRIORIDAD, carencia: r.CARENCIA, clase: r.CLASE || 'BLOQUE', titulo: r.BLOQUE, min: r.MIN, sig: /^S[IÍ]$/i.test(String(r['SEMANA QUE VIENE']).trim()),
+      estado: r.ESTADO, contenido: String(r.CONTENIDO || '').slice(0, 1500), origen: r.ORIGEN, fecha: celdaIso_(r['FECHA ORIGINAL']) || '', motivo: r.MOTIVO, destino: celdaIso_(r['SEMANA DESTINO']) || '', notas: r.NOTAS || '' };
+  });
+}
+function bancoFila_(id) {
+  hojaMia_(HOJAS.PENDIENTES);
+  var p = listar_(HOJAS.PENDIENTES).filter(function (r) { return r.ID === String(id || ''); })[0];
+  if (!p) throw new Error('no_encontrado'); return p;
+}
+/** «Semana que viene» Sí/No. */
+function bancoMarcar_(id, si) {
+  var p = bancoFila_(id); if (!/^Pendiente/i.test(p.ESTADO)) throw new Error('ya_no_esta_pendiente');
+  actualizarFila_(HOJAS.PENDIENTES, p._fila, { 'SEMANA QUE VIENE': si ? 'Sí' : 'No' }); MEMO = null;
+}
+/** Descartar o devolver al banco (Pendiente). */
+function bancoEstado_(id, estado) {
+  var p = bancoFila_(id), e = String(estado || '');
+  if (!/^(Pendiente|Descartado)$/.test(e)) throw new Error('estado_no_valido');
+  actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: e, NOTAS: ((p.NOTAS ? p.NOTAS + ' · ' : '') + (e === 'Descartado' ? 'Descartado ' : 'Vuelve al banco ') + ahora_()).slice(0, 1000) });
+  MEMO = null; bancoOrdenar_();
+}
+
+// ---------- 4 · programar ahora ----------
+/** Bloque del PLAN que saldría del pendiente (sin fecha). */
+function bancoBloque_(p) {
+  var tipo = norm(p.TIPO), car = p.CARENCIA && !/^Sin carencia/.test(p.CARENCIA) ? ' Ataca: ' + p.CARENCIA + (p.TIER && p.TIER !== '—' ? ' (' + p.TIER + ')' : '') + '.' : '';
+  return { ORIGEN: tipo && tipo !== 'FABRIK' ? p.TIPO : 'EXTRA', 'TÍTULO': (p.BLOQUE || 'Pendiente').slice(0, 200), BLOQUE: (p.BLOQUE || '').slice(0, 200), CONTENIDO: p.CONTENIDO || '',
+    MIN: p.MIN || 15, 'CÓDIGOS': p['CÓDIGOS'] || '', INTENSIDAD: p.CLASE === 'METCON' ? 'RPE 7–8' : '', PENDIENTE_ID: p.ID,
+    'POR QUÉ (cursiva)': 'Del banco de pendientes' + (p['FECHA ORIGINAL'] ? ' (original del ' + p['FECHA ORIGINAL'] + (p.MOTIVO ? ': ' + String(p.MOTIVO).slice(0, 120) : '') + ')' : '') + '.' + car };
+}
+/** ¿Es «intenso» para la ley 2 o fatigante para el jueves técnico? */
+function bancoIntenso_(o) { try { return dsIntensos_([Object.assign({ FECHA: '2000-01-01', TURNO: 'PM' }, o)]) > 0; } catch (e) { return /^(W04|R0\d)$/.test(codigosDe_(o['CÓDIGOS'])[0] || ''); } }
+function bancoFatiga_(o, cand) { var f = false; try { f = dsFatiga_(o); } catch (e) {} return f || cand.duro || norm(o.ORIGEN) === 'Z6–Z8' || bancoEsMetcon_(o); }
+/** Filas del PLAN de la semana (vivas) para las reglas de la dosis. */
+function bancoSemana_(lunes, excluir) {
+  var fin = sumarDias(lunes, 6);
+  return listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && !DS_EXCL_.test(String(r.ESTADO || '')) && (!excluir || r.ID !== excluir); });
+}
+/** Reglas de la semana que no dependen del hueco: máx. 2 intensos añadidos y tope de HSPU EXTRA. Devuelve los motivos que lo impiden. */
+function bancoReglasSemana_(o, filas) {
+  var mal = [], intenso = bancoIntenso_(o), nI = 0; try { nI = dsIntensos_(filas); } catch (e) {}
+  if (intenso && nI >= 2) mal.push('ya hay ' + nI + ' intensos añadidos esta semana (máximo 2)');
+  var tope = 70; try { tope = dsHspuTope_(); } catch (e2) {}
+  var hs = 0, mio = 0; try { hs = dsHspuSemana_(filas); mio = dsHspuReps_(Object.assign({ ESTADO: 'PROGRAMADO' }, o)); } catch (e3) {}
+  if (mio && hs + mio > tope) mal.push('pasaría de ' + tope + ' HSPU EXTRA en la semana (' + hs + ' + ' + mio + ')');
+  return mal;
+}
+/** Penalizaciones propias del hueco: jueves técnico (sin fatiga) y días pasados. */
+function bancoAjusteHueco_(h, o, cand) {
+  var dow = (new Date(h.iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
+  if (dow === 3 && h.turno === 'PM' && bancoFatiga_(o, cand)) { h.puntos += 10; h.choques = ['jueves técnico: sesión sin fatiga'].concat(h.choques || []); }
+  return h;
+}
+function bancoLunesObjetivo_(b) { var hoy = hoyIso_(), l = lunesDe_(b && b.lunes || hoy); return l < lunesDe_(hoy) ? lunesDe_(hoy) : l; }
+/** Propuesta: mejor hueco (si es razonable) o sustituciones; siempre con todos los huecos y los bloques de la semana para elegir a mano. */
+function bancoPropuesta_(b) {
+  var p = bancoFila_(b.id), lunes = bancoLunesObjetivo_(b), hoy = hoyIso_(), cat = catalogo_(), o = bancoBloque_(p), cand = candidatoDe_(o, cat);
+  var ctx = contextoSemana_(lunes), filas = bancoSemana_(lunes), reglas = bancoReglasSemana_(o, filas);
+  var desdeHoy = function (h) { return h.iso >= hoy; };
+  var mejores = puntuarHuecos_(cand, ctx).filter(desdeHoy).map(function (h) { return bancoAjusteHueco_(h, o, cand); }).sort(function (a, c) { return a.puntos - c.puntos || (a.iso < c.iso ? -1 : 1); });
+  var umbral = parseFloat(String(leerConfig_().pend_umbral || '').replace(',', '.')) || PEND_UMBRAL_;
+  var hueco = !reglas.length && mejores[0] && mejores[0].puntos <= umbral ? mejores[0] : null;
+  var todos = puntuarHuecos_(cand, ctx, true).filter(desdeHoy).map(function (h) { return bancoAjusteHueco_(h, o, cand); });
+  var out = { id: p.ID, lunes: lunes, titulo: p.BLOQUE, carencia: p.CARENCIA, tier: p.TIER, min: o.MIN, hueco: hueco ? bancoHuecoTxt_(hueco) : null, alternativas: mejores.slice(hueco ? 1 : 0, hueco ? 3 : 2).map(bancoHuecoTxt_),
+    cargada: !hueco, motivoCarga: !hueco ? (reglas.length ? reglas : mejores.length ? ['el mejor hueco tiene choques: ' + (mejores[0].choques || []).slice(0, 3).join('; ')] : ['no queda ningún hueco libre esta semana']) : [],
+    sustituciones: [], todos: todos.map(bancoHuecoTxt_), bloques: bancoBloquesSemana_(lunes, hoy) };
+  if (!hueco) out.sustituciones = bancoSustituciones_(p, o, lunes, hoy, cat);
+  return out;
+}
+function bancoHuecoTxt_(h) { return { iso: h.iso, dia: h.dia || diaDe_(h.iso), turno: h.turno, puntos: h.puntos, motivos: (h.motivos || []).slice(0, 4), choques: (h.choques || []).slice(0, 4) }; }
+/** Bloques de la semana desde hoy (para sustituir a mano). auto = lo generó la app (se puede proponer). */
+function bancoBloquesSemana_(lunes, hoy) {
+  var hechos = {}; try { listar_(HOJAS.REGISTRO).forEach(function (x) { if (x.ID_PLAN && x.HECHO === 'Sí') hechos[x.ID_PLAN] = 1; }); } catch (e) {}
+  return bancoSemana_(lunes).filter(function (r) { return celdaIso_(r.FECHA) >= hoy && !hechos[r.ID] && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO); }).sort(function (a, c) {
+    var da = celdaIso_(a.FECHA), dc = celdaIso_(c.FECHA); return da !== dc ? (da < dc ? -1 : 1) : (a.TURNO === c.TURNO ? ordenNum_(a.ORDEN) - ordenNum_(c.ORDEN) : a.TURNO === 'AM' ? -1 : 1);
+  }).map(function (r) { return { id: r.ID, iso: celdaIso_(r.FECHA), dia: diaDe_(celdaIso_(r.FECHA)), turno: r.TURNO === 'AM' ? 'AM' : 'PM', titulo: String(r['TÍTULO'] || r.BLOQUE || '').slice(0, 90), origen: r.ORIGEN, min: r.MIN, fabrik: norm(r.ORIGEN) === 'FABRIK', auto: bancoEsAuto_(r), estado: r.ESTADO }; });
+}
+function bancoEsAuto_(r) { return norm(r.ORIGEN) !== 'FABRIK' && /^auto/i.test(String(r.GENERADO || '')) && !r.PENDIENTE_ID; }
+/** Extras que generó la app y se podrían cambiar por el pendiente: mismo hueco sin choques graves, menos prioridad (tier/ámbito) que el pendiente. */
+function bancoSustituciones_(p, o, lunes, hoy, cat) {
+  var pend = bancoRangoTier_(String(p.TIER || '').trim()), out = [];
+  bancoBloquesSemana_(lunes, hoy).filter(function (x) { return x.auto; }).forEach(function (x) {
+    var r = filaPlanId_(x.id); if (!r) return;
+    var cods = codigosDe_(r['CÓDIGOS']); if (esIntocable_(cods)) return;   // carrera, P1–P4 y modo operación no se cambian
+    var car = bancoCarencia_(cods), suyo = bancoRangoTier_(car.tier), amb = ''; try { amb = cods.length ? ambitoDeCodigo_(cods[0]) : ''; } catch (e) {}
+    var ctx = contextoSemana_(lunes, x.id), cand = candidatoDe_(o, cat), filas = bancoSemana_(lunes, x.id);
+    var h = puntuarHuecos_(cand, ctx, true).filter(function (y) { return y.iso === x.iso && y.turno === x.turno; })[0]; if (!h) return;
+    h = bancoAjusteHueco_(h, o, cand);
+    var reglas = bancoReglasSemana_(o, filas); if (reglas.length) return;
+    var prio = (pend - suyo) * 4 + (amb === 'Mes' ? 2 : amb === 'Semana' ? -2 : 1), puntos = Math.round((h.puntos - prio) * 10) / 10;
+    var motivo = [];
+    if (pend > suyo) motivo.push('el pendiente ataca ' + (p.TIER || '') + (p.CARENCIA ? ' · ' + p.CARENCIA : '') + ' y «' + x.titulo + '» es ' + (car.tier !== '—' ? car.tier : 'sin carencia asignada'));
+    else if (pend === suyo) motivo.push('misma prioridad (' + (p.TIER || '—') + ')');
+    if (amb === 'Mes') motivo.push('«' + x.titulo + '» es una dosis mensual: se recoloca otra semana');
+    motivo.push(h.choques.length ? 'en su hueco: ' + h.choques.slice(0, 2).join('; ') : 'su hueco (' + x.dia.toLowerCase() + ' ' + x.turno + ') queda sin choques');
+    out.push({ id: x.id, titulo: x.titulo, iso: x.iso, dia: x.dia, turno: x.turno, puntos: puntos, recomendado: pend >= suyo && !h.choques.length, motivo: motivo.join(' · ') });
+  });
+  return out.sort(function (a, c) { return (c.recomendado ? 1 : 0) - (a.recomendado ? 1 : 0) || a.puntos - c.puntos; }).slice(0, 4);
+}
+/** Orden dentro de la sesión: AM al final de la mañana; PM antes del primer bloque de Fabrik (antes de la clase). */
+function bancoOrden_(iso, turno, excluir) {
+  var bl = listar_(HOJAS.PLAN).filter(function (r) { return celdaIso_(r.FECHA) === iso && (r.TURNO === 'AM' ? 'AM' : 'PM') === turno && r.ID !== excluir && !/^(SUSTITUIDO|OCULTO|PROPUESTA)$/.test(r.ESTADO); })
+    .map(function (r) { return { o: ordenNum_(r.ORDEN), fab: norm(r.ORIGEN) === 'FABRIK' }; }).sort(function (a, b) { return a.o - b.o; });
+  if (turno === 'AM') return bl.length ? bl[bl.length - 1].o + 1 : 10;
+  var f0 = bl.filter(function (x) { return x.fab; })[0];
+  if (!f0) return bl.length ? bl[bl.length - 1].o + 1 : 80;
+  var pre = bl.filter(function (x) { return x.o < f0.o; });
+  return Math.round((pre.length ? (pre[pre.length - 1].o + f0.o) / 2 : f0.o - 1) * 1000) / 1000;
+}
+/**
+ * Confirmar «programar ahora». b = { id, modo, iso, turno, sustituye, alBanco }
+ *  modo 'hueco'      → en el día/turno dado (el propuesto o el que elijas a mano)
+ *  modo 'sustituir'  → ocupa el hueco del bloque «sustituye»: un extra pasa a SUSTITUIDO; un bloque de Fabrik o tuyo, a CANCELADO
+ *                      (con alBanco = true, el sustituido entra en el banco).
+ * Queda PROGRAMADO con candado (lo has decidido tú: «Rehacer extras» no lo mueve) y el pendiente pasa a «Programado dd/mm».
+ */
+function bancoProgramar_(b) {
+  var p = bancoFila_(b.id); if (!/^Pendiente/i.test(p.ESTADO)) throw new Error('ya_no_esta_pendiente');
+  var o = bancoBloque_(p), iso, turno, orden, x = null;
+  if (b.modo === 'sustituir') {
+    x = filaPlanId_(b.sustituye); if (!x) throw new Error('no_encontrado');
+    if (!/^(PROGRAMADO|BORRADOR)$/.test(x.ESTADO)) throw new Error('ese_bloque_no_esta_programado');
+    iso = celdaIso_(x.FECHA); turno = x.TURNO === 'AM' ? 'AM' : 'PM'; orden = ordenNum_(x.ORDEN);
+  } else if (b.modo === 'hueco') {
+    iso = celdaIso_(b.iso); turno = b.turno === 'AM' ? 'AM' : 'PM'; if (!iso) throw new Error('faltan_datos');
+    orden = bancoOrden_(iso, turno);
+  } else throw new Error('modo_no_valido');
+  if (iso < hoyIso_()) throw new Error('fecha_pasada');
+  var id = nuevoId_(), fila = Object.assign(o, { ID: id, FECHA: isoAFecha(iso), 'DÍA': diaDe_(iso), TURNO: turno, ORDEN: orden, ESTADO: 'PROGRAMADO', REEMPLAZA: x ? x.ID : '',
+    GENERADO: 'manual ' + ahora_() + ' (candado · desde el banco de pendientes)', ACTUALIZADO: ahora_() });
+  if (x) fila['POR QUÉ (cursiva)'] += ' Sustituye a «' + (x['TÍTULO'] || x.BLOQUE) + '».';
+  bloqueo_(function () {
+    if (x) {
+      var fab = norm(x.ORIGEN) === 'FABRIK', nuevo = fab || !bancoEsAuto_(x) ? 'CANCELADO' : 'SUSTITUIDO';
+      filasPlanId_(x.ID).forEach(function (r) { actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: nuevo, CAMBIO_ID: 'BANCO:' + p.ID, ACTUALIZADO: ahora_() }); });
+      if (b.alBanco && !pendienteAbiertoDe_(x.ID)) anadirPendiente_(x, 'Sustituido por «' + p.BLOQUE + '» (banco de pendientes)');
+    }
+    anadirFila_(HOJAS.PLAN, fila);
+    actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: bancoProgramado_(iso), 'SEMANA DESTINO': isoAFecha(lunesDe_(iso)), 'ID PROGRAMADO': id, 'SEMANA QUE VIENE': 'No',
+      NOTAS: ((p.NOTAS ? p.NOTAS + ' · ' : '') + 'Programado ' + diaDe_(iso).toLowerCase() + ' ' + isoAFecha(iso).slice(0, 5) + ' ' + turno + (x ? ' en lugar de «' + (x['TÍTULO'] || x.BLOQUE) + '»' : '') + ' (' + ahora_() + ')').slice(0, 1000) });
+  });
+  MEMO = null; try { bancoOrdenar_(); } catch (e) {}
+  try { refrescarHojaSemana_(iso); } catch (e2) {}
+  return { id: id, iso: iso, turno: turno, sustituido: x ? { id: x.ID, titulo: x['TÍTULO'] || x.BLOQUE } : null };
+}
+/** El bloque recolocado desde el banco se quitó o volvió a borrador eliminado: el pendiente vuelve a esperar. */
+function bancoLiberar_(pendId) {
+  var p = listar_(HOJAS.PENDIENTES).filter(function (r) { return r.ID === pendId; })[0];
+  if (p && BANCO_COLOCADO_.test(p.ESTADO)) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: 'Pendiente', 'SEMANA DESTINO': '', 'ID PROGRAMADO': '' });
+}
+/** Acciones de la API del banco. */
+function bancoApi_(a, b) {
+  if (a === 'pend_marcar') bancoMarcar_(b.id, !!b.si);
+  else if (a === 'pend_estado') bancoEstado_(b.id, b.estado);
+  else if (a === 'pend_propuesta') return { ok: true, propuesta: conMemo_(function () { return bancoPropuesta_(b); }) };
+  else if (a === 'pend_programar') { var r = bancoProgramar_(b); return { ok: true, programado: r, banco: bancoLista_(), semana: semanaCompleta_(b.ver || r.iso) }; }
+  return { ok: true, banco: bancoLista_() };
+}
+
+// ---------- 5 · utilidades compartidas ----------
+var BANCO_SUCIO_ = false;
+/** ¿Marcado para la semana que viene? */
+function bancoSi_(p) { return /^S[IÍ]$/i.test(String((p && p['SEMANA QUE VIENE']) || '').trim()); }
+/** Tras una escritura (API o Sheet): si entró algo en el banco, se reordena una vez. */
+function bancoOrdenarSiToca_() { if (!BANCO_SUCIO_) return 0; BANCO_SUCIO_ = false; MEMO = null; return bancoOrdenar_(); }
+// ===================== v0.44 · CAMBIAR UN ESTÍMULO POR OTRO (Pablo, 05/12/2026) =====================
+/*
+ * «En los bloques de la semana, que un estímulo pueda cambiarse por otro: p. ej. 20′ de erg, si no me viene bien, un desplegable con
+ *  todas las opciones de endurance y cambiarlo por minutos de carrera Z2. La lista encabezada por los más relacionados, pero con TODOS
+ *  los estímulos, por nombre (no por código).»
+ *  · Vale para cualquier bloque que no sea de Fabrik (borrador o programado), también carrera y ergo.
+ *  · Lista: TODOS los estímulos activos de APP · ESTÍMULOS por nombre; arriba los más afines (mismo grupo de la app, misma familia de
+ *    bloques combinados, mismo estímulo de MOTOR · DOSIS, misma carga), ordenados por afinidad.
+ *  · Al elegir: TÍTULO, CONTENIDO, MIN, CÓDIGOS e INTENSIDAD con la dosis tipo del elegido; día, turno y orden no se tocan.
+ *    Entre estímulos de minutos (carrera Z2, ergo Z2, larga) se conservan los minutos del bloque (20′ de erg → 20′ de carrera Z2).
+ *    Sin contenido en el catálogo se usa la dosis tipo de MOTOR · DOSIS.
+ */
+var EST_MINUTOS_ = /^(W01|W02|W03)$/;
+/** Dosis tipo de MOTOR · DOSIS para un código (cuando el catálogo no trae contenido). */
+function dosisTipoDe_(c) {
+  var D = []; try { D = dsCatalogo_(); } catch (e) {}
+  var d = D.filter(function (x) { return x.ded === c; })[0] || D.filter(function (x) { return x.codsL.indexOf(c) >= 0; })[0] || D.filter(function (x) { return (x.accL || []).indexOf(c) >= 0; })[0];
+  return d ? { est: d.est, comp: d.comp, texto: d.intens || '', min: d.ud === 'min' ? d.min : 0, umbral: d.umb || 0 } : null;
+}
+/** Grupo de afinidad de un código: bloque de la app, familia de bloques combinados y estímulo de la dosis. */
+function afinidadDe_(c, r) {
+  var fam = ''; for (var k in FAMILIAS_) if (FAMILIAS_[k].indexOf(c) >= 0) { fam = k; break; }
+  var dt = dosisTipoDe_(c);
+  return { bloque: bloqueEstimulo_(c, r), fam: fam, dosis: dt ? dt.est : '', carga: etiquetas_((r && r.CARGA) || ''), origen: norm((r && r.ORIGEN) || '') };
+}
+/**
+ * Lista para cambiar el estímulo del bloque «id»: [{ c, nombre, grupo, min, falta, afin (0–100), rel (bool) }].
+ * Primero los relacionados (afin > 0) por afinidad; después todos los demás por grupo y nombre.
+ */
+function estimulosCambio_(id, lunes) {
+  var r = id ? filaPlanId_(id) : null; if (id && !r) throw new Error('no_encontrado');
+  lunes = lunesDe_(lunes || (r && celdaIso_(r.FECHA)) || hoyIso_());
+  var cat = catalogo_(), faltas = {}; try { estimulosLista_(lunes).forEach(function (x) { faltas[x.c] = x.falta; }); } catch (e) {}
+  var mios = r ? codigosDe_(r['CÓDIGOS']) : [], A = mios.map(function (c) { return afinidadDe_(c, cat[c] || r); });
+  var origen = r ? norm(r.ORIGEN) : '';
+  var lista = Object.keys(cat).filter(function (c) { return mios.indexOf(c) < 0 && (cat[c].CONTENIDO || dosisTipoDe_(c)); }).map(function (c) {
+    var e = cat[c], a = afinidadDe_(c, e), p = 0;
+    A.forEach(function (m) {
+      var q = 0;
+      if (m.bloque && m.bloque !== 'Otros' && m.bloque === a.bloque) q += 50;
+      if (m.fam && m.fam === a.fam) q += 25;
+      if (m.dosis && m.dosis === a.dosis) q += 30;
+      if (m.carga.length && a.carga.some(function (x) { return m.carga.indexOf(x) >= 0; })) q += 8;
+      if (m.origen && m.origen === a.origen && m.origen !== 'EXTRA') q += 10;
+      p = Math.max(p, q);
+    });
+    if (!A.length && origen && origen === a.origen) p = 30;
+    return { c: c, nombre: String(e.NOMBRE || c), grupo: a.bloque, min: +e.MIN || (dosisTipoDe_(c) || {}).min || 0, falta: faltas[c] || 0, afin: Math.min(100, p), rel: p >= 30 };
+  });
+  return lista.sort(function (x, y) {
+    if (x.rel !== y.rel) return x.rel ? -1 : 1;
+    if (x.rel && x.afin !== y.afin) return y.afin - x.afin;
+    if (!x.rel) { var o = ordenEstimulos_({ bloque: x.grupo, nombre: x.nombre }, { bloque: y.grupo, nombre: y.nombre }); if (o) return o; }
+    return x.nombre.localeCompare(y.nombre, 'es');
+  });
+}
+/** Contenido del estímulo elegido con los minutos del bloque (estímulos de minutos) o su dosis tipo. */
+function contenidoCambio_(c, e, r) {
+  var minAntes = parseFloat(String(r.MIN || '').replace(',', '.')) || 0, antes = codigosDe_(r['CÓDIGOS']), dt = dosisTipoDe_(c);
+  var cont = String(e.CONTENIDO || '') || (dt ? 'Dosis tipo · ' + dt.comp + ': ' + dt.texto : ''), min = +e.MIN || (dt && dt.min) || minAntes || 10;
+  if (EST_MINUTOS_.test(c) && minAntes && antes.some(function (x) { return EST_MINUTOS_.test(x); })) {
+    min = minAntes;   // 20′ de erg → 20′ de carrera Z2 (mismo hueco, misma duración)
+    if (/\d+(?:\s*[–-]\s*\d+)?\s*′/.test(cont)) cont = cont.replace(/\d+(?:\s*[–-]\s*\d+)?\s*′/, minAntes + '′');
+    else cont = minAntes + '′ · ' + cont;
+  }
+  return { cont: cont, min: min };
+}
+// ===================== v0.44 · SHEET ↔ APP Y MARCAS → APP DE GABI (Pablo, 05/12/2026) =====================
+/*
+ * 1 · «Los cambios deben verse en ambos sentidos.» La caché de la semana (semanaCacheada_) va por revisión (PROPS › rev_datos):
+ *     · cualquier edición a mano del libro la sube: alEditarHoja (onEdit instalable) antes y DESPUÉS de procesar la edición,
+ *       y alCambiarHoja (onChange instalable: filas insertadas/borradas, pegar, ordenar…). Los dos se instalan en «configurar».
+ *     · red de seguridad: la copia en caché dura ≤ 9 min (las ediciones por API —Claude, conectores— no disparan onEdit).
+ *     · la app pide «version» al volver a primer plano y recarga la semana si la revisión ha cambiado.
+ * 2 · Marcas → app de Gabi: el RM que enseña ProgramAPP sale de ATLETAS (columnas SNATCH, CLEAN…), no de MARCAS. Al insertar por código
+ *     en MARCAS no salta el onEdit de ProgramAPP que «sube el RM» y ATLETAS se quedaba con el de octubre. Ahora:
+ *     · la marca VIGENTE de cada movimiento (marcasVigentes_: la más reciente) se da de alta en MARCAS si falta (aunque sea anterior a sync_gabi_desde),
+ *     · y se escribe en la columna de ese movimiento de la fila de Pablo en ATLETAS (solo esas columnas, solo su fila: se relee EMAIL antes).
+ *     · si el RM se cambió en la app de Gabi (y en RTE no), baja a APP · MARCAS como marca de hoy.
+ *     · guardar una marca en la app solo la apunta; la sube procesarDiferido() en ≤1 min (también la sincronización de cada hora).
+ */
+function revDatos_() { return PROPS.getProperty('rev_datos') || '0'; }
+/** Disparador instalable onChange del libro: estructura, pegados, ordenar… → la caché de la semana deja de valer. */
+function alCambiarHoja(e) { try { invalidarSemana_(); } catch (x) {} }
+
+// ---------- RM de Pablo en ATLETAS ----------
+var GABI_RM_COLS_ = ['SNATCH', 'POWER SNATCH', 'CLEAN', 'POWER CLEAN', 'SPLIT JERK', 'BACK SQUAT', 'FRONT SQUAT', 'DEADLIFT', 'BENCH PRESS', 'PUSH PRESS', 'PUSH JERK', 'CLEAN & JERK', 'STRICT PRESS', 'OVERHEAD SQUAT'];
+/** RM vigente (RTE) ↔ columnas RM de la fila de Pablo en ATLETAS. Clave de estado: rm|MOVIMIENTO. */
+function gabiSyncRm_(libro, cf, P, E, nuevas, out, rteFilas) {
+  var A = gabiTabla_(libro, 'ATLETAS', 'EMAIL'); if (!A) return;
+  var f = A.filas.filter(function (x) { return gabiEsMia_(A, x, cf.yo); })[0]; if (!f) { out.errores.push('ATLETAS: sin fila de ' + cf.yo); return; }
+  var vig = marcasVigentes_(rteFilas), bajar = [];
+  GABI_RM_COLS_.filter(function (m) { return A.cab[m] !== undefined; }).forEach(function (mov) {
+    var v = vig[normMov_(mov)], r = v ? gabiValor_(v.kg) : '', g = gabiValor_(A.g(f, mov)), k = 'rm|' + mov, base = E[k] ? E[k].VALOR : null;
+    if (g === '0') g = '';
+    if (base == null && !r) { if (g) gabiGuardarEstado_(E, k, g, 'Gabi ATLETAS (inicial)', nuevas); return; }   // 1.ª vez sin marca en RTE: no se inventa una marca de hoy
+    var acc = gabiDecidir_(base, r, g, v ? String(v.fecha || '').replace(/-/g, '') + '9999' : '', '');
+    if (acc === 'push') { var cmb = {}; cmb[mov] = gabiNumero_(r); gabiEscribir_(A, f, cmb, cf.yo); out.marcas.rm = (out.marcas.rm || 0) + 1; gabiGuardarEstado_(E, k, r, 'RTE ' + (v.fecha || ''), nuevas); }
+    else if (acc === 'pull') {
+      bajar.push({ FECHA: hoyTxt_(), MOVIMIENTO: mov, TIPO: '1RM', VALOR: gabiNumero_(g), UNIDAD: 'kg', EVENTO: '', NOTAS: 'RM cambiado en tu perfil de la app de Gabi', FUENTE: 'App Gabi · ATLETAS (sync ' + hoyTxt_() + ')' });
+      out.marcas.bajadas++; gabiGuardarEstado_(E, k, g, 'Gabi ATLETAS', nuevas);
+    } else if (acc === 'igual') gabiGuardarEstado_(E, k, r, 'ambos', nuevas);
+  });
+  if (bajar.length) { filasEnHoja_(HOJAS.MARCAS, bajar); MEMO = null; }
+}
+/** Claves mk| de las marcas vigentes de RTE (se suben aunque sean anteriores a sync_gabi_desde). */
+function gabiClavesVigentes_(rteFilas, clave) {
+  var vig = marcasVigentes_(rteFilas), porFila = {}, out = {};
+  rteFilas.forEach(function (m) { porFila[m._fila] = m; });
+  Object.keys(vig).forEach(function (k) { var m = porFila[vig[k].fila]; if (m && celdaIso_(m.FECHA) && !/SIN FECHA DE LOGRO/.test(norm(m.NOTAS))) out[clave(m.MOVIMIENTO, celdaIso_(m.FECHA), m.VALOR)] = 1; });
+  return out;
+}
