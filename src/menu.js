@@ -79,6 +79,7 @@
       return out;
     };
     var htmlMas = function () { return mas.length ? '<details class="set-mas" id="s-mas"><summary>Más</summary><div class="set-grupo-b">' + mas.map(function (o) { return o.h; }).join('') + '</div></details>' : ''; };
+    html += htmlFocoCard();   // v0.44 · «🎯 Foco» primera opción del menú
     html += '<section class="set marcas-card" id="s-marcas"><h2 class="set-h"><span class="set-ico">◆</span>Marcas</h2>' + htmlMarcas(d) + '</section>';
     if (!MO) {   // sin menu_orden: el orden de siempre (con «Más» tras «Salud de la app»)
       var corte = principal.map(function (o) { return o.k; }).indexOf('salud') + 1;
@@ -132,6 +133,7 @@
       activarAvisos().then(function (r) { pb.disabled = false; toast(r && r.enviados ? 'Aviso de prueba enviado' : 'Activado'); S._abrir = 's-push'; render(); })
         .catch(function (e) { pb.disabled = false; toast(e && e.message ? e.message : 'No se pudo activar'); });
     };
+    montarFoco();
     var ab = S._abrir; S._abrir = null;
     if (ab && document.getElementById(ab)) {
       for (var po = document.getElementById(ab); po && po !== $app; po = po.parentElement) if (po.tagName === 'DETAILS') po.open = true;
@@ -320,6 +322,57 @@
     }).join('');
   }
   /** v0.39 · dosis por estímulo: % SS (barra principal), S y A secundarios; semáforo verde = dosis completa y progresa. */
+  // ---------- v0.44 · tarjeta «🎯 Foco · carencias y objetivos 2027–2028» (acción «foco»; reconstruida de la v0.41.2) ----------
+  var FOCO_SEM = { verde: '🟢', ambar: '🟠', rojo: '🔴' };
+  function htmlFocoCard() {
+    var F = S.foco && S.data && S.foco.lunes === S.data.semana ? S.foco.d : null, abierto = leer('rte-foco-open') !== false;
+    return '<details class="set foco-card" id="s-foco"' + (abierto ? ' open' : '') + '><summary><span class="set-ico">🎯</span>Foco · carencias y objetivos 2027–2028' +
+      (F && F.ss ? ' <span class="badge">SS ' + Math.round(F.ss.prog * 100) + ' %</span>' : '') + '</summary><div class="set-body" id="foco-body">' + (F ? htmlFoco(F) : '<div class="hint">Cargando…</div>') + '</div></details>';
+  }
+  function montarFoco() {
+    var el = document.getElementById('s-foco'); if (!el) return;
+    var cargar = function () {
+      focoCargar(true).then(function (F) { var b = document.getElementById('foco-body'); if (!b || !F) return; b.innerHTML = htmlFoco(F); enlazarFoco();
+        var bd = el.querySelector('summary .badge'); if (F.ss) { if (!bd) { bd = document.createElement('span'); bd.className = 'badge'; el.querySelector('summary').appendChild(bd); } bd.textContent = 'SS ' + Math.round(F.ss.prog * 100) + ' %'; } })
+        .catch(function (e) { var b = document.getElementById('foco-body'); if (b && !(S.foco && S.foco.d)) b.innerHTML = '<div class="hint">' + esc(mensajeError(e && e.message)) + '</div>'; });
+    };
+    el.addEventListener('toggle', function () { guardar('rte-foco-open', el.open); if (el.open) cargar(); });
+    enlazarFoco();
+    if (el.open) cargar();
+  }
+  function enlazarFoco() {
+    var b = document.getElementById('foco-dosis');
+    if (b) b.onclick = function () { S.vista = 'cobertura'; S.cobTab = 'semana'; render(); window.scrollTo({ top: 0 }); };
+  }
+  /** Cuerpo de la tarjeta: % SS (+ S y A), objetivos de carrera, carencias por tier con semáforo y hoy → 2027 → 2028, lo que no se ataca y lo que falta para cerrar la dosis. */
+  function htmlFoco(F) {
+    var P = function (x) { return Math.round((x || 0) * 100); }, h = '';
+    h += '<div class="xk foco-k"><div><b>' + (F.ss ? P(F.ss.prog) + ' %' : '—') + '</b><span>% SS programado' + (F.ss ? ' · hecho ' + P(F.ss.hecho) + ' %' : '') + '</span></div>' +
+      '<div><b>' + (F.s != null ? P(F.s) + ' %' : '—') + '</b><span>S · top 5</span></div><div><b>' + (F.a != null ? P(F.a) + ' %' : '—') + '</b><span>A · calidad del WOD</span></div></div>';
+    if ((F.metasCarrera || []).length) h += '<div class="foco-meta"><span class="part-lbl">Carrera 2027</span> ' + F.metasCarrera.map(function (m) { return '<span class="foco-chip">' + esc(m) + '</span>'; }).join('') + '</div>';
+    h += '<div class="hint leyenda"><i class="lg prog"></i> programado <i class="lg real"></i> hecho · 🟢 dosis completa · 🟠 parcial · 🔴 &lt;50 %</div>';
+    var resto = [];
+    (F.tiers || []).forEach(function (T) {
+      var avg = T.items.length ? T.items.reduce(function (a, x) { return a + (x.pct || 0); }, 0) / T.items.length : 0;
+      h += '<div class="part-lbl">' + esc(T.titulo) + (T.items.length ? ' · ' + P(avg) + ' %' : '') + '</div>';
+      if (!T.items.length) h += '<div class="hint">Ninguna carencia de este nivel se ataca esta semana.</div>';
+      T.items.forEach(function (x) {
+        var pp = P(x.pct), ph = P(x.hecho), tray = [x.hoy ? 'hoy ' + x.hoy : '', x.o27 ? '2027: ' + x.o27 : '', x.o28 ? '2028: ' + x.o28 : ''].filter(Boolean);
+        h += '<details class="meta-c foco-it"><summary><div class="meta-t"><b>' + (x.sinDosis ? '' : (FOCO_SEM[x.semaforo] || '') + ' ') + esc(x.carencia) + '</b><span class="meta-n' + (pp >= 100 ? ' ok' : '') + '">' + (x.sinDosis ? '—' : pp + ' %') + '</span></div>' +
+          (x.sinDosis ? '' : '<div class="pbar dbl"><i class="prog' + (pp >= 100 ? ' full' : '') + '" style="width:' + pp + '%"></i><i class="real" style="width:' + ph + '%"></i></div>') +
+          '<div class="foco-tray">' + (tray.length ? tray.map(esc).join(' <span class="foco-ar">→</span> ') : '<span class="hint">Sin objetivos: rellénalos en APP · CARENCIAS</span>') + '</div>' +
+          ((x.dias && x.dias.length) || x.ciclo ? '<div class="meta-sub">' + [x.dias && x.dias.length ? 'Días: ' + x.dias.map(esc).join(', ') : '', x.ciclo ? esc(x.ciclo) : ''].filter(Boolean).join(' · ') + '</div>' : '') +
+          '</summary><div class="exp-body">' +
+          '<div class="mg"><b>Qué la cubre esta semana</b><span>' + (x.como && x.como.length ? x.como.map(esc).join('<br>') : (x.sinDosis ? 'Sin estímulo en el catálogo de dosis.' : 'Sin dosis programada todavía.')) + '</span></div>' +
+          (x.falta && x.falta.length ? '<div class="mg"><b>Qué falta</b><span class="falta">' + x.falta.map(esc).join('<br>') + '</span></div>' : '') + '</div></details>';
+      });
+      if ((T.resto || []).length) resto.push([T.tier, T.resto]);
+    });
+    if (resto.length) h += '<div class="part-lbl">No se atacan esta semana</div>' + resto.map(function (r) { return '<div class="foco-no"><b>' + esc(r[0]) + '</b> ' + r[1].map(esc).join(' · ') + '</div>'; }).join('');
+    h += '<div class="part-lbl">Para cerrar la dosis</div>' + ((F.pendientes || []).length ? '<ol class="foco-pend">' + F.pendientes.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '<div class="hint">Dosis SS y S completa: mantén la calidad y recupera bien.</div>');
+    h += '<button type="button" class="btn-ghost" id="foco-dosis">Ver la dosis completa ›</button><div class="hint">Las carencias y objetivos se editan en la pestaña «' + esc(F.editable || 'APP · CARENCIAS') + '» del Sheet.</div>';
+    return h;
+  }
   function htmlDosis(DS, tab) {
     var SEM = { verde: '🟢', ambar: '🟠', rojo: '🔴' }, W = DS.semana;
     if (tab === 'mes') {

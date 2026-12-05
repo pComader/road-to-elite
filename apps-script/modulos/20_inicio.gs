@@ -609,6 +609,14 @@ function pintarInicio_(lunes, opts) {
     Fo.forEach(function (x) { fFoco.push(fila(x.cel, x.resto ? 'sub' : x.ok ? 'ok' : 'falta')); });
     var fObj = fila(['Para cerrar la dosis (SS primero)', obj.length ? obj.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n') : 'Dosis SS y S completa: mantener la calidad y recuperar bien'], 'obj');
     fila(['']);
+    // v0.44 · RADAR de carencias justo debajo del FOCO: datos en rango auxiliar (B, D, E) + gráfico de radar si Apps Script lo soporta; si no, barras (SPARKLINE) en F–G
+    var Rd = F && F.radar ? F.radar : null, fRad = [], fRadGraf = 0;
+    fila(['RADAR DE CARENCIAS · % de la dosis programada esta semana en cada carencia (lejos del centro = más estímulo)'], 'seccion');
+    fila(['Tier', 'Carencia', 'Detalle', 'Programado %', 'Hecho %', 'Programado', 'Hecho'], 'cab');
+    if (!Rd || !Rd.ejes.length) fila(['—', 'Sin dosis disponible: el radar se rellena con la dosis de la semana']);
+    else Rd.ejes.forEach(function (e) { fRad.push(fila([e.tier, e.corto, (FOCO_SEM_[e.sem] || '') + ' ' + e.n, e.prog, e.hecho, '', ''], e.prog >= 100 ? 'ok' : 'falta')); });
+    if (fRad.length >= 3 && focoRadarSoporta_()) { fRadGraf = filas.length + 1; for (k = 0; k < 18; k++) fila(['']); }
+    fila(['']);
     fila(['1 · DÍA A DÍA'], 'seccion');
     fila(['Día', 'Turno / hora', 'Sesión esquematizada', 'Intensidad a buscar', 'Objetivo', 'Claves para exprimirla (2 por sesión)', 'Combustible'], 'cab');
     var filaDias = filas.length + 1, filasDia = [];
@@ -641,6 +649,7 @@ function pintarInicio_(lunes, opts) {
     [95, 95, 300, 270, 200, 340, 220].forEach(function (w, j) { sh.setColumnWidth(j + 1, w); });
     sh.getRange(fObj, 2, 1, W - 1).mergeAcross(); sh.getRange(fFb + 1, 1, 1, W).mergeAcross(); sh.getRange(fFocoRes, 1, 1, W).mergeAcross();
     fFoco.forEach(function (r, i) { if (Fo[i].resto) sh.getRange(r, 3, 1, W - 2).mergeAcross(); });
+    try { if (fRad.length) focoRadarPintar_(sh, fRad, fRadGraf); } catch (eRd) { Logger.log('INICIO radar: ' + eRd); }
     fPrev.forEach(function (r) { sh.getRange(r, 1, 1, W).mergeAcross(); });
     var alto = function (txt, ancho) { return Math.max(1, String(txt).split('\n').reduce(function (a, l) { return a + Math.ceil((l.length || 1) / ancho); }, 0)) * 16 + 6; };   // las celdas combinadas no se autoajustan
     sh.setRowHeight(fObj, alto((obj.length ? obj : ['x']).map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n'), 150)); sh.setRowHeight(fFb + 1, alto(fbTxt, 190));

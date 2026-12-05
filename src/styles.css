@@ -1370,3 +1370,42 @@ details.b-ia>span{padding-bottom:6px}
 .ce-i b{color:var(--fg)}
 .ce-g{font-family:var(--f-board);font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:8px 0 2px}
 .ce-sg{font-size:12px;font-weight:700;color:var(--muted);margin:6px 0 0}
+/* v0.44 · radar de carencias (inicio) y tarjeta Foco (menú) */
+.radar-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px}
+.radar-h{display:flex;align-items:center;gap:8px}
+.radar-h b{font-family:var(--f-display);font-weight:800;font-size:17px;text-transform:uppercase;letter-spacing:.02em}
+.radar-h .icon-btn{margin-left:auto}
+.radar-wrap{display:flex;justify-content:center}
+.rd-svg{width:100%;max-width:420px;height:auto;display:block;overflow:visible}
+.rd-ring{fill:none;stroke:var(--line);stroke-width:1}
+.rd-ring.rd-out{stroke:var(--muted);stroke-width:1.2}
+.rd-ax{stroke:var(--line);stroke-width:1}
+.rd-num{font-size:8px;fill:var(--muted);font-family:var(--f-board);paint-order:stroke;stroke:var(--surface);stroke-width:2.5px}
+.rd-prog{fill:color-mix(in srgb,var(--accent) 26%,transparent);stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+.rd-real{fill:none;stroke:var(--rpe-low);stroke-width:2.4;stroke-linejoin:round}
+.rd-dot{stroke:var(--surface);stroke-width:1.5}
+.rd-dot.on{stroke:var(--fg);stroke-width:2}
+.rd-lab{cursor:pointer;outline:none}
+.rd-lab text{font-size:11px;fill:var(--fg);font-family:var(--f-board);font-weight:600}
+.rd-lab.on text{font-weight:800}
+.rd-lab:focus-visible .rd-hit{stroke:var(--accent);stroke-width:1.5;rx:6}
+.rd-hit{fill:transparent}
+.t-SS{fill:var(--accent);color:var(--accent)}
+.t-S{fill:var(--you);color:var(--you)}
+.t-A{fill:var(--z-low);color:var(--z-low)}
+.rd-pt{font-size:12px;line-height:1}
+.radar-sel{font-size:15px;line-height:1.35;min-height:44px}
+.radar-n{font-family:var(--f-board);font-weight:700;color:var(--muted)}
+.radar-leg{display:flex;flex-wrap:wrap;align-items:center;font-size:12px;gap:4px 10px}.radar-leg .lg{margin-right:4px;vertical-align:middle}.rd-sep{display:none}
+.rd-lg{background:var(--rpe-low)!important}
+.radar-lista summary{cursor:pointer;font-size:14px;color:var(--muted);padding:2px 0}
+.radar-lista ul{margin:6px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;font-size:14px}
+.foco-k{grid-template-columns:repeat(3,1fr)}
+.foco-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.foco-chip{border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
+.foco-tray{font-size:13px;margin-top:6px;line-height:1.35}
+.foco-ar{color:var(--accent);font-weight:800}
+.foco-no{font-size:14px;line-height:1.4}
+.foco-pend{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.foco-card .btn-ghost{align-self:flex-start}
+.foco-card>summary .badge{white-space:nowrap;flex:none;margin-left:auto}
