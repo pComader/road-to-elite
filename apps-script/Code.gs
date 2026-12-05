@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.41.1',
+  VERSION: '0.41.2',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -105,6 +105,7 @@ function accion_(a, body, user) {
       case 'videos':     return json_({ ok: true, videos: leerVideos_() });
       case 'cobertura':  return json_({ ok: true, cobertura: cobertura_() });
       case 'dosis':      return json_({ ok: true, dosis: conMemo_(function () { return dosisVista_(body.lunes); }) });   // v0.39
+      case 'foco':       return json_({ ok: true, foco: focoSemana_(body.lunes) });   // v0.41.2 · 1.ª opción del menú: carencias SS/S/A + objetivos 2027–2028 (26_foco.gs)
       case 'dosis_revisar': var dsr = revisarDosisSemana_(body.lunes, { simular: !!body.simular }); if (!body.simular) { try { inicioTras_(lunesDe_(body.lunes || hoyIso_())); } catch (e) {} } return json_({ ok: true, revision: dsr });
       // --- v0.4: eventos, confirmación de semana, propuestas, pendientes ---
       case 'eventos':    return json_({ ok: true, eventos: listar_(HOJAS.EVENTOS) });
@@ -10070,7 +10071,7 @@ function semanaCacheada_(semana) {
   return res;
 }
 var SOLO_LECTURA_ = ['inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
-  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba'];
+  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco'];
 /** v0.41 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
 function calentarSemana_() {
   var h = +Utilities.formatDate(new Date(), CONFIG.ZONA || 'Europe/Madrid', 'H');
@@ -11594,7 +11595,8 @@ function lentoGuardar_(accion, ms) {
 /**
  * Pestaña «INICIO» (primera del libro) pintada por el servidor:
  *   1 · Día a día  — Día · Turno/hora · Sesión esquematizada · Intensidad a buscar · Objetivo · Claves para exprimirla · Combustible
- *   2 · Esquema de la semana — objetivos (máx. 3), carencias por tier, carga sRPE por día y total vs media de 4 semanas
+ *   0 · FOCO · carencias SS/S/A y objetivos 2027–2028: cómo se atacan esta semana (v0.41.2 · 26_foco.gs; sustituye a «objetivos» y «carencias por tier»)
+ *   2 · Carga de la semana — % SS y carga sRPE por día y total vs media de 4 semanas
  *   3 · Feedback de la semana — análisis breve de Gemini (o resumen numérico si falla)
  *   4 · Previsión +1 y +2 semanas («previsto»)
  * Cuándo se pinta (Pablo 29/11, con cambio): al aprobar la semana (plan_aprobar), al «Cargar extras» (generar_extras) y al cargar Fabrik.
@@ -12174,13 +12176,14 @@ function pintarInicio_(lunes, opts) {
   return conMemo_(function () {
     var ctx = inicioCtx_(lunes), isos = [], huellas = {}, k;
     for (k = 0; k < 7; k++) { isos.push(sumarDias(lunes, k)); huellas[isos[k]] = inicioHuellaDia_(ctx.plan, isos[k]); }
-    var rev = inicioMd5_(JSON.stringify(huellas) + '|' + JSON.stringify(ctx.metasTodas.map(function (m) { return [m.id, m.programado, m.realizado, m.meta]; })) + '|' + JSON.stringify(ctx.nutri) + '|v1');
+    var F = null; try { F = focoSemana_(lunes); } catch (eF) { Logger.log('INICIO foco: ' + eF); }
+    var rev = inicioMd5_(JSON.stringify(huellas) + '|' + JSON.stringify(ctx.metasTodas.map(function (m) { return [m.id, m.programado, m.realizado, m.meta]; })) + '|' + JSON.stringify(ctx.nutri) + '|' + JSON.stringify(F) + '|v2');
     var cfg = ctx.cfg, sh0 = miLibro_().getSheetByName(HOJAS.INICIO);
     if (!opts.forzar && sh0 && String(cfg.inicio_semana || '') === lunes && String(cfg['inicio_rev_' + lunes] || '') === rev) return { ok: true, omitido: 'sin cambios (revisión igual)' };   // DN-29-32
     var ia = {}; if (opts.ia !== false) { try { ia = inicioClavesSemanaIA_(ctx, isos); } catch (e) { Logger.log('INICIO IA: ' + e); } }
     // claves que Claude ya escribió a mano: si el día no cambió, se respetan
     var prev = {}; if (sh0 && String(cfg.inicio_semana || '') === lunes) { try { prev = inicioLeerClavesPrevias_(sh0); } catch (e) {} }
-    var sh = inicioHoja_(), Cd = inicioCarencias_(ctx), obj = inicioObjetivos_(ctx), carga = inicioCargaBloque_(ctx), prevn = inicioPrevision_(ctx);
+    var sh = inicioHoja_(), Fo = F ? focoInicioFilas_(F) : [], obj = F ? F.pendientes : inicioObjetivos_(ctx), carga = inicioCargaBloque_(ctx), prevn = inicioPrevision_(ctx);
     var fb = inicioFeedbackLeer_(lunes), fbTxt = fb ? inicioFeedbackTexto_(fb, lunes) : (inicioFeedbackLeer_(sumarDias(lunes, -7)) ? 'Semana pasada · ' + inicioFeedbackTexto_(inicioFeedbackLeer_(sumarDias(lunes, -7)), sumarDias(lunes, -7)) : inicioFeedbackTexto_(null, lunes));
     try { sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart(); } catch (eB) {}
     sh.clear(); sh.setConditionalFormatRules([]);
@@ -12188,6 +12191,16 @@ function pintarInicio_(lunes, opts) {
     var fin = sumarDias(lunes, 6);
     fila(['INICIO · SEMANA ' + isoAFecha(lunes).slice(0, 5) + '–' + isoAFecha(fin).slice(0, 5) + ' · S' + numSemana_(lunes), '', '', '', '', '', 'Pintado ' + ahora_()], 'titulo');
     fila(['Semana', isoAFecha(lunes) + ' – ' + isoAFecha(fin), 'Fase del ciclo Fabrik', inicioFaseCiclo_(lunes), 'Modo operación', inicioFaseOp_(lunes), ''], 'info');
+    fila(['']);
+    // v0.41.2 · FOCO arriba del todo: carencias SS/S/A, objetivos 2027–2028 y cómo se atacan esta semana (lo mismo que la 1.ª opción del menú)
+    fila(['FOCO · CARENCIAS Y OBJETIVOS 2027–2028 · cómo se atacan esta semana'], 'seccion');
+    var fFocoRes = fila([F && F.ss ? '% SS ' + Math.round(F.ss.prog * 100) + ' % programado · ' + Math.round(F.ss.hecho * 100) + ' % hecho · S ' + Math.round(F.s * 100) + ' % · A ' + Math.round(F.a * 100) + ' %' +
+      (F.metasCarrera.length ? '   ·   Carrera 2027: ' + F.metasCarrera.join(' · ') : '') : 'Dosis no disponible'], 'info');
+    fila(['Tier', 'Carencia', 'Hoy', 'RX 2027', 'Elite 2028', 'Cómo se ataca esta semana', 'Estado'], 'cab');
+    var fFoco = [];
+    if (!Fo.length) fila(['—', 'Rellena la pestaña ' + HOJAS.CARENCIAS]);
+    Fo.forEach(function (x) { fFoco.push(fila(x.cel, x.resto ? 'sub' : x.ok ? 'ok' : 'falta')); });
+    var fObj = fila(['Para cerrar la dosis (SS primero)', obj.length ? obj.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n') : 'Dosis SS y S completa: mantener la calidad y recuperar bien'], 'obj');
     fila(['']);
     fila(['1 · DÍA A DÍA'], 'seccion');
     fila(['Día', 'Turno / hora', 'Sesión esquematizada', 'Intensidad a buscar', 'Objetivo', 'Claves para exprimirla (2 por sesión)', 'Combustible'], 'cab');
@@ -12198,13 +12211,8 @@ function pintarInicio_(lunes, opts) {
       f.huella = huellas[iso]; filasDia.push(f); fila(f.cel.map(inicioTextoPlano_).concat([]), 'dia');
     });
     fila(['']);
-    fila(['2 · ESQUEMA DE LA SEMANA'], 'seccion');
-    var fObj = fila(['Objetivos de la semana (máx. 3)', obj.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n')], 'obj');
-    fila(['']);
-    if (ctx.M.dosis) fila(['% SS', Math.round(ctx.M.dosis.semana.ss.prog * 100) + ' % programado · ' + Math.round(ctx.M.dosis.semana.ss.hecho * 100) + ' % hecho', dsTexto_(ctx.M.dosis.semana), 'HSPU EXTRA ' + ctx.M.dosis.semana.hspuExtra + '/' + ctx.M.dosis.semana.hspuTope, 'Mes ' + Math.round(ctx.M.dosis.mes.prog * 100) + ' %'], 'total');
-    fila(['Tier', ctx.M.dosis ? 'Estímulo' : 'Carencia', ctx.M.dosis ? 'Dosis (mínimo)' : 'Estímulo', 'Día', 'Estado'], 'cab');
-    if (!Cd.length) fila(['—', 'Sin carencias SS/S pendientes']);
-    Cd.forEach(function (x) { fila([x.t, x.car, x.est, x.dias, x.est2], x.cubierta ? 'ok' : 'falta'); });
+    fila(['2 · CARGA DE LA SEMANA'], 'seccion');
+    if (ctx.M.dosis && !F) fila(['% SS', Math.round(ctx.M.dosis.semana.ss.prog * 100) + ' % programado · ' + Math.round(ctx.M.dosis.semana.ss.hecho * 100) + ' % hecho', dsTexto_(ctx.M.dosis.semana), 'HSPU EXTRA ' + ctx.M.dosis.semana.hspuExtra + '/' + ctx.M.dosis.semana.hspuTope, 'Mes ' + Math.round(ctx.M.dosis.mes.prog * 100) + ' %'], 'total');
     fila(['']);
     fila(['Carga sRPE (RPE × min)', 'UA', 'Min', '', 'Semáforo'], 'cab');
     isos.forEach(function (iso) { var c = carga.semana.dias[iso]; fila([diaDe_(iso), c ? Math.round(c.ua) : 0, c ? Math.round(c.min) : 0]); });
@@ -12224,10 +12232,11 @@ function pintarInicio_(lunes, opts) {
     sh.getRange(1, 1, filas.length, W).setBackgrounds(bg).setFontColors(fc).setFontWeights(fw).setVerticalAlignment('top').setWrap(true);
     sh.getRange(1, 1).setFontSize(14).setWrap(false);
     [95, 95, 300, 270, 200, 340, 220].forEach(function (w, j) { sh.setColumnWidth(j + 1, w); });
-    sh.getRange(fObj, 2, 1, W - 1).mergeAcross(); sh.getRange(fFb + 1, 1, 1, W).mergeAcross();
+    sh.getRange(fObj, 2, 1, W - 1).mergeAcross(); sh.getRange(fFb + 1, 1, 1, W).mergeAcross(); sh.getRange(fFocoRes, 1, 1, W).mergeAcross();
+    fFoco.forEach(function (r, i) { if (Fo[i].resto) sh.getRange(r, 3, 1, W - 2).mergeAcross(); });
     fPrev.forEach(function (r) { sh.getRange(r, 1, 1, W).mergeAcross(); });
     var alto = function (txt, ancho) { return Math.max(1, String(txt).split('\n').reduce(function (a, l) { return a + Math.ceil((l.length || 1) / ancho); }, 0)) * 16 + 6; };   // las celdas combinadas no se autoajustan
-    sh.setRowHeight(fObj, alto(obj.map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n'), 150)); sh.setRowHeight(fFb + 1, alto(fbTxt, 190));
+    sh.setRowHeight(fObj, alto((obj.length ? obj : ['x']).map(function (x, i) { return (i + 1) + ') ' + x; }).join('\n'), 150)); sh.setRowHeight(fFb + 1, alto(fbTxt, 190));
     fPrev.forEach(function (r, i) { sh.setRowHeight(r, alto(prevn[i].lineas.map(function (x) { return '• ' + x; }).join('\n'), 190)); });
     // días: rich text (cursiva en el porqué de Z6–Z8), bordes y marcas internas H (ISO) e I (huella y estado de claves)
     filasDia.forEach(function (f, i) {
@@ -12236,7 +12245,7 @@ function pintarInicio_(lunes, opts) {
     });
     inicioFormatoDia_(sh, filaDias, 7);
     sh.getRange(filaDias, 6, 7, 1).setWrap(true);
-    sh.setFrozenRows(5); sh.setTabColor('#ff7a1a');
+    sh.setFrozenRows(2); sh.setTabColor('#ff7a1a');
     try { sh.hideColumns(8, 2); } catch (e) {}
     // estado
     MEMO = null;   // la caché de lecturas no debe ocultar claves recién creadas (ponerConfig_ duplicaría la fila)
@@ -12249,8 +12258,15 @@ function pintarInicio_(lunes, opts) {
   });
 }
 /** Lee las claves que hay ahora en INICIO (por día) para no pisar lo que escribió Claude. */
+/** v0.41.2 · el bloque FOCO va encima de los días: las filas de los días se buscan por la columna H (ISO), no por posición fija. */
+function inicioFilasIso_(sh) {
+  var n = Math.min(Math.max(sh.getLastRow(), 1), 200), v = sh.getRange(1, 8, n, 1).getValues(), out = {};
+  v.forEach(function (r, i) { var t = String(r[0] || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(t)) out[t] = i + 1; });
+  return out;
+}
 function inicioLeerClavesPrevias_(sh) {
-  var out = {}, v = sh.getRange(INICIO_F_DIAS_, 1, 7, 9).getValues();
+  var pos = inicioFilasIso_(sh), filas = Object.keys(pos).map(function (k) { return pos[k]; }), f0 = filas.length ? Math.min.apply(null, filas) : INICIO_F_DIAS_;
+  var out = {}, v = sh.getRange(f0, 1, 7, 9).getValues();
   v.forEach(function (r) { var iso = String(r[7] || ''); if (!iso) return; var j = {}; try { j = JSON.parse(String(r[8] || '{}')); } catch (e) {} out[iso] = { h: j.h, pend: j.pend, cl: j.cl, txt: String(r[5] || '') }; });
   return out;
 }
@@ -12264,8 +12280,7 @@ function diaAprobar_(iso) {
   iso = celdaIso_(iso); if (!iso) throw new Error('fecha_no_valida');
   var lunes = lunesDe_(iso), cfg = leerConfig_(), sh = miLibro_().getSheetByName(HOJAS.INICIO);
   if (!sh || String(cfg.inicio_semana || '') !== lunes) { var rp = pintarInicio_(lunes, { forzar: true }); return { ok: true, repintada: true, pintado: rp, iso: iso }; }
-  var fila = 0, col = sh.getRange(INICIO_F_DIAS_, 8, 7, 1).getValues();
-  for (var i = 0; i < 7; i++) if (String(col[i][0]) === iso) { fila = INICIO_F_DIAS_ + i; break; }
+  var fila = inicioFilasIso_(sh)[iso] || 0;
   if (!fila) { var rp2 = pintarInicio_(lunes, { forzar: true }); return { ok: true, repintada: true, pintado: rp2, iso: iso }; }
   return conMemo_(function () {
     var ctx = inicioCtx_(lunes), plan = ctx.plan, huella = inicioHuellaDia_(plan, iso), ia = {};
@@ -14054,4 +14069,102 @@ function molestia_(b) {
   });
   MEMO = null; try { invalidarSemana_(); } catch (e) {}
   return { ok: true, movidos: lista.length, afectados: sal, propuesta: molestiaPropuesta_(lista), destino: destino };
+}
+// ===================== v0.41.2 · FOCO · CARENCIAS Y OBJETIVOS 2027–2028 (Pablo, 01/12/2026) =====================
+/*
+ * Un solo resumen, esquemático, de las carencias SS, S y A y de cómo se atacan ESTA semana, con los objetivos RX 2027 y Elite 2028.
+ * Sustituye y simplifica dos piezas anteriores: «Objetivos de la semana (máx. 3)» y la tabla «carencias por tier» de INICIO §2.
+ *  · Primera opción del menú de la app (acción «foco»).
+ *  · Primer bloque de la hoja INICIO (pintarInicio_ lo pinta arriba del todo).
+ * Fuentes:
+ *  · Carencias y objetivos: pestaña «APP · CARENCIAS» (editable; una fila por carencia). La columna ESTÍMULO enlaza con los estímulos
+ *    de MOTOR · DOSIS (varios separados por «|»). MARCA = movimiento de APP · MARCAS cuya marca vigente se enseña como «hoy».
+ *  · Cómo se ataca: dosis de la semana (metasDe_ → dosis.semana: componentes, semáforo y días) + ciclos S activos (MOTOR · CICLOS S).
+ * Repo público: aquí no hay marcas ni objetivos personales; se leen del Sheet.
+ */
+HOJAS.CARENCIAS = 'APP · CARENCIAS';
+ESQUEMA[HOJAS.CARENCIAS] = {
+  cab: ['ORDEN', 'TIER', 'CARENCIA', 'ESTÍMULO', 'MARCA', 'HOY', 'RX 2027', 'ELITE 2028', 'ACTIVA'],
+  anchos: [55, 50, 220, 200, 120, 260, 300, 260, 60],
+  listas: { TIER: ['SS', 'S', 'A'], ACTIVA: ['Sí', 'No'] }
+};
+if (typeof VISIBLES_ !== 'undefined' && VISIBLES_.indexOf(HOJAS.CARENCIAS) < 0) VISIBLES_.push(HOJAS.CARENCIAS);
+var FOCO_SEM_ = { verde: '🟢', ambar: '🟠', rojo: '🔴' };
+var FOCO_TIER_ = { SS: 'SS · lo que te separa del RX', S: 'S · top 5', A: 'A · calidad del WOD' };
+
+function focoHoja_() {
+  try { return hojaMia_(HOJAS.CARENCIAS); }
+  catch (e) { olvidarCabeceras_(); var esq = {}; esq[HOJAS.CARENCIAS] = ESQUEMA[HOJAS.CARENCIAS]; prepararEsquema_(miLibro_(), esq); return hojaMia_(HOJAS.CARENCIAS); }
+}
+/** Filas de APP · CARENCIAS. Si la pestaña está vacía, una fila por estímulo del catálogo de dosis (sin objetivos: se rellenan en el Sheet). */
+function focoCarencias_() {
+  var filas = []; try { focoHoja_(); filas = listar_(HOJAS.CARENCIAS); } catch (e) {}
+  filas = filas.filter(function (r) { return String(r.CARENCIA || '').trim() && !/^NO$/i.test(String(r.ACTIVA || '').trim()); });
+  if (filas.length) return filas.map(function (r, i) {
+    return { orden: parseFloat(String(r.ORDEN).replace(',', '.')) || i + 1, tier: String(r.TIER || '').trim().toUpperCase(), carencia: String(r.CARENCIA).trim(),
+      est: String(r['ESTÍMULO'] || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean), marca: String(r.MARCA || '').trim(),
+      hoy: String(r.HOY || '').trim(), o27: String(r['RX 2027'] || '').trim(), o28: String(r['ELITE 2028'] || '').trim() };
+  }).sort(function (a, b) { return inicioRangoTier_(b.tier) - inicioRangoTier_(a.tier) || a.orden - b.orden; });
+  var vistos = {}, out = [];
+  DOSIS_BASE_.forEach(function (d, i) { if (vistos[d.est]) return; vistos[d.est] = 1; out.push({ orden: i + 1, tier: d.tier, carencia: d.est, est: [d.est], marca: '', hoy: '', o27: '', o28: '' }); });
+  return out;
+}
+function focoDias_(fuentes) {
+  return (fuentes || []).filter(function (f) { return f.v > 0; }).map(function (f) { return DIAS_CORTO_[(new Date(f.iso + 'T12:00:00Z').getUTCDay() + 6) % 7] + ' ' + f.turno + (f.origen === 'FABRIK' ? ' (Fabrik)' : ''); })
+    .filter(function (x, i, a) { return a.indexOf(x) === i; });
+}
+function focoNum_(v) { return String(Math.round(v * 10) / 10).replace('.', ','); }
+
+/**
+ * Foco de la semana: { lunes, ss: {prog, hecho}, tiers: [{ tier, titulo, items: [...] }], sinAtacar: {S: [...], A: [...]}, pendientes: [...] }.
+ * item = { tier, carencia, hoy, o27, o28, atacada, pct, hecho, semaforo, dias: [...], como: [...], ciclo }.
+ */
+function focoSemana_(lunes) {
+  lunes = lunesDe_(lunes || hoyIso_());
+  return conMemo_(function () {
+    var M = metasDe_(lunes), D = M.dosis && M.dosis.semana, comps = D ? D.componentes : [];
+    var vig = {}; try { vig = marcasVigentes_(listar_(HOJAS.MARCAS)); } catch (e) {}
+    var ciclos = []; try { ciclos = csFilas_(true).filter(function (r) { return r.ESTADO === 'Activa' && celdaIso_(r.INICIO) <= lunes && celdaIso_(r['SE COMPLETA']) >= lunes; }); } catch (e) {}
+    var cfg = {}; try { cfg = leerConfig_(); } catch (e) {}
+    var items = focoCarencias_().map(function (c) {
+      var mis = comps.filter(function (x) { return c.est.indexOf(x.est) >= 0; });
+      var ids = mis.map(function (x) { return x.id; }), cic = ciclos.filter(function (r) { return ids.indexOf(String(r['CÓDIGO'])) >= 0; })[0];
+      var hoy = c.hoy;
+      if (c.marca) { var kg = 0; try { kg = rmVigente_(c.marca, vig); } catch (e) {} if (kg) hoy = kg + ' kg' + (hoy && !/^\d/.test(hoy) ? ' · ' + hoy : ''); }
+      var media = function (k) { return mis.length ? mis.reduce(function (a, x) { return a + x[k]; }, 0) / mis.length : 0; };
+      var sem = !mis.length ? '' : mis.some(function (x) { return x.semaforo === 'rojo'; }) ? 'rojo' : mis.every(function (x) { return x.semaforo === 'verde'; }) ? 'verde' : 'ambar';
+      var como = mis.filter(function (x) { return x.prog > 0; }).map(function (x) { return x.comp + ' ' + focoNum_(x.prog) + '/' + focoNum_(x.min) + ' ' + x.ud + (x.per === 'Mes' ? ' (mes)' : ''); });
+      var falta = mis.filter(function (x) { return x.pProg < 1; }).map(function (x) { return x.comp + ' (' + focoNum_(x.prog) + '/' + focoNum_(x.min) + ' ' + x.ud + ')'; });
+      var dias = []; mis.forEach(function (x) { focoDias_(x.fuentes).forEach(function (d) { if (dias.indexOf(d) < 0) dias.push(d); }); });
+      var ciclo = '';
+      if (cic) { var n = parseInt(cic.SEMANAS, 10) || 3, w = Math.round((Date.parse(lunes) - Date.parse(celdaIso_(cic.INICIO))) / 6048e5) + 1; ciclo = 'Ciclo S · semana ' + Math.min(w, n) + ' de ' + n + (cic.VARIABLE ? ' · sube: ' + cic.VARIABLE : ''); }
+      return { tier: c.tier, carencia: c.carencia, hoy: hoy, o27: c.o27, o28: c.o28, atacada: como.length > 0 || !!cic, pct: media('pProg'), hecho: media('pHecho'),
+        semaforo: sem, dias: dias, como: como, falta: falta, ciclo: ciclo, sinDosis: !mis.length };
+    });
+    var tiers = ['SS', 'S', 'A'].map(function (t) {
+      var L = items.filter(function (x) { return x.tier === t; });
+      return { tier: t, titulo: FOCO_TIER_[t], items: t === 'SS' ? L : L.filter(function (x) { return x.atacada; }), resto: t === 'SS' ? [] : L.filter(function (x) { return !x.atacada; }).map(function (x) { return x.carencia; }) };
+    });
+    // lo que falta para cerrar la dosis: SS primero (antes «Objetivos de la semana»)
+    var pend = items.filter(function (x) { return x.tier !== 'A' && x.falta.length; }).sort(function (a, b) { return inicioRangoTier_(b.tier) - inicioRangoTier_(a.tier) || a.pct - b.pct; })
+      .slice(0, 3).map(function (x) { return x.tier + ' · ' + x.carencia + ': ' + x.falta.join(', '); });
+    var metas = [];
+    if (cfg.objetivo_2km) metas.push('2 km < ' + cfg.objetivo_2km); if (cfg.objetivo_10km) metas.push('10 km < ' + cfg.objetivo_10km); if (cfg.objetivo_hyrox_pro) metas.push('HYROX Pro ≤ ' + cfg.objetivo_hyrox_pro);
+    return { lunes: lunes, ss: D ? { prog: D.ss.prog, hecho: D.ss.hecho } : null, s: D ? D.s.prog : null, a: D ? D.a.prog : null, tiers: tiers, pendientes: pend, metasCarrera: metas,
+      editable: HOJAS.CARENCIAS };
+  });
+}
+
+/** Filas del bloque FOCO para INICIO (7 columnas): Tier · Carencia · Hoy · RX 2027 · Elite 2028 · Esta semana · Estado. */
+function focoInicioFilas_(F) {
+  var out = [];
+  F.tiers.forEach(function (T) {
+    T.items.forEach(function (x) {
+      var semana = [x.como.length ? x.como.join(' · ') : (x.sinDosis ? 'sin estímulo en el catálogo de dosis' : 'sin dosis programada'), x.ciclo, x.dias.length ? 'Días: ' + x.dias.join(', ') : ''].filter(Boolean).join('\n');
+      var estado = x.sinDosis ? '—' : (FOCO_SEM_[x.semaforo] || '') + ' ' + Math.round(x.pct * 100) + ' % · hecho ' + Math.round(x.hecho * 100) + ' %';
+      out.push({ cel: [x.tier, x.carencia, x.hoy || '—', x.o27 || '—', x.o28 || '—', semana, estado], ok: x.pct >= 1, tier: x.tier });
+    });
+    if (T.resto.length) out.push({ cel: [T.tier, 'No se atacan esta semana', T.resto.join(' · '), '', '', '', ''], resto: true, tier: T.tier });
+  });
+  return out;
 }
