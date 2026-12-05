@@ -21,11 +21,11 @@ function asegurarDisparadorDiferido_() {
   c.put('disp_diferido', '1', 21600);
 }
 function sucioPendiente_() {
-  var p = PROPS.getProperties(), out = { gabi: [], resumen: false, claves: [], vistos: {} };
+  var p = PROPS.getProperties(), out = { gabi: [], resumen: false, marcas: false, claves: [], vistos: {} };
   Object.keys(p).forEach(function (k) {
     if (k.indexOf(SUCIO_) !== 0) return;
     var x = k.split('|'); out.claves.push(k); out.vistos[k] = p[k];
-    if (x[1] === 'gabi') out.gabi.push(x.slice(2).join('|')); else if (x[1] === 'resumen') out.resumen = true;
+    if (x[1] === 'gabi') out.gabi.push(x.slice(2).join('|')); else if (x[1] === 'resumen') out.resumen = true; else if (x[1] === 'marcas') out.marcas = true;
   });
   return out;
 }
@@ -45,6 +45,10 @@ function procesarDiferido_() {
   if (s.gabi.length) {
     try { syncGabi_({ ids: s.gabi }); out.gabi = s.gabi.length; s.gabi.forEach(function (id) { quitarSucio_(SUCIO_ + 'gabi|' + id, s.vistos); }); }
     catch (e) { out.errores.push('gabi: ' + (e && e.message || e)); Logger.log('Diferido · Gabi: ' + e); }
+  }
+  if (s.marcas) {   // v0.44 · marcas guardadas en la app → MARCAS y RM de ATLETAS en la app de Gabi
+    try { quitarSucio_(SUCIO_ + 'marcas|1', s.vistos); var rm = syncGabi_({ marcas: true }); out.marcas = rm.marcas; if (rm.errores.length) Logger.log('Diferido · marcas: ' + rm.errores.join(' | ')); }
+    catch (e) { PROPS.setProperty(SUCIO_ + 'marcas|1', String(Date.now())); out.errores.push('marcas: ' + (e && e.message || e)); Logger.log('Diferido · marcas: ' + e); }
   }
   if (s.resumen) {
     try { quitarSucio_(SUCIO_ + 'resumen|1', s.vistos); analizarCarrera_(); out.resumen = true; }

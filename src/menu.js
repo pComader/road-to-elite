@@ -32,6 +32,7 @@
     //   Apariencia, Cerrar sesión y la versión van siempre al final; lo que no se usa en 60 días baja al grupo «Más».
     //   k = clave de uso («menu:k»), g = grupo de origen (el orden de siempre si aún no hay menu_orden), fijo = nunca baja a «Más» (tiene avisos).
     var OPS = [
+      { k: 'pendientes', g: 'Semana', fijo: true, h: L('ir-pendientes', '📌', 'Pendientes · banco de bloques' + (pend.length ? ' <span class="badge">' + pend.length + '</span>' : '')) },   // v0.44 · banco de pendientes (m-pend.js)
       { k: 'reest', g: 'Semana', h: L('ir-reest', '🔀', 'Reestructurar · viaje, reorganizar, competi', 'reest-link') },
       { k: 'hoja', g: 'Semana', h: L('ir-hoja', '☰', 'Hoja de la semana · bloques') },
       { k: 'reprogramar', g: 'Semana', h: L('ir-reprogramar', '↻', 'Reprogramar semana · recoloca lo automático desde hoy') },
@@ -46,7 +47,6 @@
       .concat(d.op ? [{ k: 'operacion', g: 'Rendimiento', h: L('ir-operacion', '🩺', 'Modo operación' + (d.op.activo ? ' · ' + esc(d.op.nombre || 'activo') : ' · apagado')) }] : [])
       .concat([
       { k: 'competis', g: 'Competición', h: L('ir-competis', '🏆', 'Competis · España y Europa · seguimiento') },
-      { k: 'pend', g: '', fijo: pend.length > 0, h: seccion('s-pend', 'Pendientes', htmlPendientes(pend), pend.length ? String(pend.length) : '', '↺') },
       { k: 'gabi', g: '', fijo: gabiN > 0, h: seccion('s-gabi', 'Avisos de Gabi', htmlAvisosGabi(gabiL), gabiN ? String(gabiN) : '', '📣') },
       { k: 'avisos', g: '', h: seccion('s-avisos', 'Avisos de tests y competiciones', htmlAvisosEventos(d), '', '⏱') },
       { k: 'wods', g: '', h: seccion('s-wods', 'WODs de referencia y guardados', '<div id="wods-body"><div class="hint">Cargando…</div></div>', '', '★') },
@@ -99,6 +99,7 @@
       });
     });
     document.getElementById('logout').onclick = function () { S.vista = null; salir(); };
+    document.getElementById('ir-pendientes').onclick = function () { abrirBanco(); };
     document.getElementById('ir-cobertura').onclick = function () { S.vista = 'cobertura'; render(); window.scrollTo({ top: 0 }); };
     document.getElementById('ir-calendario').onclick = function () { abrirCalendario(); };
     $app.querySelectorAll('[data-unidad]').forEach(function (b) { b.onclick = function () { guardar('rte-unidad', b.dataset.unidad); S._abrir = 's-unid'; render(); toast('Cargas en ' + b.dataset.unidad); }; });

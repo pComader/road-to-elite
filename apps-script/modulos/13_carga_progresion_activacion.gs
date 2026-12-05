@@ -30,7 +30,9 @@ function materialTexto_(o, iso) {
   return o;
 }
 // ---------- pendientes: una semana y fuera ----------
-function caducarPendientes_() {
+// v0.44 · ya no: el banco de pendientes guarda los bloques hasta que los programas o los descartas (Pablo 05/12).
+function caducarPendientes_() { return 0; }
+function caducarPendientesV043_() {
   var lunes = lunesDe_(hoyIso_()), n = 0;
   listar_(HOJAS.PENDIENTES).forEach(function (r) {
     if (r.ESTADO !== 'Pendiente' && r.ESTADO !== 'Propuesto') return;

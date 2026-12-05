@@ -391,12 +391,12 @@ function semanaCacheada_(semana) {
   [90000, 30000].some(function (tam) {
     try {
       var put = {}, k = 0; for (var p = 0; p < json.length; p += tam) put[base + '|' + (k++)] = json.slice(p, p + tam);
-      put[base + '|n'] = String(k); c.putAll(put, 900); return true;
+      put[base + '|n'] = String(k); c.putAll(put, 540); return true;   // v0.44 · ≤9 min: red de seguridad para las ediciones por API (no disparan onEdit)
     } catch (e) { return false; }
   });
   return res;
 }
-var SOLO_LECTURA_ = ['inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
+var SOLO_LECTURA_ = ['version', 'estimulos_cambio', 'inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
   'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco'];
 /** v0.41 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
 function calentarSemana_() {

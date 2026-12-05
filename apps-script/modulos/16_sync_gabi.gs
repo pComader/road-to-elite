@@ -17,7 +17,7 @@ ESQUEMA[HOJAS.AVISOS_GABI] = { cab: ['ID', 'TIPO', 'TÍTULO', 'MENSAJE', 'DESDE'
   anchos: [110, 70, 220, 380, 95, 95, 160, 120, 170, 120, 120, 120], negrita: 'TÍTULO' };
 var GABI_EMAIL_DEF_ = 'gaabriel905@gmail.com';   // ATLETAS: NOMBRE «Gabi», ROL Coach (leído el 23/11/2026). Se puede cambiar en APP · CONFIG › gabi_email
 var GABI_DIAS_L_ = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-function gabiEscribibles_() { return ['FEEDBACK', 'RESULTADOS', 'MARCAS']; }
+function gabiEscribibles_() { return ['FEEDBACK', 'RESULTADOS', 'MARCAS', 'ATLETAS']; }   // v0.44 · ATLETAS: SOLO las columnas de RM de la fila de Pablo (gabiEscribir_)
 
 // ---------- configuración ----------
 function gabiSi_(v, def) { var s = norm(v == null || v === '' ? def : v).trim(); return /^(SI|S|TRUE|1|VERDADERO)$/.test(s); }
@@ -64,6 +64,7 @@ function gabiEscribir_(T, f, cambios, yo) {
   var cE = T.cab.EMAIL; if (cE === undefined) throw new Error('gabi_sin_email');
   var actual = String(T.sh.getRange(f.fila, cE + 1).getDisplayValues()[0][0] || '').toLowerCase().trim();
   if (actual !== yo) throw new Error('gabi_fila_ajena');
+  if (T.nombre === 'ATLETAS' && Object.keys(cambios).some(function (k) { return GABI_RM_COLS_.indexOf(k) < 0; })) throw new Error('gabi_columna_no_permitida');
   Object.keys(cambios).forEach(function (k) {
     if (T.cab[k] === undefined || k === 'EMAIL') return;
     T.sh.getRange(f.fila, T.cab[k] + 1).setValue(celdaSegura_(cambios[k]));
@@ -72,7 +73,7 @@ function gabiEscribir_(T, f, cambios, yo) {
 }
 /** Fila nueva de Pablo (al final, o en la fila «fila» ya insertada). */
 function gabiNuevaFila_(T, o, yo, fila) {
-  if (gabiEscribibles_().indexOf(T.nombre) < 0) throw new Error('gabi_pestana_no_permitida');
+  if (gabiEscribibles_().indexOf(T.nombre) < 0 || T.nombre === 'ATLETAS') throw new Error('gabi_pestana_no_permitida');
   o.EMAIL = yo;
   var fila2 = fila || T.sh.getLastRow() + 1, ar = [];
   for (var j = 0; j < T.ancho; j++) ar.push('');
@@ -176,16 +177,16 @@ function syncGabi_(opc) {
     MEMO = null;
     var E = gabiEstado_(), nuevas = [];
     if (cf.sync) {
-      if (!opc.marca) try { gabiSyncBloques_(libro, cf, P, E, nuevas, out, opc.ids || null); } catch (e) { out.errores.push('bloques: ' + (e && e.message || e)); }
-      if (!opc.ids) try { gabiSyncMarcas_(libro, cf, P, E, nuevas, out, opc.marca || null); } catch (e) { out.errores.push('marcas: ' + (e && e.message || e)); }
+      if (!opc.marca && !opc.marcas) try { gabiSyncBloques_(libro, cf, P, E, nuevas, out, opc.ids || null); } catch (e) { out.errores.push('bloques: ' + (e && e.message || e)); }
+      if (!opc.ids || opc.marcas) try { gabiSyncMarcas_(libro, cf, P, E, nuevas, out, opc.marca || null); } catch (e) { out.errores.push('marcas: ' + (e && e.message || e)); }
     }
     if (nuevas.length) filasEnHoja_(HOJAS.SYNC_GABI, nuevas.map(function (x) { return { CLAVE: x.CLAVE, VALOR: x.VALOR, RTE: x.RTE, ACTUALIZADO: x.ACTUALIZADO }; }));
-    if (cf.avisos && !opc.ids && !opc.marca) try { gabiAvisos_(libro, cf, P, out); } catch (e) { out.errores.push('avisos: ' + (e && e.message || e)); }
+    if (cf.avisos && !opc.ids && !opc.marca && !opc.marcas) try { gabiAvisos_(libro, cf, P, out); } catch (e) { out.errores.push('avisos: ' + (e && e.message || e)); }
     MEMO = null;
   });
-  if (!opc.ids && !opc.marca) {
-    var txt = ahora_() + ' · bloques ↑' + out.bloques.subidos + ' ↓' + out.bloques.bajados + ' · resultados ↑' + out.resultados.subidos + ' ↓' + out.resultados.bajados +
-      ' · marcas ↑' + out.marcas.subidas + ' ↓' + out.marcas.bajadas + ' · avisos de Gabi ' + out.avisos.nuevos + ' (correos ' + out.avisos.correos + ')' + (out.errores.length ? ' · ERRORES: ' + out.errores.join(' | ') : '');
+  if ((!opc.ids && !opc.marca) || opc.marcas) {
+    var txt = ahora_() + (opc.marcas ? ' · (tras guardar marca)' : '') + ' · bloques ↑' + out.bloques.subidos + ' ↓' + out.bloques.bajados + ' · resultados ↑' + out.resultados.subidos + ' ↓' + out.resultados.bajados +
+      ' · marcas ↑' + out.marcas.subidas + ' ↓' + out.marcas.bajadas + ' · RM en ATLETAS ' + (out.marcas.rm || 0) + ' · avisos de Gabi ' + out.avisos.nuevos + ' (correos ' + out.avisos.correos + ')' + (out.errores.length ? ' · ERRORES: ' + out.errores.join(' | ') : '');
     try { ponerConfig_('sync_gabi_ultimo', txt, 'Última sincronización con la app de Gabi'); } catch (e) { Logger.log('sync_gabi_ultimo: ' + e); }
     try { CacheService.getScriptCache().put('gabi_sync_reciente', '1', 600); } catch (e) {}
   }
@@ -273,14 +274,14 @@ function gabiTipoRteAGabi_(m) { var t = norm(m.TIPO).trim(); if (t === '1RM' || 
 function gabiSyncMarcas_(libro, cf, P, E, nuevas, out, soloMarca) {
   var MK = gabiTabla_(libro, 'MARCAS', 'EMAIL'); if (!MK) return;
   var clave = function (mov, iso, val) { return 'mk|' + norm(mov).replace(/\s+/g, ' ').trim() + '|' + iso + '|' + gabiValor_(val); };
-  var enGabi = {}, enRte = {}, rteFilas = listar_(HOJAS.MARCAS);
+  var enGabi = {}, enRte = {}, rteFilas = listar_(HOJAS.MARCAS), vigK = gabiClavesVigentes_(rteFilas, clave);   // v0.44 · la vigente sube aunque sea anterior a sync_gabi_desde
   MK.filas.forEach(function (f) { if (!gabiEsMia_(MK, f, cf.yo)) return; var iso = celdaIso_(MK.g(f, 'FECHA')); if (iso && MK.g(f, 'MARCA') && MK.g(f, 'VALOR')) enGabi[clave(MK.g(f, 'MARCA'), iso, MK.g(f, 'VALOR'))] = f; });
   rteFilas.forEach(function (m) { var iso = celdaIso_(m.FECHA); if (iso && m.MOVIMIENTO && m.VALOR) enRte[clave(m.MOVIMIENTO, iso, m.VALOR)] = m; });
   var bajar = [];
   Object.keys(enRte).forEach(function (k) {
     var m = enRte[k], iso = celdaIso_(m.FECHA);
-    if (enGabi[k]) { if (iso >= cf.desde) gabiGuardarEstado_(E, k, 'ambos', 'marca', nuevas); return; }
-    if (E[k] || iso < cf.desde || /^App Gabi/i.test(String(m.FUENTE || ''))) return;
+    if (enGabi[k]) { if (iso >= cf.desde || vigK[k]) gabiGuardarEstado_(E, k, 'ambos', 'marca', nuevas); return; }
+    if (E[k] || (iso < cf.desde && !vigK[k]) || /^App Gabi/i.test(String(m.FUENTE || ''))) return;
     if (soloMarca && k !== clave(soloMarca.MOVIMIENTO, celdaIso_(soloMarca.FECHA), soloMarca.VALOR)) return;
     var tipo = gabiTipoRteAGabi_(m); if (!tipo) return;   // 3RM, distancia…: la app de Gabi no tiene ese tipo
     var o = { ATLETA: P.nombre, MARCA: String(m.MOVIMIENTO).toUpperCase().trim(), TIPO: tipo, VALOR: String(m.VALOR).replace('.', ','), FECHA: isoAFecha(iso), EVENTO: '', NOTAS: 'Road To Elite' + (m.NOTAS ? ' · ' + String(m.NOTAS).slice(0, 120) : '') };
@@ -296,7 +297,8 @@ function gabiSyncMarcas_(libro, cf, P, E, nuevas, out, soloMarca) {
     bajar.push({ FECHA: isoAFecha(iso), MOVIMIENTO: MK.g(f, 'MARCA').toUpperCase(), TIPO: t[0], VALOR: gabiNumero_(gabiValor_(MK.g(f, 'VALOR'))), UNIDAD: t[1], EVENTO: MK.g(f, 'EVENTO'), NOTAS: MK.g(f, 'NOTAS'), FUENTE: 'App Gabi (sync ' + hoyTxt_() + ')' });
     out.marcas.bajadas++; gabiGuardarEstado_(E, k, 'ambos', 'Gabi ' + iso, nuevas);
   });
-  if (bajar.length) filasEnHoja_(HOJAS.MARCAS, bajar);
+  if (bajar.length) { filasEnHoja_(HOJAS.MARCAS, bajar); MEMO = null; }
+  try { gabiSyncRm_(libro, cf, P, E, nuevas, out, listar_(HOJAS.MARCAS)); } catch (eRm) { out.errores.push('RM ATLETAS: ' + (eRm && eRm.message || eRm)); }   // v0.44
 }
 /** Inserta la marca dentro del grupo «▸ Pablo» (tras su última fila). Sin grupo: debajo de «＋ AÑADE…» o al final. */
 function gabiInsertarMarca_(MK, o, yo, nombre) {
@@ -376,7 +378,8 @@ function gabiTrasRegistro_(o) {   // v0.40 · ya no sincroniza en la respuesta: 
   marcarSucio_('gabi', String(o.ID_PLAN));
   return { diferido: true };
 }
-function gabiTrasMarca_(m) { if (!m || !gabiCfg_().sync) return null; return syncGabi_({ marca: m }); }
+/** v0.44 · guardar una marca ya no espera a la app de Gabi: se apunta y la sube procesarDiferido() en ≤1 min (marcas + RM de ATLETAS). */
+function gabiTrasMarca_(m) { if (!m || !gabiCfg_().sync) return null; marcarSucio_('marcas', '1'); return { diferido: true }; }
 /** Cada hora, desde revisarAvisos. */
 function syncGabiHora_() { var cf = gabiCfg_(); if (!cf.sync && !cf.avisos) return null; return syncGabi_({}); }
 /** Al abrir la app: avisos de Gabi (y una sincronización si la última fue hace más de 10 min). */

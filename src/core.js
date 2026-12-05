@@ -376,6 +376,7 @@
   /** v0.14 · Reestructurar: la semana adaptada por defecto y la original para el selector «Original | Adaptada». */
   function construirDatos(sem) {
     var d = construirDatos0(sem);
+    d.rev = (sem && sem._rev) || '';   // v0.44 · revisión de los datos (Sheet o app) con la que se montó
     d.activacion = (sem && sem.activacion) || {}; d.feedbackAyer = (sem && sem.feedbackAyer) || []; d.inicio = (sem && sem.inicio) || null; d.sueno = (sem && sem.sueno) || {};   // v0.29 · activación 6–8′ por turno · feedback de los extras de ayer
     return d;
   }
@@ -402,8 +403,11 @@
     var dias = DIAS7.map(function (nom, i) { return { nombre: nom, iso: sumarDias(sem.lunes, i), foco: [], bloques: [], rpe: null, notasDia: [] }; });
     var porIso = {}; dias.forEach(function (x) { porIso[x.iso] = x; });
     var refDia = {}, refBloque = {};
+    // v0.44 · un bloque de Fabrik de OTRA semana movido aquí (p. ej. un pendiente: «VIERNES·2 (pendiente 23/11)») no es de la Fabrik de esta semana:
+    //   antes no salía (su referencia no se leía) o tapaba al bloque con la misma referencia. Ahora se pinta solo, con su propio contenido.
+    var ajeno = function (r) { var m = String(r.ID || '').match(/^F(\d{2})(\d{2})(\d{2})-/); return norm(r.ORIGEN) === 'FABRIK' && (!refFabrik(r) || (m && '20' + m[1] + '-' + m[2] + '-' + m[3] !== sem.lunes)); };
     plan.forEach(function (r) {
-      if (norm(r.ORIGEN) !== 'FABRIK') return;
+      if (norm(r.ORIGEN) !== 'FABRIK' || ajeno(r)) return;
       var f = refFabrik(r); if (!f) return;
       if (f.n == null) { if (masNueva(refDia[f.dia], r)) refDia[f.dia] = r; } else if (masNueva(refBloque[f.dia + '·' + f.n], r)) refBloque[f.dia + '·' + f.n] = r;   // v0.31.2 · la más reciente
     });
@@ -432,9 +436,14 @@
       });
     });
     plan.forEach(function (r, k) {
-      if (norm(r.ORIGEN) === 'FABRIK') return;
+      if (norm(r.ORIGEN) === 'FABRIK' && !ajeno(r)) return;
       var dd = porIso[aIso(r.FECHA)];
       if (!dd) return;
+      if (norm(r.ORIGEN) === 'FABRIK') {   // v0.44 · Fabrik de otra semana: su texto, como bloque propio (se registra con su ID)
+        dd.bloques.push(infoPlan({ n: 'F' + (k + 1), titulo: r['TÍTULO'] || r.BLOQUE || 'FABRIK', partes: partesDeTexto(r.CONTENIDO), extra: true, fabrikAjeno: true, origen: 'FABRIK', turno: norm(r.TURNO) === 'AM' ? 'AM' : 'PM',
+          orden: ordenNum(r.ORDEN), intensidad: r.INTENSIDAD || '', min: r.MIN || '', codigos: r['CÓDIGOS'] || '', id: r.ID || ('X-' + r._fila) }, r));
+        return;
+      }
       var pe = partirExtra(r.CONTENIDO);
       dd.bloques.push(infoPlan({ n: 'E' + (k + 1), titulo: r['TÍTULO'] || r.BLOQUE || 'EXTRA', partes: [{ etiqueta: '', tipo: 'main', texto: pe.main }], explic: pe.explic,
         extra: true, origen: r.ORIGEN || 'EXTRA', turno: norm(r.TURNO) === 'AM' ? 'AM' : 'PM', orden: ordenNum(r.ORDEN), intensidad: r.INTENSIDAD || '', min: r.MIN || '',
@@ -735,6 +744,7 @@
     if (S.vista === 'rendimiento') return renderRendimiento();
     if (S.vista === 'resumen') return renderResumenLunes();
     if (S.vista === 'nutri') return renderNutri();
+    if (S.vista === 'pendientes') return renderPendientes();
     TM.reg = [];
     var aviso = avisosArriba(d);
     $app.innerHTML = cabecera(d) + bannerInstalar() + aviso + ciclo(d) + semana(d) + '<main class="day" id="day">' + dia(d, d.dias[S.dia]) + '</main>' +
@@ -1153,12 +1163,12 @@
     var cab = b.extra ?
       '<div class="b-head"><span class="b-num ex">+</span><span class="b-title">' + esc(b.titulo) + '</span>' + cam +
         (b.intensidad ? '<span class="b-rpe" style="--c:' + claseIntensidad(b.intensidad) + '">' + esc(b.intensidad.replace(/[🟢🔵🟠🔴]\s*/gu, '') || '●') + '</span>' : '') + '</div>' +
-        '<div class="b-tags"><span class="tag ex">EXTRA</span>' + (b.min ? '<span class="tag">⏱ ' + esc(b.min) + '′</span>' : '') +
+        '<div class="b-tags"><span class="tag ex">' + (b.fabrikAjeno ? 'FABRIK · otra semana' : 'EXTRA') + '</span>' + (b.min ? '<span class="tag">⏱ ' + esc(b.min) + '′</span>' : '') +
         (esIA(b) ? '<span class="tag ia">Estímulo IA</span>' : '') + (b.codigos ? '<span class="tag">' + esc(nombresCodigos(b.codigos)) + '</span>' : '') + (norm(b.estado) === 'BORRADOR' ? '<span class="tag draft">Borrador</span>' : '') + '</div>' :
       '<div class="b-head"><span class="b-num">' + (b.n || '•') + '</span><span class="b-title">' + esc(b.titulo) + (pP ? ' <span class="b-p" title="Protocolo al que se asocia">(' + pP + ')</span>' : '') + '</span>' + cam +
         (b.rpe ? '<span class="b-rpe" style="--c:' + rpeColor(b.rpe) + '">RPE ' + esc(b.rpe) + '</span>' : '') + '</div>';
 
-    var est = norm(b.estado), tagEst = est === 'NO HACER' ? '<div class="b-state no">No hacer · pasa a pendientes <button type="button" class="btn-ghost sm" data-reactivar="' + esc(idPlanDe(x, b)) + '">↺ Volver a programar</button></div>' :
+    var est = norm(b.estado), tagEst = est === 'NO HACER' ? '<div class="b-state no">No hacer · en el banco de pendientes <button type="button" class="btn-ghost sm" data-reactivar="' + esc(idPlanDe(x, b)) + '">↺ Volver a programar</button></div>' :
       est === 'PROPUESTA' ? '<div class="b-state prop">Propuesta de cambio · pendiente de tu aprobación</div>' :
       est === 'PROPUESTA · NO HACER' ? '<div class="b-state prop">Propuesta: no hacer este bloque</div>' : '';
     if (b.clave) tagEst += '<div class="b-clave">🎯 Clave para tus carencias · ' + esc(b.clave) + '</div>';
@@ -1171,7 +1181,7 @@
     var accMet = esMetcon(b) && !b.extra ? '<div class="b-acc"><button type="button" class="btn-ghost sm" data-guardar-wod="' + esc(JSON.stringify({ iso: x.iso, n: b.n })) + '">☆ Guardar WOD</button></div>' : '';
     var idMov = b.extra ? b.id : b.idPlan, puedeMover = idMov && !/^PROPUESTA/.test(est) && !/NO HACER|CANCELADO|OCULTO/.test(est);
     var botonMover = puedeMover ? '<button type="button" class="btn-ghost sm" data-mover="' + esc(S.dia + '|' + idMov) + '">↔ Mover' + (b.extra && esBloqueCarrera(b) || /W03/.test(b.codigos || '') ? ' / intercambiar' : '') + '</button>' : '';
-    var puedeCambiar = b.extra && /^(BORRADOR|PROGRAMADO)$/.test(est) && !/FUSION|CARRERA|COMPETI/.test(norm(b.origen || '')) && !esBloqueCarrera(b);
+    var puedeCambiar = b.extra && !b.fabrikAjeno && /^(BORRADOR|PROGRAMADO)$/.test(est) && !/FUSION|COMPETI|FABRIK/.test(norm(b.origen || ''));   // v0.44 · también carrera y ergo (20′ de erg → carrera Z2)
     var accExtra = b.extra && !/^PROPUESTA/.test(est) ? '<div class="b-acc">' + botonMover + (puedeCambiar ? '<button type="button" class="btn-ghost sm" data-cambiar-est="' + esc(b.id) + '">⇄ Estímulo</button>' : '') + (norm(b.origen) === 'FUSION' ? '<button type="button" class="btn-ghost sm" data-desfusionar="' + esc(b.id) + '">↶ Deshacer fusión</button>' : '') + (est === 'BORRADOR' ? '<button type="button" class="btn-ghost sm" data-borrar-bloque="' + esc(b.id) + '">Quitar borrador</button>' : '') +
       '<button type="button" class="btn-ghost sm" data-plantilla="' + esc(b.id) + '">☆ Guardar como plantilla</button></div>' : (botonMover ? '<div class="b-acc">' + botonMover + '</div>' : '');
     var sci = (b.porque || b.ciencia || b.interf || pP || b.explic) ? '<details class="sci"><summary>Por qué y ciencia</summary><div class="exp-body">' +
@@ -1710,8 +1720,8 @@
     (d.competisPreguntas || []).forEach(function (q) {
       av(L, '🏆', 'Pregunta de competición', '<p>' + esc(q.texto) + ' <small>(' + esc(q.fecha) + ')</small></p>' + bt('btn-primary', 'data-cq="' + esc(q.id) + '|' + q.que + '|1"', 'Sí') + ' ' + bt('', 'data-cq="' + esc(q.id) + '|' + q.que + '|0"', 'No'), 'cq-' + q.id, 'comp-q');
     });
-    var np = (d.pendientes || []).filter(function (p) { return p.ESTADO === 'Pendiente'; }).length;
-    if (np) av(L, '📌', np + ' pendiente' + (np > 1 ? 's' : '') + ' por reincorporar', '<p>Se te propondrán al programar la semana.</p>' + bt('', 'data-ver-pend', 'Ver pendientes'), 'pend');
+    var pl = (d.pendientes || []).filter(function (p) { return p.ESTADO === 'Pendiente'; }), np = pl.length, ns = pl.filter(function (p) { return /^s[ií]$/i.test(String(p['SEMANA QUE VIENE'] || '').trim()); }).length;
+    if (np) av(L, '📌', np + ' en el banco de pendientes' + (ns ? ' · ' + ns + ' para la semana que viene' : ''), '<p>No se programan solos: márcalos para la semana que viene o prográmalos ahora.</p>' + bt('', 'data-ver-pend', 'Abrir el banco'), 'pend');   // v0.44
     return htmlAvisos(L);
   }
 
@@ -1816,39 +1826,21 @@
   }
 
   function abrirNoHacer(o) {
+    // v0.44 · al cancelar o «no hacer» la app pregunta si el bloque va al banco de pendientes (Menú › Pendientes): no se programa solo
     abrirHoja('<div class="row"><h2>No hacer</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
       '<div class="hint">' + esc(o.titulo) + ' · ' + fechaCorta(o.fecha) + '</div>' +
       '<form id="nhf" class="avf"><label for="nh-m">Motivo (opcional)</label><input id="nh-m" maxlength="300" placeholder="Ej. fatiga lumbar, viaje, falta de tiempo">' +
-      '<div class="two-btn"><button class="btn" type="button" id="nh-can">✕ No hacer · cancelar</button><button class="btn btn-primary" type="button" id="nh-ok">→ A pendientes</button></div>' +
-      '<div class="hint"><b>Cancelar</b>: no se hace, no va a pendientes y queda plegado; lo puedes reactivar. <b>A pendientes</b>: se te propondrá reincorporarlo al programar la semana siguiente.</div></form>');
+      '<label class="chk"><input type="checkbox" id="nh-banco" checked> Guardar en el banco de pendientes</label>' +
+      '<div class="two-btn"><button class="btn" type="button" id="nh-can">✕ Cancelar</button><button class="btn btn-primary" type="button" id="nh-ok">No hacer</button></div>' +
+      '<div class="hint"><b>Cancelar</b>: no se hace y queda plegado; lo puedes reactivar. <b>No hacer</b>: queda tachado. Con la casilla, el bloque se guarda en el banco: desde Menú › Pendientes lo marcas para la semana que viene o lo programas ahora.</div></form>');
     var enviar = function (b, cancelar) {
-      b.disabled = true;
-      api(Object.assign({ action: cancelar ? 'cancelar' : 'no_hacer', ver: S.data.semana, motivo: val('nh-m') }, o)).then(ok)
-        .then(function (res) { aplicarSemana(res.semana); cerrarHoja(); render(); toast(cancelar ? 'Cancelado. Lo puedes reactivar desde el bloque.' : 'Marcado. Lo tienes en pendientes.'); }).catch(falloApi(b));
+      b.disabled = true; var banco = !!(document.getElementById('nh-banco') || {}).checked;
+      api(Object.assign({ action: cancelar ? 'cancelar' : 'no_hacer', ver: S.data.semana, motivo: val('nh-m'), banco: banco }, o)).then(ok)
+        .then(function (res) { aplicarSemana(res.semana); cerrarHoja(); render(); toast((cancelar ? 'Cancelado' : 'Marcado como no hacer') + (banco ? ' · guardado en el banco de pendientes' : '')); }).catch(falloApi(b));
     };
     document.getElementById('nh-can').onclick = function () { enviar(this, true); };
     document.getElementById('nh-ok').onclick = function () { enviar(this, false); };
     document.getElementById('nhf').onsubmit = function (ev) { ev.preventDefault(); };
-  }
-  /** v0.24 · Cambiar el estímulo de un extra por otro del catálogo: buscador con la misma familia primero (★) y lo que falta en semana/mes. */
-  function abrirCambiarEstimulo(id) {
-    var tit = '<div class="row"><h2>⇄ Cambiar estímulo</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>';
-    abrirHoja(tit + '<div class="hint">Cargando el catálogo…</div>');
-    api({ action: 'estimulos_lista', id: id, lunes: S.data.semana }).then(ok).then(function (r) {
-      var L = r.lista, q = '';
-      var pinta = function () {
-        var nq = norm(q), V = L.filter(function (x) { return !nq || norm(x.nombre + ' ' + (x.bloque || '') + ' ' + x.familia).indexOf(nq) >= 0; });
-        document.getElementById('ce-l').innerHTML = V.slice(0, 80).map(function (x) {
-          return '<button type="button" class="ce-i' + (x.mismaFamilia ? ' fam' : '') + '" data-ce="' + esc(x.c) + '"><b>' + (x.mismaFamilia ? '★ ' : '') + esc(x.nombre) + '</b><span>' + esc([x.bloque || x.familia, x.ambito, x.min ? x.min + '′' : '', x.falta > 0 ? 'faltan ' + x.falta : 'cubierto'].filter(Boolean).join(' · ')) + '</span></button>'; }).join('') || '<div class="empty">Nada con ese texto.</div>';
-        $scrim.querySelectorAll('[data-ce]').forEach(function (b) { b.onclick = function () {
-          b.disabled = true;
-          api({ action: 'cambiar_estimulo', id: id, codigo: b.dataset.ce, ver: S.data.semana }).then(ok).then(function (r2) { aplicarSemana(r2.semana); cerrarHoja(); render(); toast('Cambiado a ' + ((L.filter(function (z) { return z.c === b.dataset.ce; })[0] || {}).nombre || 'el nuevo estímulo') + ': cuenta en semana y mes'); }).catch(falloApi(b));
-        }; });
-      };
-      abrirHoja(tit + '<input id="ce-q" placeholder="Buscar ejercicio o bloque…" autocomplete="off"><div class="hint">★ = misma familia. Mensuales = dosis ligera; semanales = dosis completa. El elegido cuenta para la semana y el mes.</div><div id="ce-l" class="ce-l"></div>');
-      document.getElementById('ce-q').oninput = function () { q = this.value; pinta(); };
-      pinta();
-    }).catch(function (e) { abrirHoja(tit + '<div class="pos-act warn"><b>No se pudo cargar</b><span>' + esc(mensajeError(e.message)) + '</span></div>'); });
   }
   /** v0.22 · Intercambiar una sesión entera (mañana, tarde) o el día entero con otro día. */
   function abrirIntercambio(iso) {
@@ -2075,7 +2067,7 @@
   var ICO_CALC = '<span class="calc-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13.5V9.5M9.5 3.5h5M18 7l1.5-1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>kg</span>';
   // ---------- v0.35 · barra inferior fija (DN-29-09/10/12) ----------
   //   La barra (<nav id="tabbar"> en index.html) está FUERA de #app: no se repinta con cada render, solo se marca el botón activo.
-  var VISTAS_MENU = { ajustes: 1, cobertura: 1, calendario: 1, hoja: 1, extras: 1, reest: 1, competis: 1, aprendizaje: 1, operacion: 1, rendimiento: 1, resumen: 1 };
+  var VISTAS_MENU = { pendientes: 1, ajustes: 1, cobertura: 1, calendario: 1, hoja: 1, extras: 1, reest: 1, competis: 1, aprendizaje: 1, operacion: 1, rendimiento: 1, resumen: 1 };
   function barraActiva() { return S.vista === 'nutri' ? 'nutri' : VISTAS_MENU[S.vista] ? 'menu' : 'semana'; }
   function pintarBarra(ocultar) {
     var nav = document.getElementById('tabbar'); if (!nav) return;
@@ -2556,8 +2548,8 @@
   // ---------- módulos con carga diferida: el menú y el timer se descargan después de pintar la semana ----------
   // v0.35 · competis (comp), aprendizaje (apr) y rendimiento/sesión/resumen/salud (rend) salen del menú; nutri = vista Alimentación (la construye otro módulo).
   //   comp, apr y rend usan funciones auxiliares del menú (segHtml, etqDia, bloquesCompartibles…): cargan «menu» antes.
-  var MODS = { menu: 'm-menu.js', timer: 'm-timer.js', comp: 'm-comp.js', apr: 'm-apr.js', rend: 'm-rend.js', nutri: 'm-nutri.js' }, MOD_P = {},
-    MOD_DEPS = { comp: ['menu'], apr: ['menu'], rend: ['menu'] };
+  var MODS = { menu: 'm-menu.js', timer: 'm-timer.js', comp: 'm-comp.js', apr: 'm-apr.js', rend: 'm-rend.js', nutri: 'm-nutri.js', pend: 'm-pend.js' }, MOD_P = {},
+    MOD_DEPS = { comp: ['menu'], apr: ['menu'], rend: ['menu'], pend: ['menu'] };
   function cargarMod(m) {
     if (!MOD_P[m]) MOD_P[m] = Promise.all((MOD_DEPS[m] || []).map(cargarMod)).then(function () {
       return new Promise(function (bien, mal) {
@@ -2583,6 +2575,7 @@
     pintarWebs = perezoso('menu', 'pintarWebs'), abrirFase = perezoso('menu', 'abrirFase'), abrirTimerLibre = perezoso('timer', 'abrirTimerLibre'),
     abrirChequeo = perezoso('menu', 'abrirChequeo'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirNuevoBloque = perezoso('menu', 'abrirNuevoBloque'), abrirEditarPendiente = perezoso('menu', 'abrirEditarPendiente'), guardarComoPlantilla = perezoso('menu', 'guardarComoPlantilla'),
     renderHoja = perezoso('menu', 'renderHoja'), renderExtras = perezoso('menu', 'renderExtras'), renderReest = perezoso('menu', 'renderReest'), renderCompetis = perezoso('comp', 'renderCompetis'), abrirFichaCompeti = perezoso('comp', 'abrirFichaCompeti'), abrirPlanCompeti = perezoso('comp', 'abrirPlanCompeti'), renderAprendizaje = perezoso('apr', 'renderAprendizaje'), renderOperacion = perezoso('menu', 'renderOperacion'), abrirMaterialNuevo = perezoso('menu', 'abrirMaterialNuevo'), abrirCompartir = perezoso('menu', 'abrirCompartir'), abrirPreviaExtras = perezoso('menu', 'abrirPreviaExtras'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirGuardarWod = perezoso('menu', 'abrirGuardarWod'), guardarRendimiento = perezoso('menu', 'guardarRendimiento'),
+    renderPendientes = perezoso('pend', 'renderPendientes'), abrirBanco = perezoso('pend', 'abrirBanco'), abrirCambioEstimulo = perezoso('pend', 'abrirCambioEstimulo'),   // v0.44 · banco de pendientes y cambio de estímulo
     renderRendimiento = perezoso('rend', 'renderRendimiento'), cargarSalud = perezoso('rend', 'cargarSalud'), renderResumenLunes = perezoso('rend', 'renderResumenLunes'), abrirSesion = perezoso('rend', 'abrirSesion'), abrirCalendario = perezoso('menu', 'abrirCalendario'), guardarFeedbackAyer = perezoso('rend', 'guardarFeedbackAyer');
   // El botón ▶ de cada parte: si el timer aún no se ha descargado, se descarga y se abre su editor.
   document.addEventListener('click', function (e) {
@@ -2708,7 +2701,7 @@
     if ((b = t.closest('[data-nohacer]'))) { abrirNoHacer(JSON.parse(b.dataset.nohacer)); return; }
     if ((b = t.closest('[data-reactivar]'))) { b.disabled = true; api({ action: 'reactivar', id: b.dataset.reactivar, ver: S.data.semana }).then(ok).then(function (r) { aplicarSemana(r.semana); render(); toast('Vuelve a estar programado (y sale de pendientes)'); }).catch(falloApi(b)); return; }
     if ((b = t.closest('[data-intercambio]'))) { abrirIntercambio(b.dataset.intercambio); return; }
-    if ((b = t.closest('[data-cambiar-est]'))) { abrirCambiarEstimulo(b.dataset.cambiarEst); return; }
+    if ((b = t.closest('[data-cambiar-est]'))) { abrirCambioEstimulo(b.dataset.cambiarEst); return; }   // v0.44 · m-pend.js
     if ((b = t.closest('[data-desfusionar]'))) { if (!confirmar(b, '¿Deshacer?')) return; b.disabled = true; api({ action: 'desfusionar', id: b.dataset.desfusionar, ver: S.data.semana }).then(ok).then(function (r) { aplicarSemana(r.semana); render(); toast('Fusión deshecha: vuelven los bloques originales'); }).catch(falloApi(b)); return; }
     if ((b = t.closest('[data-dch]'))) { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); return; }
     if ((b = t.closest('[data-surge]'))) { abrirSurge(b.dataset.surge); return; }
@@ -2735,7 +2728,7 @@
       return;
     }
     if ((b = t.closest('[data-aprobar-plan]'))) { aprobarPlan(); return; }
-    if (t.closest('[data-ver-pend]')) { abrirAjustes('s-pend'); return; }
+    if (t.closest('[data-ver-pend]')) { abrirBanco(); return; }   // v0.44 · Menú › Pendientes
     if ((b = t.closest('[data-pend-ed]'))) { abrirEditarPendiente(b.dataset.pendEd); return; }
     if ((b = t.closest('[data-pend]'))) {
       if (!confirmar(b, '¿Seguro?')) return;
@@ -2822,8 +2815,15 @@
       navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update().catch(function () {}); });
     if (S.email && !S.cargando) cargar(S.data && S.data.semana);
   }
+  /** v0.44 · al volver a primer plano: una llamada mínima («version»); si el Sheet o otro dispositivo cambiaron algo, se recarga la semana. */
+  var ultimaVersion = 0;
+  function revisarVersion() {
+    if (!S.email || S.cargando || !S.data || !S.data.rev || Date.now() - ultimaVersion < 20000 || document.visibilityState !== 'visible') return;
+    ultimaVersion = Date.now();
+    api({ action: 'version' }).then(function (r) { if (r && r.ok && r.rev && S.data && r.rev !== S.data.rev && !S.cargando) cargar(S.data.semana); }).catch(function () {});
+  }
   ['pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, alVolver, { passive: true, capture: true }); });
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') alVolver(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { alVolver(); revisarVersion(); } });
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', function () { if (habiaControlador) recargarApp(); habiaControlador = true; });
 
   // ---------- arranque ----------

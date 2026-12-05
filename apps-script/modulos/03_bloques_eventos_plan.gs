@@ -200,6 +200,9 @@ function alAbrirHoja() {
 /** Disparador instalable al editar el Sheet: cambios en la pestaña de la semana. */
 function alEditarHoja(e) {
   try { invalidarSemana_(); } catch (x) {}
+  try { alEditarHojaSin_(e); } finally { try { bancoOrdenarSiToca_(); } catch (x1) {} try { invalidarSemana_(); } catch (x2) {} }   // v0.44 · también DESPUÉS: una lectura en paralelo no deja en caché lo de antes
+}
+function alEditarHojaSin_(e) {
   try {
     var sh = e.range.getSheet(); if (sh.getName() === COMP_VISTA_) { editarCompetisSheet_(e); return; }
     if (sh.getName() === HOJAS.PLAN) { estadoEditadoEnPlan_(e); return; }   // v0.31.1 · el Sheet manda
@@ -251,7 +254,7 @@ function alEditarHoja(e) {
     if (c === 8 && /DESHACER FUSI/.test(String(v))) { desfusionar_(id); MEMO = null; pintarHojaSemana_(lunes); SpreadsheetApp.getActive().toast('Fusión deshecha', 'Road To Elite', 4); return; }
     if (c === 8) {   // v0.22 · estado desde el Sheet
       var ev = String(v || '').trim(), xr = filaPlanId_(id); if (!xr) return;   // v0.31.2 · la fila vigente si hay duplicadas
-      if (ev === 'CANCELADO') noHacer_({ id: id, fecha: celdaIso_(xr.FECHA), cancelar: true, motivo: 'Cancelado desde el Sheet' });
+      if (ev === 'CANCELADO') { noHacer_({ id: id, fecha: celdaIso_(xr.FECHA), cancelar: true, motivo: 'Cancelado desde el Sheet' }); MEMO = null; pintarHojaSemana_(lunes); SpreadsheetApp.getActive().toast('Cancelado. Para guardarlo en el banco de pendientes elige «A PENDIENTES».', 'Road To Elite', 6); return; }
       else if (/^(PROGRAMADO|BORRADOR)$/.test(ev) && /^(CANCELADO|NO HACER|SIN HUECO)$/.test(xr.ESTADO)) reactivarBloque_(id, ev);   // v0.31.1 · también desde NO HACER · v0.31.2 · y a BORRADOR
       else if (ev === 'NO HACER') noHacer_({ id: id, fecha: celdaIso_(xr.FECHA), motivo: 'No hacer desde el Sheet' });
       else if (ev === 'A PENDIENTES') quitarBloque_({ id: id, pendiente: true, motivo: 'Desde APP · SEMANA EN BLOQUES' });
@@ -445,7 +448,7 @@ function aprobarPlanSemana_(lunes) {
       var d = celdaIso_(r.FECHA);
       if (d >= lunes && d <= fin && r.ESTADO === 'BORRADOR') {
         actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: 'PROGRAMADO', ACTUALIZADO: ahora_() }); n++;
-        if (r.PENDIENTE_ID) { var p = listar_(HOJAS.PENDIENTES).filter(function (x) { return x.ID === r.PENDIENTE_ID; })[0]; if (p) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: 'Reprogramado' }); }
+        if (r.PENDIENTE_ID) { var p = listar_(HOJAS.PENDIENTES).filter(function (x) { return x.ID === r.PENDIENTE_ID; })[0]; if (p) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: bancoProgramado_(r.FECHA), 'ID PROGRAMADO': r.ID }); }
       }
     });
     var s = filaSemana_(lunes), hu = {};
@@ -456,12 +459,10 @@ function aprobarPlanSemana_(lunes) {
   return n;
 }
 
+/** v0.44 · al banco de pendientes (APP · BANCO PENDIENTES) con su carencia, tier y clase. No se programa solo: «Semana que viene» = No. */
 function anadirPendiente_(r, motivo) {
-  var sh = hojaMia_(HOJAS.PENDIENTES), cab = cabeceras_(sh);
-  var tipo = r.ORIGEN || (String(r.ID || '').indexOf('F-') === 0 ? 'FABRIK' : 'EXTRA');
-  sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, cab.length).setValues([filaDe_(cab, {
-    ID: nuevoId_(), CREADO: ahora_(), 'FECHA ORIGINAL': r.FECHA || '', ID_PLAN: r.ID || '', BLOQUE: r['TÍTULO'] || r.BLOQUE || '', TIPO: tipo,
-    MOTIVO: String(motivo || '').slice(0, 1000), ESTADO: 'Pendiente' })]);
+  filasEnHoja_(HOJAS.PENDIENTES, [bancoFilaDe_(r, motivo)]);
+  MEMO = null; BANCO_SUCIO_ = true;
 }
 
 /** Aprueba o rechaza una propuesta de cambios (filas del PLAN con ese CAMBIO_ID). */
@@ -509,24 +510,25 @@ function noHacer_(b) {
       filas.forEach(function (r) { actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: est, ACTUALIZADO: ahora_() }); });   // v0.31.2 · todas las copias del ID
       if (b.cancelar) quitarRegistroDe_(id);   // v0.26 · cancelado = fuera del cómputo, también si lo habías marcado como hecho
       if (b.cancelar) cerrarPendientesDe_(id, 'Descartado', 'Cancelado ' + ahora_());   // v0.31.2 · cancelado no va a pendientes (si venía de NO HACER, sale)
-      else if (!pendienteAbiertoDe_(id)) anadirPendiente_(x, motivo);   // v0.31.2 · sin duplicar el pendiente
+      if ((b.banco === undefined ? !b.cancelar : !!b.banco) && !pendienteAbiertoDe_(id)) anadirPendiente_(x, (b.cancelar ? 'Cancelado' : 'No hacer') + (motivo ? ': ' + motivo : ''));   // v0.44 · la app pregunta si va al banco (cancelar también)   // v0.31.2 · sin duplicar el pendiente
     } else {
       var sh = hojaMia_(HOJAS.PLAN), cab = cabeceras_(sh), iso = celdaIso_(b.fecha);
       var o = { ID: id, FECHA: isoAFecha(iso), 'DÍA': diaDe_(iso), TURNO: b.turno || 'PM', ORDEN: b.orden || 50, ORIGEN: 'FABRIK', FABRIK_REF: b.ref || '',
         'TÍTULO': b.titulo || '', ESTADO: est, ACTUALIZADO: ahora_() };
       sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, 1, cab.length).setValues([filaDe_(cab, o)]);
-      if (!b.cancelar) anadirPendiente_(o, motivo);
+      if (b.banco === undefined ? !b.cancelar : !!b.banco) anadirPendiente_(o, (b.cancelar ? 'Cancelado' : 'No hacer') + (motivo ? ': ' + motivo : ''));
     }
   });
 }
 
 /** v0.31.2 · ¿Hay un pendiente abierto (Pendiente o Propuesto) de ese bloque? */
-function pendienteAbiertoDe_(idPlan) { return listar_(HOJAS.PENDIENTES).some(function (p) { return p.ID_PLAN === idPlan && /^(Pendiente|Propuesto)$/i.test(p.ESTADO); }); }
+function pendienteAbiertoDe_(idPlan) { return listar_(HOJAS.PENDIENTES).some(function (p) { return p.ID_PLAN === idPlan && /^(Pendiente|Propuesto|Programado)/i.test(p.ESTADO); }); }   // v0.44 · ya en el banco (esperando o recolocado)
 /** v0.31.2 · Cierra los pendientes abiertos de un bloque (la última decisión manda). Si ya estaban recolocados en otra semana (Propuesto),
  *  el borrador recolocado se borra; lo ya aprobado allí no se toca. Devuelve las filas del PLAN borradas. */
 function cerrarPendientesDe_(idPlan, estado, nota) {
   var ps = listar_(HOJAS.PENDIENTES).filter(function (p) { return p.ID_PLAN === idPlan && /^(Pendiente|Propuesto)$/i.test(p.ESTADO); });
   if (!ps.length) return [];
+  if (estado === 'Reprogramado') { var xo = filaPlanId_(idPlan); estado = bancoProgramado_(xo ? xo.FECHA : hoyIso_()); }   // v0.44 · estados del banco: Pendiente / Programado dd/mm / Descartado
   var ids = {}; ps.forEach(function (p) { ids[p.ID] = 1; actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: estado, NOTAS: ((p.NOTAS ? p.NOTAS + ' · ' : '') + nota).slice(0, 1000) }); });
   var sh = hojaMia_(HOJAS.PLAN), borr = listar_(HOJAS.PLAN).filter(function (r) { return r.PENDIENTE_ID && ids[r.PENDIENTE_ID] && /^(BORRADOR|SIN HUECO)$/.test(r.ESTADO); })
     .map(function (r) { return r._fila; }).sort(function (a, b) { return b - a; });
@@ -759,18 +761,20 @@ function dosisPorAmbito_(o, ambito) {
   return o;
 }
 function ambitoDeCodigo_(c) { var ms = cacheMetas_().metas.filter(function (m) { return m.ACTIVA !== 'No' && codigosDe_(m['CÓDIGOS']).indexOf(c) >= 0; }); return ms.some(function (m) { return m['ÁMBITO'] === 'Semana'; }) ? 'Semana' : ms.length ? 'Mes' : ''; }
-/** Cambia un bloque extra (borrador o programado, no Fabrik) por otro estímulo del catálogo. Cuenta el nuevo código en semana y mes. */
+/** Cambia un bloque extra (borrador o programado, no Fabrik; también carrera y ergo) por otro estímulo del catálogo. Cuenta el nuevo código en semana y mes.
+ *  v0.44 · conserva día, turno y orden; con la dosis tipo del elegido (MOTOR · DOSIS si el catálogo no trae contenido) y los minutos del bloque entre estímulos de minutos. */
 function cambiarEstimulo_(id, codigo) {
   codigo = String(codigo || '').trim().toUpperCase();
-  var cat = catalogo_(), e = cat[codigo]; if (!e || !e.CONTENIDO) throw new Error('estimulo_no_encontrado');
-  var r = listar_(HOJAS.PLAN).filter(function (x) { return x.ID === String(id || ''); })[0];
+  var cat = catalogo_(), e = cat[codigo]; if (!e || !(e.CONTENIDO || dosisTipoDe_(codigo))) throw new Error('estimulo_no_encontrado');
+  var filas = filasPlanId_(String(id || '')), r = filas[0];
   if (!r) throw new Error('no_encontrado');
   if (norm(r.ORIGEN) === 'FABRIK') throw new Error('fabrik_no_se_cambia');
-  var o = { 'TÍTULO': e.NOMBRE, BLOQUE: e.NOMBRE, CONTENIDO: String(e.CONTENIDO) + (e['DATOS A REGISTRAR'] ? '\n\nRegistra: ' + e['DATOS A REGISTRAR'] : ''), MIN: String(e.MIN || r.MIN || 10), INTENSIDAD: e.INTENSIDAD || '', 'CÓDIGOS': codigo, ORIGEN: e.ORIGEN || r.ORIGEN,
-    'POR QUÉ (cursiva)': (e['POR QUÉ (cursiva)'] || '') + ' · Elegido por ti en lugar de «' + (r['TÍTULO'] || r.BLOQUE) + '» (' + (r['CÓDIGOS'] || 'sin código') + ').', GENERADO: 'manual ' + ahora_() + ' (candado · estímulo elegido)', ACTUALIZADO: ahora_() };
+  var cm = contenidoCambio_(codigo, e, r);
+  var o = { 'TÍTULO': e.NOMBRE, BLOQUE: e.NOMBRE, CONTENIDO: cm.cont + (e['DATOS A REGISTRAR'] ? '\n\nRegistra: ' + e['DATOS A REGISTRAR'] : ''), MIN: String(cm.min), INTENSIDAD: e.INTENSIDAD || '', 'CÓDIGOS': codigo, ORIGEN: e.ORIGEN || r.ORIGEN,
+    'POR QUÉ (cursiva)': (e['POR QUÉ (cursiva)'] || '') + ' · Elegido por ti en lugar de «' + (r['TÍTULO'] || r.BLOQUE) + '».', GENERADO: 'manual ' + ahora_() + ' (candado · estímulo elegido)', ACTUALIZADO: ahora_() };
   dosisPorAmbito_(o, ambitoDeCodigo_(codigo));
-  actualizarFila_(HOJAS.PLAN, r._fila, o);
-  return { id: r.ID, antes: r['CÓDIGOS'], ahora: codigo };
+  bloqueo_(function () { filas.forEach(function (x) { actualizarFila_(HOJAS.PLAN, x._fila, o); }); });
+  return { id: r.ID, antes: r['CÓDIGOS'], ahora: codigo, titulo: e.NOMBRE, min: o.MIN };
 }
 // ===================== v0.24 · PROGRAMAR DESDE EL SHEET (sesión, día o semana) =====================
 function programarRango_(lunes, iso, turno) {
@@ -902,7 +906,8 @@ function estadoEditadoEnPlan_(e) {
     var nuevo = String(o.ESTADO || '').trim(), viejo = e.range.getNumRows() === 1 ? String(e.oldValue || '') : '';
     if (tocaEstado) {
       if (/^(PROGRAMADO|BORRADOR)$/.test(nuevo)) corre(cerrarPendientesDe_(o.ID, 'Reprogramado', 'Vuelto a programar desde el Sheet ' + ahora_()));
-      else if (nuevo === 'CANCELADO') { corre(cerrarPendientesDe_(o.ID, 'Descartado', 'Cancelado desde el Sheet ' + ahora_())); quitarRegistroDe_(o.ID); }   // v0.31.2 · como en la app
+      else if (nuevo === 'CANCELADO') { corre(cerrarPendientesDe_(o.ID, 'Descartado', 'Cancelado desde el Sheet ' + ahora_())); quitarRegistroDe_(o.ID);   // v0.31.2 · como en la app
+        try { SpreadsheetApp.getActive().toast('Cancelado. Si quieres guardarlo en el banco de pendientes, pon ESTADO = NO HACER (o «A PENDIENTES» en la semana en bloques).', 'Road To Elite', 8); } catch (eT) {} }
       if (nuevo === 'NO HACER' && viejo !== 'NO HACER' && !pendienteAbiertoDe_(o.ID)) anadirPendiente_(o, 'No hacer desde APP · PLAN');
     }
     var sello = { ACTUALIZADO: ahora_() };
