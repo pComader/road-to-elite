@@ -737,10 +737,112 @@
     if (S.vista === 'nutri') return renderNutri();
     TM.reg = [];
     var aviso = avisosArriba(d);
-    $app.innerHTML = cabecera(d) + bannerInstalar() + aviso + ciclo(d) + semana(d) + '<main class="day" id="day">' + dia(d, d.dias[S.dia]) + '</main>' +
+    radarPrepara(d);
+    $app.innerHTML = cabecera(d) + bannerInstalar() + aviso + ciclo(d) + radarHtml(d) + semana(d) + '<main class="day" id="day">' + dia(d, d.dias[S.dia]) + '</main>' +
       (S.aviso ? '<div class="stale">' + esc(S.aviso) + '</div>' : '');
     enlazarCabecera();
+    radarMontar(d);
   }
+
+  // =====================================================================
+  //  v0.44 · FOCO y RADAR de carencias (acción «foco» del servidor: una sola llamada para el radar de inicio y la tarjeta del Menú)
+  // =====================================================================
+  /** Foco de la semana en pantalla: caché en memoria (se renueva si cambió la semana, el plan o pasó 1 min) + copia local para pintar sin red. */
+  function focoCargar(forzar) {
+    var d = S.data, u = auth.currentUser; if (!d || !u) return Promise.resolve(null);
+    var l = d.semana, f = S.foco;
+    if (!forzar && f && f.lunes === l && f.v === S.verDatos && Date.now() - f.t < 60000) return Promise.resolve(f.d);
+    if (S._focoP && S._focoP.l === l && S._focoP.v === S.verDatos) return S._focoP.p;
+    var v = S.verDatos, p = apiSin({ action: 'foco', lunes: l }, false, u).then(ok).then(function (r) {
+      S.foco = { lunes: l, v: v, t: Date.now(), d: r.foco }; guardar('rte-foco', { lunes: l, d: r.foco }); S._focoP = null; return r.foco;
+    }).catch(function (e) { S._focoP = null; throw e; });
+    S._focoP = { l: l, v: v, p: p }; return p;
+  }
+  /** Antes de pintar: si no hay foco de esta semana en memoria, usa la última copia local (se marca como vieja para que se renueve). */
+  function radarPrepara(d) {
+    if (S.foco && S.foco.lunes === d.semana) return;
+    var c = leer('rte-foco'); if (c && c.lunes === d.semana && c.d) S.foco = { lunes: c.lunes, v: -1, t: 0, d: c.d };
+  }
+  var RD_NOMBRE = { SS: 'SS', S: 'S', A: 'A' };
+  /** Parte la etiqueta en 2 líneas de ≤ n caracteres (si sobra, la corta con «…»). */
+  function radarLineas(t, n) {
+    var pal = String(t || '').split(/\s+/), lin = [''], i;
+    for (i = 0; i < pal.length; i++) {
+      var w = pal[i], a = lin[lin.length - 1];
+      if ((a ? a.length + 1 : 0) + w.length <= n) lin[lin.length - 1] = a ? a + ' ' + w : w;
+      else if (lin.length < 2) lin.push(w.length > n ? w.slice(0, n - 1) + '…' : w);
+      else { lin[1] = (lin[1] + ' ' + w).length > n ? (lin[1] + ' ' + w).slice(0, n - 1) + '…' : lin[1] + ' ' + w; break; }
+    }
+    if (lin[0].length > n) lin[0] = lin[0].slice(0, n - 1) + '…';
+    return lin;
+  }
+  /** SVG del radar (sin librerías): un vértice por carencia; el punto está más cerca del vértice cuanto más % de dosis hay programado esta semana. */
+  function radarSvg(ej, sel) {
+    var W = 340, H = 316, cx = 170, cy = 158, R = 86, n = ej.length, i, k, h = '';
+    var ang = function (j) { return -Math.PI / 2 + 2 * Math.PI * j / n; };
+    var xy = function (j, p, rr) { var r = (rr || R) * p / 100; return [cx + r * Math.cos(ang(j)), cy + r * Math.sin(ang(j))]; };
+    var pts = function (arr, f) { return arr.map(function (e, j) { var q = xy(j, f(e)); return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' '); };
+    [25, 50, 75, 100].forEach(function (p) { h += '<polygon class="rd-ring' + (p === 100 ? ' rd-out' : '') + '" points="' + pts(ej, function () { return p; }) + '"/>'; });
+    ej.forEach(function (e, j) { var q = xy(j, 100); h += '<line class="rd-ax" x1="' + cx + '" y1="' + cy + '" x2="' + q[0].toFixed(1) + '" y2="' + q[1].toFixed(1) + '"/>'; });
+    [25, 50, 75, 100].forEach(function (p) { h += '<text class="rd-num" x="' + (cx + 3) + '" y="' + (cy - R * p / 100 + 9).toFixed(1) + '">' + p + '</text>'; });
+    h += '<polygon class="rd-prog" points="' + pts(ej, function (e) { return e.prog; }) + '"/><polygon class="rd-real" points="' + pts(ej, function (e) { return e.hecho; }) + '"/>';
+    ej.forEach(function (e, j) {
+      var q = xy(j, e.prog), on = j === sel;
+      h += '<circle class="rd-dot t-' + e.tier + (on ? ' on' : '') + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + (on ? 6 : 4) + '"/>';
+    });
+    ej.forEach(function (e, j) {
+      var c = Math.cos(ang(j)), sn = Math.sin(ang(j)), lx = cx + (R + 9) * c, ly = cy + (R + 9) * sn, L = radarLineas(e.corto || e.n, 11), anc = c > 0.25 ? 'start' : c < -0.25 ? 'end' : 'middle';
+      var y0 = ly + 4 - (sn < -0.45 ? (L.length - 1) * 12 : sn < 0.45 ? (L.length - 1) * 6 : 0) + (sn > 0.45 ? 5 : 0);
+      h += '<g class="rd-lab' + (j === sel ? ' on' : '') + '" data-rd="' + j + '" tabindex="0" role="button" aria-label="' + esc(e.tier + ' · ' + e.n + ': ' + e.prog + ' % programado, ' + e.hecho + ' % hecho') + '">' +
+        '<rect class="rd-hit" x="' + (anc === 'start' ? lx - 4 : anc === 'end' ? lx - 74 : lx - 38).toFixed(1) + '" y="' + (y0 - 12).toFixed(1) + '" width="78" height="' + (L.length * 12 + 6) + '"/>' +
+        '<text x="' + lx.toFixed(1) + '" y="' + y0.toFixed(1) + '" text-anchor="' + anc + '">' + L.map(function (t, m) {
+          return '<tspan x="' + lx.toFixed(1) + '"' + (m ? ' dy="12"' : '') + '>' + (m === 0 ? '<tspan class="rd-pt t-' + e.tier + '">● </tspan>' : '') + esc(t) + '</tspan>'; }).join('') + '</text></g>';
+    });
+    var desc = ej.map(function (e) { return e.corto + ' ' + e.prog + ' % programado'; }).join('; ');
+    return '<svg class="rd-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Radar de carencias de la semana. ' + esc(desc) + '. Anillos al 25, 50, 75 y 100 %">' + h + '</svg>';
+  }
+  function radarCuerpo(F) {
+    var R = F && F.radar, ej = R && R.ejes || [];
+    if (!ej.length) return '';
+    var min = leer('rte-radar-min') === true;
+    var sel = S._radarSel >= 0 && S._radarSel < ej.length ? S._radarSel : -1;
+    if (sel < 0) { var pr = 1e9; ej.forEach(function (e, j) { var v = (e.tier === 'A' ? 200 : 0) + e.prog; if (v < pr) { pr = v; sel = j; } }); }   // al abrir: la carencia SS/S con menos estímulo
+    var SEM = { verde: '🟢', ambar: '🟠', rojo: '🔴' }, e = ej[sel];
+    var cab = '<div class="radar-h"><b>🎯 Carencias esta semana</b><button type="button" class="icon-btn sm" id="radar-min" aria-expanded="' + !min + '" aria-label="' + (min ? 'Mostrar' : 'Ocultar') + ' el radar">' + (min ? '▸' : '▾') + '</button></div>';
+    if (min) return cab;
+    return cab + '<div class="radar-wrap">' + (ej.length >= 3 ? radarSvg(ej, sel) : '') + '</div>' +
+      '<div class="radar-sel" aria-live="polite"><span class="rd-pt t-' + e.tier + '">●</span> <b>' + esc(e.tier + ' · ' + e.n) + '</b> ' + (SEM[e.sem] || '') + '<br><span class="radar-n">' + e.prog + ' % programado · ' + e.hecho + ' % hecho</span></div>' +
+      '<div class="hint radar-leg"><span><span class="rd-pt t-SS">●</span> SS</span><span><span class="rd-pt t-S">●</span> S</span><span><span class="rd-pt t-A">●</span> A</span><span class="rd-sep">·</span><span><i class="lg prog"></i> programado</span><span><i class="lg real rd-lg"></i> hecho</span></div>' +
+      '<div class="hint radar-leg">Más lejos del centro = más dosis programada esta semana (anillos 25-50-75-100 %). Toca una carencia para ver su %.</div>' +
+      '<details class="radar-lista"><summary>Ver lista con %</summary><ul>' + ej.map(function (x) {
+        return '<li><span class="rd-pt t-' + x.tier + '">●</span> ' + esc(x.tier + ' · ' + x.n) + ' <b>' + x.prog + ' %</b> <span class="hint">hecho ' + x.hecho + ' %</span></li>'; }).join('') + '</ul>' +
+      (R.omitidas ? '<div class="hint">' + R.omitidas + ' carencias más en la tarjeta Foco del Menú.</div>' : '') + '</details>';
+  }
+  function radarHtml(d) {
+    var F = S.foco && S.foco.lunes === d.semana ? S.foco.d : null, c = radarCuerpo(F);
+    return '<section class="radar-card" id="radar-card" aria-label="Radar de carencias de la semana"' + (c ? '' : ' hidden') + '>' + c + '</section>';
+  }
+  function radarPintar() {
+    var d = S.data, el = document.getElementById('radar-card'); if (!d || !el || S.vista) return;
+    var F = S.foco && S.foco.lunes === d.semana ? S.foco.d : null, c = radarCuerpo(F);
+    var abierto = document.querySelector('#radar-card .radar-lista[open]'); el.innerHTML = c; el.hidden = !c;
+    if (abierto) { var l = el.querySelector('.radar-lista'); if (l) l.open = true; }
+  }
+  /** Tras pintar la pantalla de inicio: pide el foco si está viejo y repinta solo el radar (sin tocar el resto). */
+  function radarMontar(d) {
+    var f = S.foco;
+    if (navigator.onLine !== false && !(f && f.lunes === d.semana && f.v === S.verDatos && Date.now() - f.t < 60000)) focoCargar().then(radarPintar).catch(function () {});
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target, b;
+    if (!t.closest) return;
+    if ((b = t.closest('#radar-min'))) { guardar('rte-radar-min', leer('rte-radar-min') !== true); radarPintar(); return; }
+    if ((b = t.closest('[data-rd]'))) { S._radarSel = +b.dataset.rd; radarPintar(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    var b = (e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-rd]');
+    if (b) { e.preventDefault(); S._radarSel = +b.dataset.rd; radarPintar(); var g = document.querySelector('#radar-card [data-rd="' + S._radarSel + '"]'); if (g) g.focus(); }
+  });
 
   function cabecera(d) {
     var lbl = fechaCorta(d.dias[0].iso) + ' – ' + fechaCorta(d.dias[6].iso);

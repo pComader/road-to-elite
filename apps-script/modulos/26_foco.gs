@@ -12,8 +12,8 @@
  */
 HOJAS.CARENCIAS = 'APP · CARENCIAS';
 ESQUEMA[HOJAS.CARENCIAS] = {
-  cab: ['ORDEN', 'TIER', 'CARENCIA', 'ESTÍMULO', 'MARCA', 'HOY', 'RX 2027', 'ELITE 2028', 'ACTIVA'],
-  anchos: [55, 50, 220, 200, 120, 260, 300, 260, 60],
+  cab: ['ORDEN', 'TIER', 'CARENCIA', 'ESTÍMULO', 'MARCA', 'HOY', 'RX 2027', 'ELITE 2028', 'ACTIVA', 'CORTO'],
+  anchos: [55, 50, 220, 200, 120, 260, 300, 260, 60, 110],
   listas: { TIER: ['SS', 'S', 'A'], ACTIVA: ['Sí', 'No'] }
 };
 if (typeof VISIBLES_ !== 'undefined' && VISIBLES_.indexOf(HOJAS.CARENCIAS) < 0) VISIBLES_.push(HOJAS.CARENCIAS);
@@ -21,8 +21,11 @@ var FOCO_SEM_ = { verde: '🟢', ambar: '🟠', rojo: '🔴' };
 var FOCO_TIER_ = { SS: 'SS · lo que te separa del RX', S: 'S · top 5', A: 'A · calidad del WOD' };
 
 function focoHoja_() {
-  try { return hojaMia_(HOJAS.CARENCIAS); }
-  catch (e) { olvidarCabeceras_(); var esq = {}; esq[HOJAS.CARENCIAS] = ESQUEMA[HOJAS.CARENCIAS]; prepararEsquema_(miLibro_(), esq); return hojaMia_(HOJAS.CARENCIAS); }
+  var sh;
+  try { sh = hojaMia_(HOJAS.CARENCIAS); }
+  catch (e) { olvidarCabeceras_(); var esq = {}; esq[HOJAS.CARENCIAS] = ESQUEMA[HOJAS.CARENCIAS]; prepararEsquema_(miLibro_(), esq); sh = hojaMia_(HOJAS.CARENCIAS); }
+  try { if (cabeceras_(sh).indexOf('CORTO') < 0) asegurarColumna_(HOJAS.CARENCIAS, 'CORTO'); } catch (eC) {}   // v0.44 · nombre corto para el radar
+  return sh;
 }
 /** Filas de APP · CARENCIAS. Si la pestaña está vacía, una fila por estímulo del catálogo de dosis (sin objetivos: se rellenan en el Sheet). */
 function focoCarencias_() {
@@ -31,10 +34,10 @@ function focoCarencias_() {
   if (filas.length) return filas.map(function (r, i) {
     return { orden: parseFloat(String(r.ORDEN).replace(',', '.')) || i + 1, tier: String(r.TIER || '').trim().toUpperCase(), carencia: String(r.CARENCIA).trim(),
       est: String(r['ESTÍMULO'] || '').split('|').map(function (s) { return s.trim(); }).filter(Boolean), marca: String(r.MARCA || '').trim(),
-      hoy: String(r.HOY || '').trim(), o27: String(r['RX 2027'] || '').trim(), o28: String(r['ELITE 2028'] || '').trim() };
+      hoy: String(r.HOY || '').trim(), o27: String(r['RX 2027'] || '').trim(), o28: String(r['ELITE 2028'] || '').trim(), corto: String(r.CORTO || '').trim() };
   }).sort(function (a, b) { return inicioRangoTier_(b.tier) - inicioRangoTier_(a.tier) || a.orden - b.orden; });
   var vistos = {}, out = [];
-  DOSIS_BASE_.forEach(function (d, i) { if (vistos[d.est]) return; vistos[d.est] = 1; out.push({ orden: i + 1, tier: d.tier, carencia: d.est, est: [d.est], marca: '', hoy: '', o27: '', o28: '' }); });
+  DOSIS_BASE_.forEach(function (d, i) { if (vistos[d.est]) return; vistos[d.est] = 1; out.push({ orden: i + 1, tier: d.tier, carencia: d.est, est: [d.est], marca: '', hoy: '', o27: '', o28: '', corto: '' }); });
   return out;
 }
 function focoDias_(fuentes) {
@@ -66,7 +69,7 @@ function focoSemana_(lunes) {
       var dias = []; mis.forEach(function (x) { focoDias_(x.fuentes).forEach(function (d) { if (dias.indexOf(d) < 0) dias.push(d); }); });
       var ciclo = '';
       if (cic) { var n = parseInt(cic.SEMANAS, 10) || 3, w = Math.round((Date.parse(lunes) - Date.parse(celdaIso_(cic.INICIO))) / 6048e5) + 1; ciclo = 'Ciclo S · semana ' + Math.min(w, n) + ' de ' + n + (cic.VARIABLE ? ' · sube: ' + cic.VARIABLE : ''); }
-      return { tier: c.tier, carencia: c.carencia, hoy: hoy, o27: c.o27, o28: c.o28, atacada: como.length > 0 || !!cic, pct: media('pProg'), hecho: media('pHecho'),
+      return { tier: c.tier, carencia: c.carencia, corto: c.corto || '', orden: c.orden, hoy: hoy, o27: c.o27, o28: c.o28, atacada: como.length > 0 || !!cic, pct: media('pProg'), hecho: media('pHecho'),
         semaforo: sem, dias: dias, como: como, falta: falta, ciclo: ciclo, sinDosis: !mis.length };
     });
     var tiers = ['SS', 'S', 'A'].map(function (t) {
@@ -79,7 +82,7 @@ function focoSemana_(lunes) {
     var metas = [];
     if (cfg.objetivo_2km) metas.push('2 km < ' + cfg.objetivo_2km); if (cfg.objetivo_10km) metas.push('10 km < ' + cfg.objetivo_10km); if (cfg.objetivo_hyrox_pro) metas.push('HYROX Pro ≤ ' + cfg.objetivo_hyrox_pro);
     return { lunes: lunes, ss: D ? { prog: D.ss.prog, hecho: D.ss.hecho } : null, s: D ? D.s.prog : null, a: D ? D.a.prog : null, tiers: tiers, pendientes: pend, metasCarrera: metas,
-      editable: HOJAS.CARENCIAS };
+      radar: focoRadar_(items), editable: HOJAS.CARENCIAS };
   });
 }
 
@@ -95,4 +98,45 @@ function focoInicioFilas_(F) {
     if (T.resto.length) out.push({ cel: [T.tier, 'No se atacan esta semana', T.resto.join(' · '), '', '', '', ''], resto: true, tier: T.tier });
   });
   return out;
+}
+
+// ===================== v0.44 · RADAR DE CARENCIAS (polígono: cada vértice = una carencia; cerca del vértice = más estímulo esta semana) =====================
+/** Nombre corto para la etiqueta del vértice: la columna CORTO de APP · CARENCIAS o, si falta, el primer tramo del nombre (≤16 caracteres). */
+function focoCorto_(nombre, corto) {
+  var t = String(corto || '').trim(); if (t) return t.length > 18 ? t.slice(0, 17) + '…' : t;
+  t = String(nombre || '').replace(/\s*\([^)]*\)/g, '').trim();
+  if (t.length > 16) { var p = t.split(/\s+[·\/—–-]\s+/)[0].trim(); if (p.length >= 4) t = p; }
+  return t.length > 16 ? t.slice(0, 15).trim() + '…' : t;
+}
+/**
+ * Vértices del radar a partir de los items de focoSemana_: SS y S (todas con dosis), después las A que se atacan esta semana y, si cabe, el resto de A.
+ * Máximo 12. Cada vértice: % de la dosis programada esta semana (0–100) = media del % programado de los componentes de dosis de esa carencia
+ * (dsSemana_ · 23_dosis.gs, ya con el tope de cada componente) y % hecho (registrado). Las carencias sin estímulo en MOTOR · DOSIS no se pueden medir y quedan fuera.
+ */
+function focoRadar_(items, max) {
+  max = max || 12;
+  var por = function (x) { return Math.max(0, Math.min(100, Math.round((Number(x) || 0) * 100))); };
+  var conDosis = (items || []).filter(function (x) { return !x.sinDosis; });
+  var pri = function (t) { return conDosis.filter(function (x) { return x.tier === t; }).sort(function (a, b) { return (a.orden || 0) - (b.orden || 0); }); };
+  var A = pri('A').sort(function (a, b) { return (b.atacada ? 1 : 0) - (a.atacada ? 1 : 0) || (a.orden || 0) - (b.orden || 0); });
+  var todos = pri('SS').concat(pri('S'), A), usados = todos.slice(0, max);
+  return { max: max, omitidas: Math.max(0, todos.length - usados.length), sinMedir: (items || []).length - conDosis.length,
+    ejes: usados.map(function (x) { return { tier: x.tier, n: x.carencia, corto: focoCorto_(x.carencia, x.corto), prog: por(x.pct), hecho: por(x.hecho), sem: x.semaforo || '' }; }) };
+}
+
+/** ¿Tiene Apps Script el gráfico de radar? (Charts.ChartType.RADAR no figura en todas las versiones: si falta, INICIO pinta la tabla con barras.) */
+function focoRadarSoporta_() { try { return typeof Charts !== 'undefined' && !!Charts.ChartType && !!Charts.ChartType.RADAR; } catch (e) { return false; } }
+/** INICIO: barras (SPARKLINE) con el % programado y hecho de cada fila y, si se puede, el gráfico de radar nativo sobre los datos (B = nombre, D = programado, E = hecho). */
+function focoRadarPintar_(sh, filas, filaGraf) {
+  var n = filas.length, r0 = filas[0];
+  var barra = function (celda, color) { return '=SPARKLINE(' + celda + ',{"charttype","bar";"max",100;"min",0;"color1","' + color + '"})'; };
+  filas.forEach(function (r) { sh.getRange(r, 6).setFormula(barra('D' + r, '#ff7a1a')); sh.getRange(r, 7).setFormula(barra('E' + r, '#3fb950')); });
+  try { sh.getRange(r0, 4, n, 2).setNumberFormat('0" %"').setHorizontalAlignment('center'); } catch (e) {}
+  try { sh.getCharts().forEach(function (c) { sh.removeChart(c); }); } catch (e) {}
+  if (!filaGraf || !focoRadarSoporta_()) return 'tabla';
+  var ch = sh.newChart().setChartType(Charts.ChartType.RADAR).addRange(sh.getRange(r0, 2, n, 1)).addRange(sh.getRange(r0, 4, n, 2))
+    .setOption('title', 'Carencias · % de dosis programada (naranja) y hecha (verde)').setOption('colors', ['#ff7a1a', '#3fb950']).setOption('legend', { position: 'bottom' })
+    .setOption('width', 560).setOption('height', 380).setPosition(filaGraf, 1, 0, 0).build();
+  sh.insertChart(ch);
+  return 'radar';
 }

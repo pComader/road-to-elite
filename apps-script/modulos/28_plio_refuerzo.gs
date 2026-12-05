@@ -8,30 +8,52 @@
  *     mes 5 = 100 %). El mes cuenta desde la fecha en que la clínica deja el impacto (op_fecha_sudar) o, si falta, desde D0.
  *     La meta semanal de saltos y la dosis S de pliometría se escalan con el mismo %.
  * 3 · Tier S: «Pliometría» (S-PLIO, saltos de calidad por semana) y «Glúteo medio + flexores de cadera + tobillo-rodilla» (S-GMED, bloque único).
+ * 4 · v0.44 · El bloque M73 es la CADENA PIE-CADERA (objetivo clave): dedo gordo, tobillo-rodilla, cadera y glúteo medio, isquios (Nordic) y split OH squat unilateral, en cada sesión.
+ *     También entra aquí natación y bici como alternativas de endurance desde APP · CONFIG › natacion_bici_desde.
  * APP · CONFIG: plio_paso (20, % que sube cada mes) · plio_inicio (fecha opcional que sustituye al inicio calculado).
  * Repo público: aquí no hay datos personales ni de salud.
  */
 var PLIO_COD_ = /^(W07|W08|M52)$/, PLIO_TXT_ = /PLIOMETR|POGO|BOX JUMP|BROAD JUMP|DEPTH JUMP|SQUAT JUMP|CONTRASTE|FRENCH CONTRAST|SALTOS ASISTIDOS/;
-var M73_ = ['Glúteo medio + flexores de cadera + tobillo-rodilla', 12,
-  'BLOQUE DE REFUERZO (2 vueltas, sin fallo, ≈12′):\n' +
-  '1) Glúteo medio: side plank con abducción de la pierna de arriba 2 × 20″ por lado (o monster walk con banda 2 × 10 m)\n' +
-  '2) Flexores de cadera: psoas march con banda en los pies 2 × 8+8 (rodilla por encima de la cadera, tronco quieto)\n' +
-  '3) Tobillo: rodilla a la pared 2 × 10+10 con pausa 2″ + elevación de talón excéntrica en escalón (bajada 3″) 2 × 10 por pierna\n' +
-  '4) Rodilla: Spanish squat isométrico con banda 3 × 30–45″ (o step-down lento desde cajón bajo 2 × 6+6, rodilla alineada con el 2.º dedo)',
-  '🟢 Calidad', 'EXTRA', 'Segundos y reps por lado, lado más débil y cintilla (0–10)'];
-var M73_UNI_ = '5) Unilateral: búlgara sin carga o step-up a cajón medio 2 × 6+6 lento (3″ de bajada)';
-MB_FALLBACK_.M73 = M73_; DS_COMP_.M73 = M73_;
-// Progresión del bloque de refuerzo (Pablo 01/12: «las progresiones de cada estímulo son clave»): ciclos de 3 semanas desde el 30/11/2026;
-// S1 base → S2 sube la carga → S3 sube el control (más segundos, una pierna). El ciclo siguiente repite con +1 escalón si el anterior salió con molestia ≤2/10.
+// v0.44 · CADENA PIE-CADERA (objetivo clave de Pablo): cada sesión del bloque M73 cubre cinco partes, de abajo arriba:
+//   1 pie (dedo gordo: flexor largo del dedo gordo) · 2 tobillo-rodilla · 3 cadera y glúteo medio (búlgara incluida) · 4 isquios (Nordic, hip extension, curl) · 5 split OH squat unilateral.
+// Una cadena de resistencia máxima y movilidad con fuerza desde el dedo gordo hasta la cadera. Dosis eficaz: ≥2 sesiones por semana con 48 h entre ellas (S-GMED).
+var M73_ = ['Cadena pie-cadera · glúteo medio, cadera y tobillo-rodilla', 18, '', '🟢 Calidad', 'EXTRA', 'Segundos y reps por lado, carga, lado más débil y cintilla (0–10)'];
+// Progresión en ciclos de 3 semanas desde el 30/11/2026 (Pablo 01/12: «las progresiones de cada estímulo son clave»); en cada semana sube UNA variable en todo el bloque:
+//   S1 base (patrón y rango, sin carga extra) → S2 carga (kg) → S3 control (pausas y una pierna). El ciclo siguiente repite con +1 escalón si el anterior salió con molestia ≤2/10.
+// e[0] = el ejercicio principal de cada parte (versión corta del bloque, antes de la pliometría); el resto completa la parte.
 var M73_NIV_ = [
-  { v: 'base', L: ['1) Glúteo medio: side plank con abducción 2 × 20″ por lado (o monster walk con banda 2 × 10 m)', '2) Flexores de cadera: psoas march con banda 2 × 8+8 (rodilla por encima de la cadera)', '3) Tobillo: rodilla a la pared 2 × 10+10 con pausa 2″ + elevación de talón excéntrica en escalón 2 × 10 por pierna', '4) Rodilla: Spanish squat isométrico con banda 3 × 30″'] },
-  { v: 'carga', L: ['1) Glúteo medio: side plank con abducción con tobillera (1–2 kg) 2 × 25″ por lado (o monster walk con banda más fuerte 3 × 10 m)', '2) Flexores de cadera: psoas march con banda más fuerte 3 × 8+8', '3) Tobillo: rodilla a la pared 2 × 10+10 + elevación de talón excéntrica con 10 kg 3 × 10 por pierna', '4) Rodilla: Spanish squat 3 × 45″ + step-down lento desde cajón bajo 2 × 6+6'] },
-  { v: 'control', L: ['1) Glúteo medio: side plank con abducción y pausa 2″ arriba 3 × 8 por lado + peso muerto a una pierna sin carga con alcance 2 × 6+6', '2) Flexores de cadera: psoas march de pie con pausa 2″ arriba 3 × 10+10', '3) Tobillo: elevación de talón a una pierna con 15–20 kg 3 × 8 (bajada 3″) + rodilla a la pared con carga ligera 2 × 8+8', '4) Rodilla: Spanish squat 4 × 45″ + step-down desde cajón medio 3 × 6+6 (rodilla alineada con el 2.º dedo)'] }
+  { v: 'base', sube: 'patrón y rango', P: [
+    ['1) Pie · dedo gordo', ['elevación de talones con el dedo gordo cargado (empuja con la base del dedo gordo, rodillas rectas, pausa 2″ arriba, bajada 3″) 3 × 12', 'short foot 2 × 10″', 'toe yoga (dedo gordo solo / cuatro menores solos) 2 × 8']],
+    ['2) Tobillo-rodilla', ['rodilla a la pared con pausa 2″ 2 × 10+10', 'elevación de talones con rodilla flexionada (sóleo) 2 × 12', 'tibial anterior contra la pared 2 × 15', 'step-down lento desde cajón bajo 2 × 6+6 (rodilla alineada con el 2.º dedo)']],
+    ['3) Cadera y glúteo medio', ['búlgara sin carga, bajada 3″ 2 × 6+6', 'side plank con abducción 2 × 20″ por lado (o monster walk con banda 2 × 10 m)', 'Copenhague con rodilla apoyada 2 × 15″ por lado', 'psoas march con banda 2 × 8+8 (rodilla por encima de la cadera)']],
+    ['4) Isquios', ['Nordic asistido (con banda o manos), bajada 4″ 3 × 4–5', 'hip extension en banco a 45° 2 × 10', 'curl con fitball o slider 2 × 8']],
+    ['5) Split OH squat unilateral', ['split OH squat con barra vacía o 1 mancuerna ligera sobre la cabeza 3 × 5+5, bajada 3″ y recepción con las piernas «amortiguando» (rodilla delantera sobre el 2.º dedo, tronco vertical)']]] },
+  { v: 'carga', sube: 'carga', P: [
+    ['1) Pie · dedo gordo', ['elevación de talones con el dedo gordo cargado con 10–15 kg (mancuerna o barra en front rack), pausa 2″ arriba 3 × 10', 'short foot con elevación 2 × 8', 'toe yoga 2 × 10']],
+    ['2) Tobillo-rodilla', ['rodilla a la pared con 5–10 kg en la mano 2 × 10+10', 'sóleo (rodilla flexionada) con 10 kg 3 × 12', 'tibial anterior con banda más fuerte 2 × 15', 'step-down desde cajón medio 2 × 6+6']],
+    ['3) Cadera y glúteo medio', ['búlgara con 2 mancuernas (≈10–20 kg cada una) 3 × 6+6', 'side plank con abducción y tobillera de 1–2 kg 2 × 25″ por lado', 'Copenhague con la pierna recta 2 × 15″ por lado', 'psoas march con banda más fuerte 3 × 8+8']],
+    ['4) Isquios', ['Nordic con menos ayuda (banda más floja) 3 × 5', 'hip extension con disco al pecho 3 × 10', 'curl con fitball o slider 3 × 8']],
+    ['5) Split OH squat unilateral', ['split OH squat con barra ligera (≈30–40 % de tu press) o 2 mancuernas sobre la cabeza 3 × 5+5, bajada 3″ y recepción amortiguando']]] },
+  { v: 'control', sube: 'control (pausas y una pierna)', P: [
+    ['1) Pie · dedo gordo', ['elevación de talón a una pierna con el dedo gordo cargado, bajada 4″ 3 × 8 por pierna', 'short foot a una pierna 2 × 10″', 'toe yoga con carga ligera 2 × 10']],
+    ['2) Tobillo-rodilla', ['rodilla a la pared a una pierna 2 × 8+8', 'sóleo a una pierna con pausa 2″ 3 × 8', 'tibial anterior a una pierna 2 × 12', 'step-down desde cajón medio con pausa 2″ abajo 3 × 6+6']],
+    ['3) Cadera y glúteo medio', ['búlgara con pausa 2″ abajo y bajada 4″ 3 × 6+6', 'side plank con abducción y pausa 2″ arriba 3 × 8 por lado', 'Copenhague con la pierna recta 3 × 20″ por lado', 'psoas march de pie con pausa 2″ arriba 3 × 10+10']],
+    ['4) Isquios', ['Nordic con bajada 5″ y ayuda solo para subir 3 × 5', 'hip extension a una pierna 2 × 8+8', 'curl a una pierna con fitball o slider 2 × 6+6']],
+    ['5) Split OH squat unilateral', ['split OH squat con pausa 2″ en el fondo y subida controlada, carga de la semana anterior 3 × 4+4', 'recepción en split: de pie, paso al split con la barra arriba y amortigua 3 × 3+3 (sin salto)']]] }
 ];
-function m73Contenido_(iso, conUni) {
-  var w = Math.max(0, Math.floor((Date.parse(iso || hoyIso_()) - Date.parse('2026-11-30')) / 6048e5)), k = w % 3, ciclo = Math.floor(w / 3) + 1, N = M73_NIV_[k];
-  return 'BLOQUE DE REFUERZO · S' + (k + 1) + ' de 3 (sube: ' + N.v + ') · ciclo ' + ciclo + ' · 2 vueltas, sin fallo, ≈12′:\n' + N.L.join('\n') + (conUni ? '\n' + M73_UNI_ : '') +
-    (ciclo > 1 && k === 0 ? '\nCiclo ' + ciclo + ': si el anterior salió con molestia ≤2/10, sube un escalón (+1 kg, +5″ o una banda más fuerte) en una sola variable.' : '');
+/** Texto del bloque en la semana k (0–2) del ciclo; corto = solo el ejercicio principal de cada parte. Sin lecturas del Sheet. */
+function m73Texto_(k, ciclo, corto) {
+  var N = M73_NIV_[k];
+  return 'CADENA PIE-CADERA · S' + (k + 1) + ' de 3 (sube: ' + N.sube + ') · ciclo ' + ciclo + ' · ' + (corto ? 'versión corta' : '≈' + M73_[1] + '′') + ', sin fallo, de abajo arriba (dedo gordo → cadera):\n' +
+    N.P.map(function (p) { return p[0] + ': ' + (corto ? p[1][0] : p[1].join(' + ')); }).join('\n') +
+    '\nSi la cintilla molesta (>2/10): búlgara, step-down y split OH squat a cajón (bajas hasta tocarlo, sin pasar de ese rango) y Copenhague con rodilla apoyada. Mínimo 48 h entre sesiones.';
+}
+M73_[2] = m73Texto_(0, 1, false);
+MB_FALLBACK_.M73 = M73_; DS_COMP_.M73 = M73_;
+function m73Contenido_(iso, corto) {
+  var w = Math.max(0, Math.floor((Date.parse(iso || hoyIso_()) - Date.parse('2026-11-30')) / 6048e5)), k = w % 3, ciclo = Math.floor(w / 3) + 1, op = '';
+  try { if (plioFase_(iso || hoyIso_()).fase !== 'normal') op = '\nSplit OH squat (modo operación): carga ligera (barra vacía o mancuerna ligera), respiración continua y sin Valsalva; solo si la clínica ya permite el ejercicio moderado.'; } catch (e) {}
+  return m73Texto_(k, ciclo, !!corto) + op + (ciclo > 1 && k === 0 ? '\nCiclo ' + ciclo + ': si el anterior salió con molestia ≤2/10, sube un escalón (+1 kg, +5″ o una banda más fuerte) en una sola variable.' : '');
 }
 // Progresión de la pliometría tras la operación: el % del mes decide cuánto; el nivel decide qué saltos (de aterrizar a reactivo).
 var PLIO_NIV_ = ['Nivel 1 · aterrizar: snap-down 3 × 3 + pogos suaves 2 × 10 + box jump bajo bajando con paso 3 × 3',
@@ -39,12 +61,16 @@ var PLIO_NIV_ = ['Nivel 1 · aterrizar: snap-down 3 × 3 + pogos suaves 2 × 10 
   'Nivel 3 · unilateral: hops a una pierna en el sitio 3 × 4+4 + skater con pausa 3 × 4+4 + box jump 3 × 3',
   'Nivel 4 · reactivo: depth jump desde cajón bajo (≈30 cm) 3 × 3 + broad jumps encadenados 3 × 3 + hops laterales 3 × 5+5',
   'Nivel 5 · completo: la pliometría de la programación normal (contraste francés incluido)'];
+var GMED_RE_ = 'MONSTER WALK|CLAMSHELL|SIDE PLANK (CON )?ABDUC|LATERAL BAND WALK|HIP ABDUC|PSOAS MARCH|HIP FLEXOR|FLEXORES DE CADERA|SPANISH SQUAT|GLUTEO MEDIO|GLUTE MED|NORDIC|HIP EXTENSION|GLUTE.?HAM|NATURAL GHR|LEG CURL|HAMSTRING CURL|CURL (DE )?ISQUIO|SLIDER CURL|BIG TOE|DEDO GORDO|SHORT FOOT|TOE YOGA|HEEL RAISE|ELEVACION(ES)? DE (TALON|TALONES)|CALF RAISE|COPENHAG|BULGAR|SPLIT OH SQUAT|OH SPLIT SQUAT|STEP[- ]?DOWN';
+var GMED_INTENS_ = 'Bloque único de ≈18′ «cadena pie-cadera», de abajo arriba y sin fallo: pie (elevación de talones con el dedo gordo cargado, short foot, toe yoga) + tobillo-rodilla (rodilla a la pared, sóleo, tibial, step-down) + cadera y glúteo medio (búlgara, abducción, Copenhague) + isquios (Nordic, hip extension, curl con fitball o slider) + split OH squat unilateral. ≥2 sesiones por semana con 48 h entre ellas. La cintilla manda: a cajón mientras moleste. El calentamiento diario no cuenta.';
+var GMED_FUENTE_ = 'Decisión de Pablo (dic. 2026): cadena de resistencia máxima y movilidad con fuerza del dedo gordo a la cadera; Nordic e isquios dentro del bloque. Fredericson 2000 (abductores de cadera y cintilla iliotibial); Lack 2015 (refuerzo de cadera en dolor femoropatelar); Rio 2015 (isometría de cuádriceps y tendón rotuliano, efecto a corto plazo y discutido); Petersen 2011 (Nordic y lesiones de isquios).';
+var GMED_INTENS_ANT_ = 'Bloque único de 10–15′: glúteo medio + flexores de cadera + movilidad de tobillo + refuerzo de rodilla, sin fallo. El calentamiento diario no cuenta.';
 DOSIS_BASE_.push(
   { id: 'S-PLIO', tier: 'S', est: 'Pliometría', comp: 'Saltos de calidad', per: 'Semana', ud: 'saltos', min: 150, opt: 200, tope: 250, umb: 0, medida: 'saltos', suma: true, cods: 'W07|W08|M52', acc: 'M73',
     intens: '150–200 saltos de calidad por semana (contacto corto, aterrizaje estable; cuentan los del metcon, no los del calentamiento). Hasta la operación: 0 (va el refuerzo). Desde la operación: +20 % cada mes.', fab: 'Sí: saltos del trabajo principal y del metcon de Fabrik.', fuente: 'BIBLIA §10 (01/12/2026); regla de saltos de Pablo (17/11).' },
-  { id: 'S-GMED', tier: 'S', est: 'Glúteo medio · cadera · tobillo-rodilla', comp: 'Bloque de refuerzo', per: 'Semana', ud: 'exposición', min: 2, opt: 3, tope: 4, umb: 0, medida: 'presente',
-    re: 'MONSTER WALK|CLAMSHELL|SIDE PLANK (CON )?ABDUC|LATERAL BAND WALK|HIP ABDUC|PSOAS MARCH|HIP FLEXOR|FLEXORES DE CADERA|SPANISH SQUAT|GLUTEO MEDIO|GLUTE MED', enMetcon: 0, cods: 'M73', acc: '',
-    intens: 'Bloque único de 10–15′: glúteo medio + flexores de cadera + movilidad de tobillo + refuerzo de rodilla, sin fallo. El calentamiento diario no cuenta.', fab: 'Sí si un bloque de accesorios de Fabrik trae glúteo medio, flexores o Spanish squat (no el calentamiento).', fuente: 'Fredericson 2000 (abductores de cadera y cintilla iliotibial); Lack 2015 (refuerzo de cadera en dolor femoropatelar); Rio 2015 (isometría de cuádriceps y tendón rotuliano, efecto a corto plazo y discutido).' }
+  { id: 'S-GMED', tier: 'S', est: 'Glúteo medio · cadera · tobillo-rodilla', comp: 'Bloque cadena pie-cadera', per: 'Semana', ud: 'exposición', min: 2, opt: 3, tope: 4, umb: 0, medida: 'presente',
+    re: GMED_RE_, enMetcon: 0, cods: 'M73', acc: '',
+    intens: GMED_INTENS_, fab: 'Sí si un bloque de accesorios de Fabrik trae Nordic, búlgara, elevación de talones, curl o hip extension de isquios, glúteo medio o Spanish squat (no el calentamiento ni un metcon).', fuente: GMED_FUENTE_ }
 );
 
 function plioCfg_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return { paso: Math.max(5, Math.min(100, parseFloat(String(c.plio_paso || '').replace(',', '.')) || 20)) / 100, inicio: celdaIso_(c.plio_inicio) || '' }; }
@@ -96,7 +122,7 @@ function plioAplicar_(o, F, log) {
   // tras la operación: refuerzo primero y pliometría al pct
   var sal = parseFloat(o.CANTIDAD) || 0, min = pura ? (parseFloat(o.MIN) || 12) : Math.max(8, Math.min(20, Math.round((sal || 35) / 4)));   // tiempo de la pliometría: el bloque entero o, si es mixto, su parte (≈4 saltos/min)
   var mRef = Math.max(4, Math.round(min * (1 - F.pct))), mPlio = Math.max(3, min - mRef);
-  o.CONTENIDO = '1.º REFUERZO (≈' + mRef + '′): glúteo medio-cadera + tobillo-rodilla + unilateral\n' + m73Contenido_(iso, true).replace(/^BLOQUE DE REFUERZO[^\n]*\n/, '') +
+  o.CONTENIDO = '1.º REFUERZO (≈' + mRef + '′): cadena pie-cadera (versión corta)\n' + m73Contenido_(iso, true) +
     '\n\n2.º PLIOMETRÍA AL ' + Math.round(F.pct * 100) + ' % (≈' + mPlio + '′' + (sal ? ', ≈' + Math.round(sal * F.pct) + ' de ' + sal + ' saltos' : '') + '): haz solo ese % de los saltos, contacto corto y aterrizaje estable.\n' + PLIO_NIV_[Math.min(4, Math.max(0, F.mes - 1))] + ' (sustituye a los saltos de abajo si son más exigentes que este nivel).\n\n' + String(o.CONTENIDO || '');
   if (sal) o.CANTIDAD = Math.round(sal * F.pct);
   if (!pura) o.MIN = (parseFloat(o.MIN) || 0) + Math.max(0, mRef + mPlio - min);
@@ -156,7 +182,7 @@ dosisSemana_ = function (E) {
           var ev = {}; Object.keys(ya).forEach(function (d0) { ev[d0] = 1; ev[sumarDias(d0, 1)] = 1; ev[sumarDias(d0, -1)] = 1; });   // repartidos, 48 h entre bloques
           var h = dsPoner_(E, 'M73', 'Dosis S · ' + D.est + ': ' + Object.keys(ya).length + ' de ' + D.min + ' bloques esta semana. ' + D.intens + ' Fuente: ' + D.fuente, { completo: true, propio: true, evitar: ev, titulo: 'S · ' + M73_[0], etiqueta: 'dosis S refuerzo' });
           if (!h) { (out.avisos || []).push('S · ' + D.est + ': sin hueco para el bloque de refuerzo'); break; }
-          if (h.o && codigosDe_(h.o['CÓDIGOS']).join('|') === 'M73') h.o.CONTENIDO = m73Contenido_(h.iso, plioFase_(h.iso).fase !== 'previa') + '\n\nRegistra: ' + M73_[5];
+          if (h.o && codigosDe_(h.o['CÓDIGOS']).join('|') === 'M73') h.o.CONTENIDO = m73Contenido_(h.iso) + '\n\nRegistra: ' + M73_[5];
           (out.anadidos || []).push({ comp: 'S-GMED', como: 'bloque M73 → ' + diaDe_(h.iso).slice(0, 3).toLowerCase() });
           E.log.push('Dosis S · refuerzo glúteo medio/cadera/tobillo-rodilla → ' + diaDe_(h.iso).slice(0, 3).toLowerCase());
         }
@@ -168,8 +194,49 @@ dosisSemana_ = function (E) {
 };
 var prepararDosisV042_ = prepararDosis_;
 prepararDosis_ = function () {
-  var c = leerConfig_(), n = 0;
+  var c = leerConfig_(), n = 0, def2 = function (k, v, nota) { if (c[k] === undefined) { ponerConfig_(k, v, nota); n++; } };
   if (c.plio_paso === undefined) { ponerConfig_('plio_paso', '20', 'v0.43 · % de protagonismo que gana la pliometría cada mes tras la operación (el resto del bloque es refuerzo)'); n++; }
   if (c.plio_inicio === undefined) { ponerConfig_('plio_inicio', '', 'v0.43 · fecha de inicio de la vuelta de la pliometría (vacío = permiso de impacto de la clínica o D0)'); n++; }
-  return prepararDosisV042_() + (n ? ' · ' + n + ' claves de pliometría' : '');
+  def2('natacion_bici_desde', "'2027-04-15", 'Desde abril–mayo: plantear natación y bici');   // v0.44 · desde esta fecha el generador puede proponer natación (W05) y bici (W06) como alternativas de endurance
+  var msg2 = '';
+  try { msg2 = gmedSembrar_(); } catch (eS) { msg2 = 'cadena pie-cadera: ' + eS; }
+  return prepararDosisV042_() + (n ? ' · ' + n + ' claves de pliometría' : '') + (msg2 ? ' · ' + msg2 : '');
+};
+
+// ---------- v0.44 · siembra de la cadena pie-cadera: MOTOR · DOSIS (si sigue con el texto de fábrica) y APP · CARENCIAS (una fila si no hay ninguna que enlace con S-GMED) ----------
+function gmedSembrar_() {
+  var out = [], D = DOSIS_BASE_.filter(function (x) { return x.id === 'S-GMED'; })[0];
+  try {
+    hojaMotorUso_(HOJAS.DOSIS);
+    var f = listarHoja_(HOJAS.DOSIS).filter(function (r) { return String(r.ID).trim() === 'S-GMED'; })[0];
+    if (f && D) {
+      var cambios = {}, ini = String(f['INTENSIDAD MÍNIMA'] || '').trim();
+      if (ini === GMED_INTENS_ANT_ || !ini) cambios['INTENSIDAD MÍNIMA'] = D.intens;
+      if (String(f.COMPONENTE || '').trim() === 'Bloque de refuerzo') cambios.COMPONENTE = D.comp;
+      if (/^Fredericson 2000/.test(String(f.FUENTE || '').trim()) && String(f.FUENTE).indexOf('Petersen') < 0) cambios.FUENTE = D.fuente;
+      if (Object.keys(cambios).length) { actualizarFila_(HOJAS.DOSIS, f._fila, cambios); out.push('MOTOR · DOSIS: S-GMED actualizada (' + Object.keys(cambios).length + ' celdas; el mínimo y el óptimo no se tocan)'); }
+    }
+  } catch (e) { out.push('dosis S-GMED: ' + e); }
+  try {
+    focoHoja_(); var filas = listar_(HOJAS.CARENCIAS);
+    if (filas.length && D && !filas.some(function (r) { return String(r['ESTÍMULO'] || '').split('|').some(function (x) { return x.trim() === D.est; }) || /PIE|CADERA|GL[UÚ]TEO MEDIO/i.test(String(r.CARENCIA || '')); })) {
+      var o = { ORDEN: String(filas.length + 1), TIER: 'S', CARENCIA: 'Cadena pie-cadera · dedo gordo, tobillo-rodilla, glúteo medio e isquios', 'ESTÍMULO': D.est, MARCA: '', HOY: 'Cintilla: a cajón mientras moleste',
+        'RX 2027': '≥2 sesiones por semana de la cadena (bloque M73) sin molestia ≥3/10', 'ELITE 2028': 'Nordic completo, búlgara y split OH squat con carga estable y sin molestia', ACTIVA: 'Sí', CORTO: 'Cadena pie-cadera' };
+      bloqueo_(function () { anadirFila_(HOJAS.CARENCIAS, o); }); out.push('APP · CARENCIAS: fila de la cadena pie-cadera añadida (editable)');
+    }
+  } catch (e2) { out.push('carencias S-GMED: ' + e2); }
+  return out.join(' · ');
+}
+
+// ---------- v0.44 · natación y bici como alternativas de endurance (desde APP · CONFIG › natacion_bici_desde, 15/04/2027 por defecto) ----------
+EST_BASE.push(
+  ['W05', 'Natación Z2 · alternativa de endurance', 'NATACION|SWIM', 'CARRERA', 'AM', 40, '🔵 Z2', '40′ de natación continua en Z2 (RPE 2–3): 200 m de técnica + series largas de 200–400 m con 20″ de pausa, respiración bilateral y brazada larga.', 'Volumen aeróbico sin impacto: cuida tendones y rodilla y suma a la base de endurance.', 'Fisiología: mismo estímulo central que la carrera (gasto cardiaco, mitocondria) con muy poca carga mecánica. Técnica: eficiencia de brazada antes que ritmo.', 'Hombro y dorsal: no la víspera de HSPU, pino o dominadas estrictas pesadas.', 'AERO HOMBRO', 'HOMBRO', 'Metros, tiempo, ritmo por 100 m y FC'],
+  ['W06', 'Bici Z2 · alternativa de endurance (carretera o rodillo)', 'BICI Z2|BICICLETA|CICLISMO|ROAD BIKE|RODILLO', 'CARRERA', 'AM', 60, '🔵 Z2', '60′ de bici (carretera llana o rodillo) en Z2 (RPE 2–3), cadencia 85–95 rpm, sin cuestas.', 'Volumen aeróbico sin impacto, alternativa a la carrera Z2 cuando toque cuidar rodilla y tendones.', 'Fisiología: gasto cardiaco y mitocondria con carga excéntrica baja. Biología: recuperación rápida; interfiere poco con la fuerza.', 'Cuádriceps: no antes de sentadilla pesada ni de pliometría.', 'AERO PIERNA', 'PIERNA', 'Minutos, vatios o FC media y rodilla (0–10)']
+);
+MB_CARRERA_ = /^(W0[1-6]|R0[23]|V01|W40)$/;
+var catalogoV044_ = catalogo_;
+catalogo_ = function () {
+  var out = catalogoV044_(), d = ''; try { d = celdaIso_(leerConfig_().natacion_bici_desde) || '2027-04-15'; } catch (e) { d = '2027-04-15'; }
+  if (hoyIso_() < d) { delete out.W05; delete out.W06; }   // hasta esa fecha no se proponen
+  return out;
 };
