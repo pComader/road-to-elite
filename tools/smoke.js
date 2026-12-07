@@ -143,6 +143,16 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(T.W === 5 && T.filas.every(r => r.length === 5) && T.filas[2].join('|') === 'Estímulo|Programado|Volumen · intensidad|Por qué esa dosis|Objetivo', 'informe: pestaña APP · INFORME SEMANA con 5 columnas');
     } catch (e) { fallo('v0.48 · dosis objetivo / relleno / informe lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
   }
+  // 4b2. v0.48.1 · tope de extras por sesión (Pablo 07/12: 25–40′ con transiciones, Motor aparte)
+  if (cargado && esFn('infSesMin_') && esFn('infDiasLlenos_')) {
+    try {
+      ctx.__fs = [{ FECHA: '2026-12-08', TURNO: 'PM', ORIGEN: 'TÉCNICA', MIN: 12, 'CÓDIGOS': 'W17' }, { FECHA: '2026-12-08', TURNO: 'PM', ORIGEN: 'TÉCNICA', MIN: 10, 'CÓDIGOS': 'W33' }, { FECHA: '2026-12-08', TURNO: 'PM', ORIGEN: 'CARRERA', MIN: 25, 'CÓDIGOS': 'W03' }, { FECHA: '2026-12-08', TURNO: 'PM', ORIGEN: 'FABRIK', MIN: 60, 'CÓDIGOS': '' }, { FECHA: '2026-12-09', TURNO: 'PM', ORIGEN: 'EXTRA', MIN: 8, 'CÓDIGOS': 'M19' }];
+      const M = JSON.parse(JSON.stringify(vm.runInContext('infSesMin_(__fs, 2)', ctx)));
+      chk(M['2026-12-08|PM'] === 26, 'tope sesión: suma extras + 2′ por bloque sin Motor ni Fabrik', M);
+      const L = JSON.parse(JSON.stringify(vm.runInContext('infDiasLlenos_(__fs, 15, { sesMax: 40, trans: 2 })', ctx)));
+      chk(L['2026-12-08'] === 1 && !L['2026-12-09'], 'tope sesión: evita el día que pasaría de 40′', L);
+    } catch (e) { fallo('v0.48.1 · tope por sesión lanzó: ' + e.message); }
+  }
   // 4c. v0.48 · telemetría de uso (36_uso.gs): resumen por función, veredictos, lote validado y suma de VECES en «PETICIONES A CLAUDE»
   if (cargado && esFn('usoResumenCalc_') && esFn('peticionPlan_')) {
     try {

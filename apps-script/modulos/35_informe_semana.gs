@@ -79,8 +79,11 @@ dsResumen_ = function (cob, prev, lunes, ciclos) {
 var prepararDosisV047_ = prepararDosis_;
 prepararDosis_ = function () {
   var msg = prepararDosisV047_(), n = 0, c = leerConfig_();
-  if (c.extras_presupuesto_min === undefined) ponerConfig_('extras_presupuesto_min', '150', 'v0.48 · presupuesto de extras por semana encima de Fabrik (min, sin contar carrera/ergo/Z6–Z8)');
-  if (c.extras_presupuesto_max === undefined) ponerConfig_('extras_presupuesto_max', '210', 'v0.48 · tope de extras por semana (min). Recorte: A → S → SS');
+  if (c.extras_presupuesto_min === undefined) ponerConfig_('extras_presupuesto_min', '150', 'v0.48 · presupuesto de extras por semana encima de Fabrik (min, sin contar el Motor: carrera/ergo/Z6–Z8)');
+  if (c.extras_presupuesto_max === undefined) ponerConfig_('extras_presupuesto_max', '240', 'v0.48.1 · tope semanal de extras (min, sin Motor) = 6 sesiones × 40′. Recorte: A → S → SS');
+  if (c.extras_sesion_min === undefined) ponerConfig_('extras_sesion_min', '25', 'v0.48.1 · Pablo 07/12: extras por sesión 25–40′ contando transiciones y descansos (el Motor va aparte)');
+  if (c.extras_sesion_max === undefined) ponerConfig_('extras_sesion_max', '40', 'v0.48.1 · tope de extras por sesión (min) contando transiciones; el Motor no cuenta');
+  if (c.extras_transicion_min === undefined) ponerConfig_('extras_transicion_min', '2', 'v0.48.1 · minutos de transición por bloque extra (se suman al tope por sesión)');
   try {
     hojaMotorUso_(HOJAS.DOSIS); asegurarColumna_(HOJAS.DOSIS, 'OBJETIVO FASE');
     var por = {}; DOSIS_BASE_.forEach(function (b) { por[b.id] = b; });
@@ -93,7 +96,14 @@ prepararDosis_ = function () {
 
 // ---------- 2 · relleno hasta el objetivo ----------
 var INF_MOTOR_ = /^(W0[1-6]|R0[1-4]|V01)$/;
-function infPresupuesto_() { var c = {}; try { c = leerConfig_(); } catch (e) {} var a = dsNum_(c.extras_presupuesto_min, 150), b = dsNum_(c.extras_presupuesto_max, 210); return { min: a, max: Math.max(a, b) }; }
+function infPresupuesto_() { var c = {}; try { c = leerConfig_(); } catch (e) {} var a = dsNum_(c.extras_presupuesto_min, 150), b = dsNum_(c.extras_presupuesto_max, 240); return { min: a, max: Math.max(a, b), sesMin: dsNum_(c.extras_sesion_min, 25), sesMax: dsNum_(c.extras_sesion_max, 40), trans: dsNum_(c.extras_transicion_min, 2) }; }
+/** Minutos de extras por sesión (fecha|turno), sin Fabrik ni Motor, + transición por bloque. Pablo 07/12: 25–40′ por sesión. */
+function infSesMin_(filas, trans) {
+  var m = {}; (filas || []).forEach(function (r) { if (dsEsFab_(r) || infEsMotor_(r) || norm(r.ORIGEN) === 'OPERACION') return; var mn = dsNum_(r.MIN, 0); if (!mn) return;
+    var k = celdaIso_(r.FECHA) + '|' + (norm(r.TURNO) === 'AM' ? 'AM' : 'PM'); m[k] = (m[k] || 0) + mn + (trans || 0); }); return m;
+}
+/** Días en los que añadir mm′ (+ transición) pasaría alguna sesión del tope por sesión. */
+function infDiasLlenos_(filas, mm, P) { var m = infSesMin_(filas, P.trans), ev = {}; Object.keys(m).forEach(function (k) { if (m[k] + mm + P.trans > P.sesMax) ev[k.split('|')[0]] = 1; }); return ev; }
 function infEsMotor_(r) { var cs = codigosDe_(r['CÓDIGOS']); return /CARRERA|Z6/.test(norm(r.ORIGEN)) || (cs.length > 0 && cs.every(function (c) { return INF_MOTOR_.test(c); })); }
 /** Minutos de extras de la semana: todo lo que no es Fabrik, ni Motor (carrera, ergo, Z6–Z8), ni modo operación. */
 function infMinExtras_(filas) { return filas.reduce(function (a, r) { return a + (dsEsFab_(r) || infEsMotor_(r) || norm(r.ORIGEN) === 'OPERACION' ? 0 : dsNum_(r.MIN, 0)); }, 0); }
@@ -146,8 +156,12 @@ function infRellenar_(E, out) {
   var filasDe = function () { return dsFilas_(E.plan, lunes, fin, function (r) { return (E.esAuto && E.sim && E.esAuto(r)) || oc[r.ID]; }).concat(E.nuevos.filter(semana)); };
   var cobDe = function () { var per = periodoMes_(lunes); return dsCobertura_(lunes, E.plan, reg, { cat: cat, filas: filasDe(), mesFilas: dsFilas_(E.plan, per.desde, sumarDias(lunes, -1)).concat(filasDe()) }); };
   var tocable = function (o) { return E.nuevos.indexOf(o) >= 0 && !infIntocable_(o); };
-  var poner = E.poner || dsPoner_, ponerS = E.ponerS || infPonerCiclo_;
+  var poner0 = E.poner || dsPoner_, ponerS0 = E.ponerS || infPonerCiclo_;
   var F = infFase_(lunes), P = infPresupuesto_(), tope = dsHspuTope_(), sig = sumarDias(lunes, 7);
+  // v0.48.1 · tope por sesión (25–40′ con transiciones, sin Motor): los días cuya sesión no admite el bloque se evitan
+  var llenos = function (mm) { return infDiasLlenos_(filasDe(), mm, P); };
+  var poner = function (E2, c, por, opts) { opts = opts || {}; var mm = (dsComp_(c, E2.cat) || {}).min || 12; opts.evitar = Object.assign({}, opts.evitar || {}, llenos(mm)); return poner0(E2, c, por, opts); };
+  var ponerS = function (E2, x, k, n, por, ev) { return ponerS0(E2, x, k, n, por, Object.assign({}, ev || {}, llenos(x.min || 12))); };
   var est = function () { var f = filasDe(); return { f: f, hspu: dsHspuSemana_(f), intensos: dsIntensos_(f), min: infMinExtras_(f) }; };
   var item = function (id, t, e, m, c, como) { R.items[id] = { t: t, e: e, m: m || '', c: c || '', como: como || '' }; };
   R.fase = F; R.presupuesto = P;
@@ -237,7 +251,17 @@ function infRellenar_(E, out) {
       var t1 = est().min; R.recortes.push(t + ' «' + o['TÍTULO'] + '» (−' + Math.round(tot - t1) + '′)'); tot = t1;
     });
   });
-  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′: recortado ' + R.recortes.join(', '));
+  // 2.5 · tope por sesión (v0.48.1): si alguna sesión pasa de sesMax′, se recorta A → S → SS en esa sesión
+  ['A', 'S', 'SS'].forEach(function (t) {
+    E.nuevos.filter(function (o) { return tocable(o) && o._inf === t; }).reverse().forEach(function (o) {
+      var k = celdaIso_(o.FECHA) + '|' + (norm(o.TURNO) === 'AM' ? 'AM' : 'PM'), m = infSesMin_(filasDe(), P.trans);
+      if (!(m[k] > P.sesMax)) return;
+      var ix = E.nuevos.indexOf(o); E.nuevos.splice(ix, 1);
+      if (t === 'SS' && cobDe().some(function (c) { return c.tier === 'SS' && c.pProg < 1; })) { E.nuevos.splice(ix, 0, o); return; }
+      R.recortes.push(t + ' «' + o['TÍTULO'] + '» (sesión ' + infDdmm_(celdaIso_(o.FECHA)) + ' > ' + P.sesMax + '′)');
+    });
+  });
+  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′/semana y ' + P.sesMin + '–' + P.sesMax + '′/sesión: recortado ' + R.recortes.join(', '));
   var fin2 = est(); R.presupuesto = { min: P.min, max: P.max, total: Math.round(fin2.min) }; R.hspu = fin2.hspu; R.intensos = fin2.intensos; R.cob = cobDe();
   return R;
 }
