@@ -816,7 +816,8 @@ function escribirBalance_(lunes, momento) {
     (m.dosis ? ' · Semana: ' + dsTexto_(m.dosis.semana) + (m.dosis.semana.faltan.length ? ' (falta dosis: ' + m.dosis.semana.faltan.join(', ') + ')' : '') + ' · HSPU EXTRA ' + m.dosis.semana.hspuExtra + '/' + m.dosis.semana.hspuTope
       : ' · Semana: ' + Math.round(sem.pctProg * 100) + ' %') +
     ' · Mes ' + mes.etiqueta + ': ' + Math.round(mes.pctProg * 100) + ' % programado, ' + Math.round(mes.pctReal * 100) + ' % hecho' +
-    (momento === 'Cierre' ? ' · Hechos ' + reg.filter(function (r) { return r.HECHO === 'Sí'; }).length + '/' + vivos.filter(function (r) { return r.ESTADO === 'PROGRAMADO'; }).length + ' bloques' : '');
+    (momento === 'Cierre' ? (function () { var H = hiMapa_(reg), pr = vivos.filter(function (r) { return r.ESTADO === 'PROGRAMADO'; }), imp = pr.filter(function (r) { return hiImplicito_(r, H); }).length;   // v0.45 · lo no registrado de días pasados cuenta como hecho
+      return ' · Hechos ' + pr.filter(function (r) { return hiValor_(r, H) > 0; }).length + '/' + pr.length + ' bloques' + (imp ? ' (' + imp + ' por defecto, sin registro)' : ''); })() : '');
   asegurarColumna_(HOJAS.SEMANAS, 'BALANCE ESTÍMULOS');
   var x = filaSemana_(lunes);
   if (x) actualizarFila_(HOJAS.SEMANAS, x._fila, { 'BALANCE ESTÍMULOS': txt.slice(0, 4500) });

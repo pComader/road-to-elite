@@ -191,7 +191,7 @@ function resumenSemanaHtml_(lunes) {
     ));
   var alt = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= E.lunes && d <= fin && r.ALTERNATIVAS && /PROGRAMADO|BORRADOR/.test(r.ESTADO); });
   if (alt.length) h += '<h3>Alternativas (sesión Q y Z6–Z8)</h3>' + alt.map(function (r) { return '<p style="font-size:13px"><b>' + diaDe_(celdaIso_(r.FECHA)) + ' · ' + esc_(r['TÍTULO']) + '</b><br>' + esc_(r.ALTERNATIVAS).replace(/\n/g, '<br>') + '</p>'; }).join('');
-  return h + '<p style="color:#888;font-size:12px">Lo mismo, editable, en la app (Menú › Cobertura) y en las pestañas APP · RESUMEN y APP · METAS.</p></div>';
+  return h + '<p style="color:#888;font-size:12px">Lo mismo en la app (Menú › Ciclo y carencias) y en las pestañas APP · RESUMEN e INICIO.</p></div>';
 }
 function esc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function enviarResumenSemana_(lunes) {

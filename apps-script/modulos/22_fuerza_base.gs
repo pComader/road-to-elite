@@ -279,7 +279,10 @@ function fbSemanaDe_(row, lunes) { return Math.round((Date.parse(lunes) - Date.p
 function fbRpeDe_(celda) {
   var id = (String(celda || '').match(/· ID ([\w-]+)/) || [])[1]; if (!id) return null;
   var r = listar_(HOJAS.REGISTRO).filter(function (x) { return x.ID_PLAN === id && x.HECHO === 'Sí'; }).pop();
-  var v = r ? parseFloat(String(r.RPE).replace(',', '.')) : NaN; return isNaN(v) ? null : v;
+  var v = r ? parseFloat(String(r.RPE).replace(',', '.')) : NaN; if (!isNaN(v)) return v;
+  // v0.45 · sin registro pero el día ya pasó: hecho por defecto (Pablo 07/12) → progresa lo mínimo
+  try { var p = listar_(HOJAS.PLAN).filter(function (x) { return x.ID === id; })[0]; if (p && hiValor_(p, hiMapa_(listar_(HOJAS.REGISTRO))) > 0) return 'defecto'; } catch (e) {}
+  return null;
 }
 /** Cierra las progresiones que ya terminaron y devuelve las activas de esta semana (con su semana k = 0…). */
 function fbActivas_(filas, lunes, sim) {
@@ -288,9 +291,9 @@ function fbActivas_(filas, lunes, sim) {
     if (row.ESTADO !== 'Activa' || !celdaIso_(row.INICIO)) return;
     var w = fbSemanaDe_(row, lunes), n = parseInt(row.SEMANAS, 10) || 3;
     if (w > n) {
-      var rpe = fbRpeDe_(row['S' + n]), aj = rpe == null ? 'Sin RPE registrado: se repite la base' : rpe <= 7 ? '+5 % (RPE ' + rpe + ')' : rpe <= 8 ? '+2,5 % (RPE ' + rpe + ')' : 'Se mantiene (RPE ' + rpe + ')';
-      if (!sim) actualizarFila_(HOJAS.FUERZA_BASE, row._fila, { ESTADO: 'Completada', COMPLETADA: isoAFecha(celdaIso_(row['SE COMPLETA']) || sumarDias(lunes, -1)), 'RPE REALIZACIÓN': rpe == null ? '' : String(rpe), 'AJUSTE SIGUIENTE': aj, ACTUALIZADO: ahora_() });
-      row.ESTADO = 'Completada'; row['RPE REALIZACIÓN'] = rpe == null ? '' : String(rpe); return;
+      var rpe = fbRpeDe_(row['S' + n]), aj = rpe == null ? 'Sin RPE registrado: se repite la base' : rpe === 'defecto' ? '+2,5 % (hecho por defecto, sin RPE)' : rpe <= 7 ? '+5 % (RPE ' + rpe + ')' : rpe <= 8 ? '+2,5 % (RPE ' + rpe + ')' : 'Se mantiene (RPE ' + rpe + ')';
+      if (!sim) actualizarFila_(HOJAS.FUERZA_BASE, row._fila, { ESTADO: 'Completada', COMPLETADA: isoAFecha(celdaIso_(row['SE COMPLETA']) || sumarDias(lunes, -1)), 'RPE REALIZACIÓN': rpe == null ? '' : rpe === 'defecto' ? 'hecho por defecto' : String(rpe), 'AJUSTE SIGUIENTE': aj, ACTUALIZADO: ahora_() });
+      row.ESTADO = 'Completada'; row['RPE REALIZACIÓN'] = rpe == null ? '' : rpe === 'defecto' ? 'hecho por defecto' : String(rpe); return;
     }
     if (w >= 1) act.push({ row: row, e: FB_POR_[row['CÓDIGO']], k: w - 1, n: n });
   });
@@ -302,7 +305,7 @@ function fbBase_(e, filas, vig) {
   if (rm && e.pctRm) rm = Math.round(rm * e.pctRm / 2.5) * 2.5;
   var prev = filas.filter(function (r) { return r['CÓDIGO'] === e.c && r.ESTADO === 'Completada'; }).pop(), ciclo = 1, f = 1;
   if (prev) { ciclo = (parseInt(prev.CICLO, 10) || 1) + 1; var rp = parseFloat(String(prev['RPE REALIZACIÓN']).replace(',', '.'));
-    var b0 = parseFloat(String(prev['RM BASE (kg)']).replace(',', '.')) || 0; if (!isNaN(rp)) f = rp <= 7 ? 1.05 : rp <= 8 ? 1.025 : 1;
+    var b0 = parseFloat(String(prev['RM BASE (kg)']).replace(',', '.')) || 0; if (!isNaN(rp)) f = rp <= 7 ? 1.05 : rp <= 8 ? 1.025 : 1; else if (/defecto/.test(String(prev['RPE REALIZACIÓN']))) f = 1.025;   // v0.45 · hecho sin RPE
     if (b0 && b0 * f > rm) rm = Math.round(b0 * f / 2.5) * 2.5; }
   return { kg: rm, ciclo: ciclo, ajuste: f };
 }

@@ -104,7 +104,8 @@ function accion_(a, body, user) {
       case 'web':        var w = permitidas_(body.web || {}, ['NOMBRE', 'URL', 'CATEGORÍA', 'NOTA']); w['AÑADIDO'] = ahora_(); anadirFila_(HOJAS.WEBS, w); return json_({ ok: true, webs: listar_(HOJAS.WEBS) });
       case 'web_borrar': borrarFila_(HOJAS.WEBS, body.fila, body.coincide || {}); return json_({ ok: true, webs: listar_(HOJAS.WEBS) });
       case 'videos':     return json_({ ok: true, videos: leerVideos_() });
-      case 'cobertura':  return json_({ ok: true, cobertura: cobertura_() });
+      case 'cobertura':  return json_({ ok: true, cobertura: cobertura_(body.lunes) });   // v0.45 · ya no es «% cobertura»: ciclo y carencias + dosis + plan de carrera
+      case 'ciclo':      return json_({ ok: true, ciclo: cobertura_(body.lunes) });
       case 'dosis':      return json_({ ok: true, dosis: conMemo_(function () { return dosisVista_(body.lunes); }) });   // v0.39
       case 'foco':       return json_({ ok: true, foco: focoSemana_(body.lunes) });   // v0.41.2 · 1.ª opción del menú: carencias SS/S/A + objetivos 2027–2028 (26_foco.gs)
       case 'dosis_revisar': var dsr = revisarDosisSemana_(body.lunes, { simular: !!body.simular }); if (!body.simular) { try { inicioTras_(lunesDe_(body.lunes || hoyIso_())); } catch (e) {} } return json_({ ok: true, revision: dsr });
@@ -470,6 +471,8 @@ function isoOk_(x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? String
 function celdaIso_(c) {
   if (c instanceof Date) return Utilities.formatDate(c, CONFIG.ZONA, 'yyyy-MM-dd');
   var s = String(c || '').trim();
+  // v0.45 · fecha guardada como número de serie del Sheet («46356» = 30/11/2026, celdas sin formato de fecha en MOTOR · CICLOS S)
+  if (/^\d{5}$/.test(s) && +s > 40000 && +s < 60000) return new Date(Date.UTC(1899, 11, 30) + (+s) * 864e5).toISOString().slice(0, 10);
   return isoOk_(s) || fechaIso(s);
 }
 function lunesDe_(iso) {
@@ -789,11 +792,13 @@ function avanceMetas_(ambito, per, cache) {
   var hecho = {}, minReal = {};
   reg.forEach(function (r) {
     var k = celdaIso_(r.FECHA) + '|' + r.ID_PLAN;
+    if (!/^(Sí|Parcial|No)$/.test(String(r.HECHO || ''))) return;   // v0.45 · sin «HECHO» manda la regla por defecto
     hecho[k] = r.HECHO === 'Sí' ? 1 : r.HECHO === 'Parcial' ? 0.5 : 0;
     var mr = parseFloat(String(r.MIN_REAL || '').replace(',', '.'));
     if (hecho[k] && mr > 0) minReal[k] = mr;                     // minutos reales apuntados: mandan sobre el «0,5»
   });
   var claveR = function (r) { return celdaIso_(r.FECHA) + '|' + r.ID; };
+  var HIm = cache.hi || (cache.hi = hiMapa_(reg));
   var metas = cache.metas.filter(function (m) { return m['ÁMBITO'] === ambito && m.ACTIVA !== 'No'; });
   return metas.map(function (m) {
     var fMeta = factorMeta_(m, per.desde, ambito);   // v0.30.4 · el ×2 se ve en la app y en el resumen, para que el número cuadre con APP · METAS
@@ -817,7 +822,7 @@ function avanceMetas_(ambito, per, cache) {
     var ajuste = ajustes.filter(function (a) { return a.META_ID === m.ID && enPer(celdaIso_(a.FECHA)); })
       .reduce(function (a, x) { return a + (parseFloat(String(x.CANTIDAD).replace(',', '.')) || 1); }, 0);
     var vProg = calc(prog, function () { return 1; }) + ajuste;
-    var vReal = calc(prog, function (r) { return hecho[claveR(r)] || 0; }, true) + ajuste;
+    var vReal = calc(prog, function (r) { var k = claveR(r); return hecho[k] != null ? hecho[k] : (HIm.ex[r.ID] ? HIm.h[r.ID] || 0 : hiImplicito_(r, HIm) ? 1 : 0); }, true) + ajuste;   // v0.45 · lo pasado sin registro cuenta como hecho
     var vBorr = calc(borr, function () { return 1; });
     var ratio = function (v) { return meta > 0 ? Math.min(1, v / meta) : 1; };
     return { id: m.ID, prioridad: m.PRIORIDAD, estimulo: m['ESTÍMULO'], meta: meta, factor: fMeta.f, factorPor: fMeta.por || '', maximo: m['MÁXIMO'], tipo: tipo, unidad: m.UNIDAD, codigos: m['CÓDIGOS'],
@@ -914,10 +919,14 @@ function guardarCarrera_(c) {
   if (o['HUMEDAD (%)']) asegurarColumna_(HOJAS.CARRERA, 'HUMEDAD (%)');
   if (o.PIERNAS || o['RESPIRACIÓN'] || o.MARGEN) ['PIERNAS', 'RESPIRACIÓN', 'MARGEN'].forEach(function (h) { asegurarColumna_(HOJAS.CARRERA, h); });   // v0.26 · feedback de la sesión
   var idCliente = /^[\w-]{6,40}$/.test(String(c.ID || '')) ? String(c.ID) : '';   // creado en el móvil: reenvíos sin duplicar
+  if (o.ID_PLAN && (!o.TIPO || !o['SESIÓN'])) {   // v0.45 · sin TIPO la carrera quedaba fuera del análisis y del ajuste de la semana siguiente
+    try { var pl = listar_(HOJAS.PLAN).filter(function (r) { return r.ID === o.ID_PLAN; })[0]; if (pl) { if (!o.TIPO) o.TIPO = carTipoDe_(pl); if (!o['SESIÓN']) o['SESIÓN'] = pl['TÍTULO'] || pl.BLOQUE || ''; } } catch (eP) {}
+  }
   var id = bloqueo_(function () {
     var todas = listar_(HOJAS.CARRERA);
     var x = (idCliente && todas.filter(function (r) { return r.ID === idCliente; })[0]) ||
-      todas.filter(function (r) { return r.FECHA === o.FECHA && o.ID_PLAN && r.ID_PLAN === o.ID_PLAN; })[0];
+      todas.filter(function (r) { return celdaIso_(r.FECHA) === celdaIso_(o.FECHA) && o.ID_PLAN && r.ID_PLAN === o.ID_PLAN; })[0];   // v0.45 · por fecha, no por el texto («4/12» = «04/12»): no duplica la fila de Garmin
+    if (x) { Object.keys(o).forEach(function (h) { if (o[h] === '' && String(x[h] || '').trim()) delete o[h]; }); }   // lo que trae Garmin no se borra con un campo vacío
     if (x) { actualizarFila_(HOJAS.CARRERA, x._fila, o); return x.ID; }
     o.ID = idCliente || nuevoId_();
     var sh = hojaMia_(HOJAS.CARRERA), cab = cabeceras_(sh);
@@ -931,7 +940,7 @@ function guardarCarrera_(c) {
 /** Calcula el análisis de carrera y lo pinta en APP · RESUMEN (también lo devuelve a la app). */
 function analizarCarrera_() { var res = calcAnalisisCarrera_(); MEMO = null; try { pintarResumen_(res); } catch (e) { Logger.log('Resumen: ' + e); } return res; }
 function calcAnalisisCarrera_() {
-  var filas = listar_(HOJAS.CARRERA).map(function (r) {
+  var filas = carreraEnriquecer_(listar_(HOJAS.CARRERA)).map(function (r) {   // v0.45 · SESIÓN, TIPO y feedback desde el bloque y su registro
     var km = parseFloat(String(r['DISTANCIA (km)']).replace(',', '.')) || 0, seg = segundos_(r.TIEMPO), fc = parseFloat(r['FC MEDIA']) || 0;
     var ritmo = segundos_(r['RITMO MEDIO (/km)']) || (km ? seg / km : 0), vel = ritmo ? 1000 / ritmo * 60 : 0;   // m/min
     return { fecha: celdaIso_(r.FECHA), lunes: lunesDe_(celdaIso_(r.FECHA)), tipo: r.TIPO || 'Otra', sesion: r['SESIÓN'], km: km, seg: seg, ritmo: ritmo, fc: fc,
@@ -1939,9 +1948,10 @@ function editarPendiente_(b) {
 }
 function cambiosAbiertos_() { return listar_(HOJAS.CAMBIOS).filter(function (r) { return r.ESTADO === 'Solicitada' || r.ESTADO === 'Propuesta lista'; }); }
 
-// ===================== COBERTURA EN TARJETAS (lectura de Dashboard, Semana, Mes y carrera) =====================
-function cobertura_() { return conMemo_(coberturaSin_); }
-function coberturaSin_() {
+// ===================== v0.45 · «CICLO Y CARENCIAS» (antes «cobertura»): progresiones, Fabrik, lo que falta, dosis y plan de carrera =====================
+function cobertura_(lunes) { return conMemo_(function () { return coberturaSin_(lunes); }); }
+function coberturaSin_(lunes) {
+  lunes = lunesDe_(isoOk_(lunes) || hoyIso_());
   var sh = miLibro_().getSheetByName('carrera'), car = sh ? sh.getRange(1, 1, Math.min(Math.max(sh.getLastRow(), 1), 160), 7).getDisplayValues() : [];
   var iCab = -1; car.forEach(function (r, i) { if (iCab < 0 && /^Sesi[oó]n$/i.test(String(r[0]).trim())) iCab = i; });
   var carrera = [], actual = null;
@@ -1952,7 +1962,9 @@ function coberturaSin_() {
     if (soloTitulo) { actual = { titulo: t, sesiones: [] }; carrera.push(actual); }
     else if (actual) actual.sesiones.push({ sesion: t, trabajo: r[1], ritmo: r[2], zona: r[3], datos: r[4], sensaciones: r[5], revision: r[6] });
   });
-  return { metas: metasDe_(hoyIso_()), carrera: { intro: car.slice(0, iCab >= 0 ? iCab : 6).map(function (r) { return String(r[0]).trim(); }).filter(Boolean), semanas: carrera } };
+  var ciclo = null, dosis = null; try { ciclo = cicloCarencias_(lunes); } catch (eC) { Logger.log('Ciclo y carencias: ' + eC); ciclo = { error: String(eC && eC.message || eC) }; }
+  try { dosis = dsSemana_(lunes, listar_(HOJAS.PLAN), listar_(HOJAS.REGISTRO)); } catch (eD) { Logger.log('Dosis: ' + eD); }
+  return { lunes: lunes, ciclo: ciclo, dosis: dosis, carrera: { intro: car.slice(0, iCab >= 0 ? iCab : 6).map(function (r) { return String(r[0]).trim(); }).filter(Boolean), semanas: carrera } };
 }
 
 
@@ -3481,7 +3493,8 @@ function escribirBalance_(lunes, momento) {
     (m.dosis ? ' · Semana: ' + dsTexto_(m.dosis.semana) + (m.dosis.semana.faltan.length ? ' (falta dosis: ' + m.dosis.semana.faltan.join(', ') + ')' : '') + ' · HSPU EXTRA ' + m.dosis.semana.hspuExtra + '/' + m.dosis.semana.hspuTope
       : ' · Semana: ' + Math.round(sem.pctProg * 100) + ' %') +
     ' · Mes ' + mes.etiqueta + ': ' + Math.round(mes.pctProg * 100) + ' % programado, ' + Math.round(mes.pctReal * 100) + ' % hecho' +
-    (momento === 'Cierre' ? ' · Hechos ' + reg.filter(function (r) { return r.HECHO === 'Sí'; }).length + '/' + vivos.filter(function (r) { return r.ESTADO === 'PROGRAMADO'; }).length + ' bloques' : '');
+    (momento === 'Cierre' ? (function () { var H = hiMapa_(reg), pr = vivos.filter(function (r) { return r.ESTADO === 'PROGRAMADO'; }), imp = pr.filter(function (r) { return hiImplicito_(r, H); }).length;   // v0.45 · lo no registrado de días pasados cuenta como hecho
+      return ' · Hechos ' + pr.filter(function (r) { return hiValor_(r, H) > 0; }).length + '/' + pr.length + ' bloques' + (imp ? ' (' + imp + ' por defecto, sin registro)' : ''); })() : '');
   asegurarColumna_(HOJAS.SEMANAS, 'BALANCE ESTÍMULOS');
   var x = filaSemana_(lunes);
   if (x) actualizarFila_(HOJAS.SEMANAS, x._fila, { 'BALANCE ESTÍMULOS': txt.slice(0, 4500) });
@@ -3673,7 +3686,8 @@ function aplicarManualV2_() {
  */
 function ajusteCarrera_(lunesRef) {
   var lunes = lunesRef ? lunesDe_(lunesRef) : lunesDe_(hoyIso_()), n = function (v) { return parseFloat(String(v || '').replace(',', '.')) || 0; };
-  var todas = listar_(HOJAS.CARRERA), de = function (l) { return todas.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= l && d <= sumarDias(l, 6); }); };
+  // v0.45 · el RPE y el resultado del bloque cuentan como feedback de la carrera (carreraEnriquecer_, 34_carrera_enlace.gs)
+  var todas = carreraEnriquecer_(listar_(HOJAS.CARRERA)), de = function (l) { return todas.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= l && d <= sumarDias(l, 6); }); };
   var car = de(lunes), aj = {};
   var sinFb = function (r) { return !n(r.RPE) && !r.PIERNAS && !r.MARGEN && !r['PARCIALES CUMPLIDOS']; };
   var exceso = function (r) { return n(r.RPE) >= 9 || /pas[eé]/i.test(r.MARGEN || '') || r['PARCIALES CUMPLIDOS'] === 'No' || (/Ahogado/i.test(r['RESPIRACIÓN'] || '') && !/Z5|Z6|Test/i.test(r.TIPO)); };
@@ -4378,11 +4392,14 @@ function extrasCurso_(lunes) {
   var mes = function (cc) { return resumenPer_(avanceMetas_('Mes', pm, cc), pm, 'Mes'); }, sem = function (cc) { return resumenPer_(avanceMetas_('Semana', ps, cc), ps, 'Semana'); };
   var full = mes(c), fullS = sem(c), sinSem = mes(sin(esExtra)), sinSemS = sem(sin(esExtra)), sinMes = mes(sin(esExtraMes));
   var metasTodas = full.metas.concat(fullS.metas), clave = claveSemana_(lunes, c.plan.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin; }));
+  var catD = []; try { catD = dsCatalogo_(); } catch (eD) {}
+  // v0.45 · Pablo 07/12: «el porcentaje de cobertura no tiene sentido» → cada extra dice en texto qué dosis aporta (MOTOR · DOSIS)
+  var dosisTxt = function (r) { var out = []; catD.forEach(function (D) { var x = { v: 0 }; try { x = dsValorFila_(D, r); } catch (e) {} if (x.v > 0) out.push(D.tier + ' · ' + D.est + ' · ' + D.comp.toLowerCase() + ' +' + String(Math.round(x.v * 10) / 10).replace('.', ',') + ' ' + D.ud); }); return out; };
   var bloques = c.plan.filter(esExtra).sort(function (a, b) { return celdaIso_(a.FECHA) < celdaIso_(b.FECHA) ? -1 : celdaIso_(a.FECHA) > celdaIso_(b.FECHA) ? 1 : (a.TURNO === 'AM' ? -1 : 1); }).map(function (r) {
     var rc = codigosDe_(r['CÓDIGOS']), sinB = mes(sin(function (x) { return x === r; })), sinBS = sem(sin(function (x) { return x === r; }));
     return { id: r.ID, fecha: celdaIso_(r.FECHA), dia: diaDe_(celdaIso_(r.FECHA)), turno: r.TURNO === 'AM' ? 'AM' : 'PM', titulo: r['TÍTULO'] || r.BLOQUE, estado: r.ESTADO, origen: r.ORIGEN, min: r.MIN,
       metas: metasTodas.filter(function (m) { return codigosDe_(m.codigos).some(function (k) { return rc.indexOf(k) >= 0; }); }).map(function (m) { return m.estimulo; }).filter(function (x, i, a) { return a.indexOf(x) === i; }),
-      aporteMes: Math.round((full.pctProg - sinB.pctProg) * 1000) / 10, aporteSemana: Math.round((fullS.pctProg - sinBS.pctProg) * 1000) / 10, clave: clave[r.ID] || '' };
+      aporteMes: Math.round((full.pctProg - sinB.pctProg) * 1000) / 10, aporteSemana: Math.round((fullS.pctProg - sinBS.pctProg) * 1000) / 10, clave: clave[r.ID] || '', dosis: dosisTxt(r) };
   });
   return { lunes: lunes, mes: pm.etiqueta, bloques: bloques, borradores: bloques.filter(function (b) { return b.estado === 'BORRADOR'; }).length,
     aporteSemanaMes: Math.round((full.pctProg - sinSem.pctProg) * 1000) / 10, aporteExtrasMes: Math.round((full.pctProg - sinMes.pctProg) * 1000) / 10,
@@ -4420,10 +4437,11 @@ function pintarResumen_(an) {
       fila(['SEMANA ' + isoAFecha(M.semana.desde).slice(0, 5) + '–' + isoAFecha(M.semana.hasta).slice(0, 5), 'Programado', pct(M.semana.pctProg), 'Hecho', pct(M.semana.pctReal), '', '', 'MES · ' + M.mes.etiqueta, 'Programado', pct(M.mes.pctProg), 'Hecho ' + pct(M.mes.pctReal)], 'kpi');
     }
     fila(['']);
-    fila(['EXTRAS · SEMANA EN CURSO (' + isoAFecha(X.lunes) + ')', '', '', '', '', '', '', '', 'Suma al mes esta semana', X.aporteSemanaMes + ' pp', 'Acumulado mes ' + X.acumuladoMes + ' %'], 'seccion');
-    fila(['Día', 'Turno', 'Bloque', '', 'Estado', 'Metas que cubre', '', 'Aporte a la semana', 'Aporte al mes', '🎯 Clave', 'Extras del mes: ' + X.aporteExtrasMes + ' pp'], 'cab');
+    // v0.45 · sin «% cobertura» ni «pp»: qué dosis aporta cada extra, en texto (lo mismo que la app en Menú › Ciclo y carencias)
+    fila(['EXTRAS · SEMANA EN CURSO (' + isoAFecha(X.lunes) + ')', '', '', '', '', '', '', '', 'Qué aporta cada extra a la dosis (texto)', '', ''], 'seccion');
+    fila(['Día', 'Turno', 'Bloque', '', 'Estado', 'Metas que cubre', '', 'Dosis que aporta', '', '🎯 Clave', ''], 'cab');
     if (!X.bloques.length) fila(['— Aún no hay extras esta semana (Cargar extras en la app o en el menú del Sheet).']);
-    X.bloques.forEach(function (b) { fila([b.dia + ' ' + isoAFecha(b.fecha).slice(0, 5), b.turno, b.titulo, '', b.estado, b.metas.join(' · '), '', b.aporteSemana + ' pp', b.aporteMes + ' pp', b.clave ? '🎯 ' + b.clave : '']); });
+    X.bloques.forEach(function (b) { fila([b.dia + ' ' + isoAFecha(b.fecha).slice(0, 5), b.turno, b.titulo, '', b.estado, b.metas.join(' · '), '', (b.dosis || []).join(' · ') || 'No suma a ninguna dosis (técnica, movilidad o warm-up)', '', b.clave ? '🎯 ' + b.clave : '']); });
     fila(['']);
     if (DS) {   // v0.39 · dosis por componente (MOTOR · DOSIS) con su fuente en el plan
       fila(['DOSIS', '', '', '', '', '', '', '', '', '', ''], 'seccion');
@@ -4688,7 +4706,7 @@ function resumenSemanaHtml_(lunes) {
     ));
   var alt = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= E.lunes && d <= fin && r.ALTERNATIVAS && /PROGRAMADO|BORRADOR/.test(r.ESTADO); });
   if (alt.length) h += '<h3>Alternativas (sesión Q y Z6–Z8)</h3>' + alt.map(function (r) { return '<p style="font-size:13px"><b>' + diaDe_(celdaIso_(r.FECHA)) + ' · ' + esc_(r['TÍTULO']) + '</b><br>' + esc_(r.ALTERNATIVAS).replace(/\n/g, '<br>') + '</p>'; }).join('');
-  return h + '<p style="color:#888;font-size:12px">Lo mismo, editable, en la app (Menú › Cobertura) y en las pestañas APP · RESUMEN y APP · METAS.</p></div>';
+  return h + '<p style="color:#888;font-size:12px">Lo mismo en la app (Menú › Ciclo y carencias) y en las pestañas APP · RESUMEN e INICIO.</p></div>';
 }
 function esc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function enviarResumenSemana_(lunes) {
@@ -7262,8 +7280,9 @@ function nombreSujeto_(s) { if (/^(FAB|BLQ)·/.test(s)) return (/^FAB/.test(s) ?
 
 /** Foto de la semana. tipo: PROPUESTA (lo que te propongo) | FINAL (lo que acabó siendo). soloDias: al regenerar unos días, solo se rehacen esos. */
 function fotoSemana_(lunes, tipo, soloDias) {
-  lunes = lunesDe_(lunes); var fin = sumarDias(lunes, 6), hechos = {};
+  lunes = lunesDe_(lunes); var fin = sumarDias(lunes, 6), hechos = {}, HIf = hiMapa_(listar_(HOJAS.REGISTRO));
   listar_(HOJAS.REGISTRO).forEach(function (r) { if (r.ID_PLAN) hechos[r.ID_PLAN] = r.HECHO; });
+  listar_(HOJAS.PLAN).forEach(function (r) { if (!hechos[r.ID] && hiImplicito_(r, HIf)) hechos[r.ID] = 'Sí'; });   // v0.45 · pasado sin registro = hecho
   var plan = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && !/^(SUSTITUIDO|OCULTO|PROPUESTA)$/.test(r.ESTADO) && (tipo === 'FINAL' || /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO)); })
     .map(function (r) { r._iso = celdaIso_(r.FECHA); r._turno = r.TURNO === 'AM' ? 'AM' : 'PM'; r._ord = parseFloat(String(r.ORDEN).replace(',', '.')) || 0; r._vivo = /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO); return r; });
   var vivos = plan.filter(function (r) { return r._vivo; });
@@ -7893,7 +7912,7 @@ function opWpd_(b) {
   var texto = String(b.texto || '').trim(), iso = celdaIso_(b.fecha); if (!texto || !iso) throw new Error('faltan_datos');
   var lunes = lunesDe_(iso), cl = opClasificarWpd_(texto), avisos = [], sustituido = null;
   var sem = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= sumarDias(lunes, 6) && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO); });
-  var hechos = {}; listar_(HOJAS.REGISTRO).forEach(function (r) { if (r.ID_PLAN && r.HECHO === 'Sí') hechos[r.ID_PLAN] = 1; });
+  var hechos = hiHechosIds_(sem, listar_(HOJAS.REGISTRO));   // v0.45 · incluye lo pasado sin registro
   var cod = '';
   if (cl.p) {
     var ps = sem.filter(function (r) { return /\b(R01|R04)\b/.test(r['CÓDIGOS'] || '') && !/^(FABRIK|WPD)$/.test(norm(r.ORIGEN)) && !hechos[r.ID]; });
@@ -9544,7 +9563,7 @@ function stravaSync_() {
           if (manuales.length === 1) ex = manuales[0];
         }
       }
-      var n = { FECHA: isoAFecha(iso), ID_PLAN: idPlan, TIPO: p ? v29TipoCarrera_(p) : 'Z2', 'DISTANCIA (km)': km.toFixed(2).replace('.', ','),
+      var n = { FECHA: isoAFecha(iso), ID_PLAN: idPlan, 'SESIÓN': p ? p['TÍTULO'] || p.BLOQUE || '' : '', TIPO: p ? v29TipoCarrera_(p) : 'Z2', 'DISTANCIA (km)': km.toFixed(2).replace('.', ','),
         TIEMPO: seg >= 3600 ? Math.floor(seg / 3600) + ':' + ('0' + Math.floor((seg % 3600) / 60)).slice(-2) + ':' + ('0' + (seg % 60)).slice(-2) : mmss_(seg),
         NOTAS: nota };
       if (km > 0) n['RITMO MEDIO (/km)'] = mmss_(seg / km);
@@ -9640,7 +9659,7 @@ function garminDia_(iso) {
       var ex = carr.filter(function (c) { return celdaIso_(c.FECHA) === iso && String(c.NOTAS || '').indexOf('#' + a.activityId) >= 0; })[0] ||
         (p && carr.filter(function (c) { return celdaIso_(c.FECHA) === iso && c.ID_PLAN === p.ID; })[0]) ||
         carr.filter(function (c) { var kc = v29Num_(c['DISTANCIA (km)']); return celdaIso_(c.FECHA) === iso && !String(c.ID_PLAN || '').trim() && !/Garmin|Strava/.test(String(c.NOTAS || '')) && (!kc || (km > 0 && Math.abs(kc - km) / km <= 0.05)); })[0] || null;
-      var n = { FECHA: isoAFecha(iso), ID_PLAN: p ? p.ID : (ex ? ex.ID_PLAN || '' : ''), TIPO: p ? v29TipoCarrera_(p) : 'Z2', 'DISTANCIA (km)': km.toFixed(2).replace('.', ','), TIEMPO: garminTiempo_(seg), NOTAS: nota };
+      var n = { FECHA: isoAFecha(iso), ID_PLAN: p ? p.ID : (ex ? ex.ID_PLAN || '' : ''), 'SESIÓN': p ? p['TÍTULO'] || p.BLOQUE || '' : '', TIPO: p ? v29TipoCarrera_(p) : 'Z2', 'DISTANCIA (km)': km.toFixed(2).replace('.', ','), TIEMPO: garminTiempo_(seg), NOTAS: nota };
       if (km > 0) n['RITMO MEDIO (/km)'] = mmss_(seg / km);
       if (a.averageHR) n['FC MEDIA'] = Math.round(a.averageHR);
       if (a.maxHR) n['FC MÁX'] = Math.round(a.maxHR);
@@ -9862,10 +9881,10 @@ function resumenLunesDatos_(lunes) {
   lunes = lunesDe_(lunes || hoyIso_());
   var ant = sumarDias(lunes, -7), antFin = sumarDias(ant, 6), o = { lunes: lunes };
   // cumplimiento
-  var hecho = {}; listar_(HOJAS.REGISTRO).forEach(function (r) { if (r.ID_PLAN && r.HECHO === 'Sí') hecho[r.ID_PLAN] = 1; });
   var plan = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= ant && d <= antFin && r.ESTADO === 'PROGRAMADO'; });
-  var hs = plan.filter(function (r) { return hecho[r.ID]; }).length;
-  o.cumplimiento = { pct: plan.length ? Math.round(hs * 100 / plan.length) : 0, hechos: hs, total: plan.length };
+  var Hl = hiMapa_(listar_(HOJAS.REGISTRO));   // v0.45 · lo no registrado de días pasados cuenta como hecho (salvo «No hecho» o pendiente)
+  var hs = plan.filter(function (r) { return hiValor_(r, Hl) > 0; }).length, imp = plan.filter(function (r) { return hiImplicito_(r, Hl); }).length;
+  o.cumplimiento = { pct: plan.length ? Math.round(hs * 100 / plan.length) : 0, hechos: hs, total: plan.length, porDefecto: imp };
   // metas de la semana anterior: las 5 más bajas
   o.metas = [];
   try {
@@ -10086,7 +10105,7 @@ function semanaCacheada_(semana) {
   return res;
 }
 var SOLO_LECTURA_ = ['version', 'estimulos_cambio', 'inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
-  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco'];
+  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco', 'ciclo'];
 /** v0.41 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
 function calentarSemana_() {
   var h = +Utilities.formatDate(new Date(), CONFIG.ZONA || 'Europe/Madrid', 'H');
@@ -12117,14 +12136,15 @@ function inicioDatosFeedback_(lunes) {
   try { car = listar_(HOJAS.CARRERA).filter(enS); } catch (e) {}
   try { notas = listar_(HOJAS.NOTAS).filter(enS); } catch (e) {}
   try { chq = listar_(HOJAS.CHEQUEO).filter(enS); } catch (e) {}
-  var hechos = reg.filter(function (r) { return r.HECHO === 'Sí' || r.HECHO === 'Parcial'; }), no = reg.filter(function (r) { return r.HECHO === 'No'; }), rpes = reg.map(function (r) { return inicioNum_(r.RPE); }).filter(Boolean);
+  var Hi = hiMapa_(listar_(HOJAS.REGISTRO)), implicitos = plan.filter(function (r) { return hiImplicito_(r, Hi); });   // v0.45 · pasado sin registro = hecho
+  var hechos = reg.filter(function (r) { return r.HECHO === 'Sí' || r.HECHO === 'Parcial'; }).concat(implicitos), no = reg.filter(function (r) { return r.HECHO === 'No'; }), rpes = reg.map(function (r) { return inicioNum_(r.RPE); }).filter(Boolean);
   var carga = inicioCargaSemana_(lunes, listar_(HOJAS.PLAN), listar_(HOJAS.REGISTRO)), M = metasDe_(lunes);
-  return { plan: plan, reg: reg, car: car, notas: notas, chq: chq, hechos: hechos, no: no, rpeMedio: rpes.length ? Math.round(rpes.reduce(function (a, b) { return a + b; }, 0) / rpes.length * 10) / 10 : 0, carga: carga, M: M };
+  return { plan: plan, reg: reg, car: car, notas: notas, chq: chq, hechos: hechos, implicitos: implicitos, no: no, rpeMedio: rpes.length ? Math.round(rpes.reduce(function (a, b) { return a + b; }, 0) / rpes.length * 10) / 10 : 0, carga: carga, M: M };
 }
 /** Resumen numérico sin IA (siempre disponible). */
 function inicioResumenNumerico_(lunes, D) {
   var km = D.car.reduce(function (a, r) { return a + inicioNum_(r['DISTANCIA (km)']); }, 0), cub = D.M.dosis ? dsTexto_(D.M.dosis.semana, 'hecho') : Math.round(D.M.semana.pctReal * 100) + ' %';
-  var l = ['Registrado: ' + D.hechos.length + ' bloques hechos' + (D.no.length ? ' · ' + D.no.length + ' sin hacer' : '') + ' de ' + D.plan.length + ' programados.'];
+  var l = ['Hechos: ' + D.hechos.length + ' bloques' + ((D.implicitos || []).length ? ' (' + D.implicitos.length + ' por defecto, sin registro)' : '') + (D.no.length ? ' · ' + D.no.length + ' sin hacer' : '') + ' de ' + D.plan.length + ' programados.'];
   if (D.rpeMedio) l.push('RPE medio ' + D.rpeMedio + ' · carga ' + D.carga.total + ' UA (' + D.carga.min + '′).');
   if (D.car.length) l.push('Carrera: ' + D.car.length + ' sesiones · ' + Math.round(km * 10) / 10 + ' km.');
   l.push('Dosis hecha: ' + cub + '.');
@@ -12212,7 +12232,7 @@ function pintarInicio_(lunes, opts) {
     fila(['']);
     // v0.41.2 · FOCO arriba del todo: carencias SS/S/A, objetivos 2027–2028 y cómo se atacan esta semana (lo mismo que la 1.ª opción del menú)
     fila(['FOCO · CARENCIAS Y OBJETIVOS 2027–2028 · cómo se atacan esta semana'], 'seccion');
-    var fFocoRes = fila([F && F.ss ? '% SS ' + Math.round(F.ss.prog * 100) + ' % programado · ' + Math.round(F.ss.hecho * 100) + ' % hecho · S ' + Math.round(F.s * 100) + ' % · A ' + Math.round(F.a * 100) + ' %' +
+    var fFocoRes = fila([F && F.ss ? '% SS ' + Math.round(F.ss.prog * 100) + ' % programado · ' + Math.round(F.ss.hecho * 100) + ' % hecho (lo pasado sin registro cuenta como hecho) · S ' + Math.round(F.s * 100) + ' % · A ' + Math.round(F.a * 100) + ' %' +
       (F.metasCarrera.length ? '   ·   Carrera 2027: ' + F.metasCarrera.join(' · ') : '') : 'Dosis no disponible'], 'info');
     fila(['Tier', 'Carencia', 'Hoy', 'RX 2027', 'Elite 2028', 'Cómo se ataca esta semana', 'Estado'], 'cab');
     var fFoco = [];
@@ -12222,10 +12242,12 @@ function pintarInicio_(lunes, opts) {
     fila(['']);
     // v0.44 · RADAR de carencias justo debajo del FOCO: datos en rango auxiliar (B, D, E) + gráfico de radar si Apps Script lo soporta; si no, barras (SPARKLINE) en F–G
     var Rd = F && F.radar ? F.radar : null, fRad = [], fRadGraf = 0;
-    fila(['RADAR DE CARENCIAS · % de la dosis programada esta semana en cada carencia (lejos del centro = más estímulo)'], 'seccion');
-    fila(['Tier', 'Carencia', 'Detalle', 'Programado %', 'Hecho %', 'Programado', 'Hecho'], 'cab');
+    // v0.45 · Pablo 07/12: semana = solo lo PROGRAMADO; mes = lo que llevamos hecho en el mes (lo pasado sin registro cuenta como hecho)
+    var Mi = F && F.mes;
+    fila(['RADAR DE CARENCIAS · semana: % de la dosis programada · mes' + (Mi ? ' (' + Mi.etiqueta + ', ' + String(Math.round(Mi.semanas * 10) / 10).replace('.', ',') + ' de ' + Mi.semanasMes + ' semanas)' : '') + ': % de la dosis hecha frente a la dosis semanal × semanas transcurridas'], 'seccion');
+    fila(['Tier', 'Carencia', 'Detalle', 'Semana · programado %', 'Mes · hecho %', 'Semana', 'Mes'], 'cab');
     if (!Rd || !Rd.ejes.length) fila(['—', 'Sin dosis disponible: el radar se rellena con la dosis de la semana']);
-    else Rd.ejes.forEach(function (e) { fRad.push(fila([e.tier, e.corto, (FOCO_SEM_[e.sem] || '') + ' ' + e.n, e.prog, e.hecho, '', ''], e.prog >= 100 ? 'ok' : 'falta')); });
+    else Rd.ejes.forEach(function (e) { fRad.push(fila([e.tier, e.corto, (FOCO_SEM_[e.sem] || '') + ' ' + e.n + (e.mesTxt ? '\nMes: ' + e.mesTxt : ''), e.prog, e.mes, '', ''], e.prog >= 100 ? 'ok' : 'falta')); });
     if (fRad.length >= 3 && focoRadarSoporta_()) { fRadGraf = filas.length + 1; for (k = 0; k < 18; k++) fila(['']); }
     fila(['']);
     fila(['1 · DÍA A DÍA'], 'seccion');
@@ -12955,7 +12977,10 @@ function fbSemanaDe_(row, lunes) { return Math.round((Date.parse(lunes) - Date.p
 function fbRpeDe_(celda) {
   var id = (String(celda || '').match(/· ID ([\w-]+)/) || [])[1]; if (!id) return null;
   var r = listar_(HOJAS.REGISTRO).filter(function (x) { return x.ID_PLAN === id && x.HECHO === 'Sí'; }).pop();
-  var v = r ? parseFloat(String(r.RPE).replace(',', '.')) : NaN; return isNaN(v) ? null : v;
+  var v = r ? parseFloat(String(r.RPE).replace(',', '.')) : NaN; if (!isNaN(v)) return v;
+  // v0.45 · sin registro pero el día ya pasó: hecho por defecto (Pablo 07/12) → progresa lo mínimo
+  try { var p = listar_(HOJAS.PLAN).filter(function (x) { return x.ID === id; })[0]; if (p && hiValor_(p, hiMapa_(listar_(HOJAS.REGISTRO))) > 0) return 'defecto'; } catch (e) {}
+  return null;
 }
 /** Cierra las progresiones que ya terminaron y devuelve las activas de esta semana (con su semana k = 0…). */
 function fbActivas_(filas, lunes, sim) {
@@ -12964,9 +12989,9 @@ function fbActivas_(filas, lunes, sim) {
     if (row.ESTADO !== 'Activa' || !celdaIso_(row.INICIO)) return;
     var w = fbSemanaDe_(row, lunes), n = parseInt(row.SEMANAS, 10) || 3;
     if (w > n) {
-      var rpe = fbRpeDe_(row['S' + n]), aj = rpe == null ? 'Sin RPE registrado: se repite la base' : rpe <= 7 ? '+5 % (RPE ' + rpe + ')' : rpe <= 8 ? '+2,5 % (RPE ' + rpe + ')' : 'Se mantiene (RPE ' + rpe + ')';
-      if (!sim) actualizarFila_(HOJAS.FUERZA_BASE, row._fila, { ESTADO: 'Completada', COMPLETADA: isoAFecha(celdaIso_(row['SE COMPLETA']) || sumarDias(lunes, -1)), 'RPE REALIZACIÓN': rpe == null ? '' : String(rpe), 'AJUSTE SIGUIENTE': aj, ACTUALIZADO: ahora_() });
-      row.ESTADO = 'Completada'; row['RPE REALIZACIÓN'] = rpe == null ? '' : String(rpe); return;
+      var rpe = fbRpeDe_(row['S' + n]), aj = rpe == null ? 'Sin RPE registrado: se repite la base' : rpe === 'defecto' ? '+2,5 % (hecho por defecto, sin RPE)' : rpe <= 7 ? '+5 % (RPE ' + rpe + ')' : rpe <= 8 ? '+2,5 % (RPE ' + rpe + ')' : 'Se mantiene (RPE ' + rpe + ')';
+      if (!sim) actualizarFila_(HOJAS.FUERZA_BASE, row._fila, { ESTADO: 'Completada', COMPLETADA: isoAFecha(celdaIso_(row['SE COMPLETA']) || sumarDias(lunes, -1)), 'RPE REALIZACIÓN': rpe == null ? '' : rpe === 'defecto' ? 'hecho por defecto' : String(rpe), 'AJUSTE SIGUIENTE': aj, ACTUALIZADO: ahora_() });
+      row.ESTADO = 'Completada'; row['RPE REALIZACIÓN'] = rpe == null ? '' : rpe === 'defecto' ? 'hecho por defecto' : String(rpe); return;
     }
     if (w >= 1) act.push({ row: row, e: FB_POR_[row['CÓDIGO']], k: w - 1, n: n });
   });
@@ -12978,7 +13003,7 @@ function fbBase_(e, filas, vig) {
   if (rm && e.pctRm) rm = Math.round(rm * e.pctRm / 2.5) * 2.5;
   var prev = filas.filter(function (r) { return r['CÓDIGO'] === e.c && r.ESTADO === 'Completada'; }).pop(), ciclo = 1, f = 1;
   if (prev) { ciclo = (parseInt(prev.CICLO, 10) || 1) + 1; var rp = parseFloat(String(prev['RPE REALIZACIÓN']).replace(',', '.'));
-    var b0 = parseFloat(String(prev['RM BASE (kg)']).replace(',', '.')) || 0; if (!isNaN(rp)) f = rp <= 7 ? 1.05 : rp <= 8 ? 1.025 : 1;
+    var b0 = parseFloat(String(prev['RM BASE (kg)']).replace(',', '.')) || 0; if (!isNaN(rp)) f = rp <= 7 ? 1.05 : rp <= 8 ? 1.025 : 1; else if (/defecto/.test(String(prev['RPE REALIZACIÓN']))) f = 1.025;   // v0.45 · hecho sin RPE
     if (b0 && b0 * f > rm) rm = Math.round(b0 * f / 2.5) * 2.5; }
   return { kg: rm, ciclo: ciclo, ajuste: f };
 }
@@ -13359,11 +13384,8 @@ function dsValorFila_(D, r) {
 function dsFilas_(plan, desde, hasta, excluir) {
   return plan.filter(function (r) { var d = celdaIso_(r.FECHA); return d && d >= desde && d <= hasta && !DS_EXCL_.test(String(r.ESTADO || '')) && !/^(MOVILIDAD|CLASE)$/.test(norm(r.ORIGEN).trim()) && !(excluir && excluir(r)); });
 }
-function dsHechoMapa_(reg) {
-  var h = {}, mr = {};
-  (reg || []).forEach(function (r) { var k = r.ID_PLAN; if (!k) return; h[k] = r.HECHO === 'Sí' ? 1 : r.HECHO === 'Parcial' ? 0.5 : 0; var m = dsNum_(r.MIN_REAL, 0); if (h[k] && m > 0) mr[k] = m; });
-  return { h: h, mr: mr };
-}
+/** v0.45 · un solo mapa de «hecho» (registro + regla de Pablo 07/12: lo programado de un día pasado cuenta como hecho). Ver 32_hecho_implicito.gs. */
+function dsHechoMapa_(reg) { return hiMapa_(reg); }
 /** Cobertura de cada componente en una semana. opts: { filas (ya filtradas), reg, cat, mesFilas } */
 function dsCobertura_(lunes, plan, reg, opts) {
   opts = opts || {};
@@ -13381,10 +13403,10 @@ function dsCobertura_(lunes, plan, reg, opts) {
     var esMin = D.medida === 'z2' || D.medida === 'erg', esSuma = esMin || !!D.suma, expo = {}, prog = 0, hecho = 0, fab = 0, fuentes = [];
     filas.forEach(function (r) {
       var x = dsValorFila_(D, r); if (!x.v) return;
-      var f = H.h[r.ID] || 0, vh = esMin && H.mr[r.ID] && f ? Math.min(H.mr[r.ID], x.v * 1.5) : x.v * f, esF = dsEsFab_(r);
+      var f = hiValor_(r, H), vh = esMin && H.mr[r.ID] && f ? Math.min(H.mr[r.ID], x.v * 1.5) : x.v * f, esF = dsEsFab_(r);
       if (esSuma) { prog += x.v; hecho += vh; if (esF) fab += x.v; }
       else { var k = celdaIso_(r.FECHA) + '|' + (norm(r.TURNO) === 'AM' ? 'AM' : 'PM'), e = expo[k] || (expo[k] = { p: 0, h: 0, f: 0 }); e.p = Math.max(e.p, x.v); e.h = Math.max(e.h, vh); if (esF) e.f = Math.max(e.f, x.v); }
-      fuentes.push({ id: r.ID, iso: celdaIso_(r.FECHA), turno: norm(r.TURNO) === 'AM' ? 'AM' : 'PM', titulo: r['TÍTULO'] || r.BLOQUE || '', origen: esF ? 'FABRIK' : norm(r.ORIGEN), v: Math.round(x.v * 100) / 100, nota: x.nota, estado: r.ESTADO, hecho: f });
+      fuentes.push({ id: r.ID, iso: celdaIso_(r.FECHA), turno: norm(r.TURNO) === 'AM' ? 'AM' : 'PM', titulo: r['TÍTULO'] || r.BLOQUE || '', origen: esF ? 'FABRIK' : norm(r.ORIGEN), v: Math.round(x.v * 100) / 100, nota: x.nota, estado: r.ESTADO, hecho: f, implicito: f > 0 && !H.ex[r.ID] });
     });
     if (!esSuma) Object.keys(expo).forEach(function (k) { prog += expo[k].p; hecho += expo[k].h; fab += expo[k].f; });
     var minimo = D.min * (mes ? fracMes : 1) * (D.tier === 'SS' ? rampa : 1), r1 = function (v) { return minimo > 0 ? Math.min(1, v / minimo) : 1; };
@@ -13479,16 +13501,17 @@ function dsSemana_(lunes, plan, reg) {
   return R;
 }
 /** Ciclos S que tocan el mes: avance programado y hecho (semanas con sesión o «Fabrik manda»). */
-function dsCiclosMes_(per, reg) {
+function dsCiclosMes_(per, reg, plan) {
   var filas = []; try { filas = csFilas_(true); } catch (e) {}
-  var H = dsHechoMapa_(reg), hoy = hoyIso_(), n = 0, p = 0, h = 0;
+  var H = dsHechoMapa_(reg), hoy = hoyIso_(), n = 0, p = 0, h = 0, porId = {};
+  (plan || []).forEach(function (r) { porId[r.ID] = r; });
   filas.forEach(function (r) {
     var ini = celdaIso_(r.INICIO), w = parseInt(r.SEMANAS, 10) || 3; if (!ini || r.ESTADO === 'Cancelada') return;
     for (var k = 0; k < w; k++) {
       var l = sumarDias(ini, 7 * k); if (l < lunesDe_(per.desde) || l > per.hasta) continue;
       n++; var s = String(r['S' + (k + 1)] || ''), id = (s.match(/ID ([\w-]+)/) || [])[1];
       if (/^(Plan|Fabrik manda|Fuerza base manda)/.test(s)) p++;
-      if (id && H.h[id]) h += H.h[id]; else if (/^(Fabrik manda|Fuerza base manda)/.test(s) && sumarDias(l, 6) < hoy) h++;
+      if (id && (H.ex[id] || porId[id])) h += porId[id] ? hiValor_(porId[id], H) : H.h[id]; else if (/^(Fabrik manda|Fuerza base manda)/.test(s) && sumarDias(l, 6) < hoy) h++;
     }
   });
   return n ? { n: n, prog: p / n, hecho: h / n } : null;
@@ -13513,7 +13536,7 @@ function dsMes_(iso, plan, reg) {
   if (l < per.desde) l = sumarDias(l, 7);
   for (; l <= hasta && l <= per.hasta; l = sumarDias(l, 7)) { var R = dsResumen_(dsCobertura_(l, plan, reg, { cat: cat }), null, l); sem.push({ lunes: l, prog: R.ss.prog, hecho: R.ss.hecho }); }
   var media = function (k) { return sem.length ? sem.reduce(function (a, x) { return a + x[k]; }, 0) / sem.length : 0; };
-  var C = dsCiclosMes_(per, reg), K = dsKpiMes_(per), partes = [{ w: 0.6, p: media('prog'), h: media('hecho'), n: 'SS semanal' }];
+  var C = dsCiclosMes_(per, reg, plan), K = dsKpiMes_(per), partes = [{ w: 0.6, p: media('prog'), h: media('hecho'), n: 'SS semanal' }];
   if (C) partes.push({ w: 0.25, p: C.prog, h: C.hecho, n: 'ciclos S' });
   if (K) partes.push({ w: 0.15, p: K.v, h: K.v, n: 'KPIs' });
   var W = partes.reduce(function (a, x) { return a + x.w; }, 0), suma = function (k) { return partes.reduce(function (a, x) { return a + x.w * x[k]; }, 0) / W; };
@@ -14162,8 +14185,10 @@ function focoSemana_(lunes) {
     var vig = {}; try { vig = marcasVigentes_(listar_(HOJAS.MARCAS)); } catch (e) {}
     var ciclos = []; try { ciclos = csFilas_(true).filter(function (r) { return r.ESTADO === 'Activa' && celdaIso_(r.INICIO) <= lunes && celdaIso_(r['SE COMPLETA']) >= lunes; }); } catch (e) {}
     var cfg = {}; try { cfg = leerConfig_(); } catch (e) {}
+    var MES = null; try { MES = dsMesComp_(lunes); } catch (eM) { Logger.log('Radar mes: ' + eM); }   // v0.45 · acumulado del mes (vista «Mes» del radar)
     var items = focoCarencias_().map(function (c) {
       var mis = comps.filter(function (x) { return c.est.indexOf(x.est) >= 0; });
+      var misMes = MES ? MES.comps.filter(function (x) { return c.est.indexOf(x.est) >= 0; }) : [];
       var ids = mis.map(function (x) { return x.id; }), cic = ciclos.filter(function (r) { return ids.indexOf(String(r['CÓDIGO'])) >= 0; })[0];
       var hoy = c.hoy;
       if (c.marca) { var kg = 0; try { kg = rmVigente_(c.marca, vig); } catch (e) {} if (kg) hoy = kg + ' kg' + (hoy && !/^\d/.test(hoy) ? ' · ' + hoy : ''); }
@@ -14174,7 +14199,9 @@ function focoSemana_(lunes) {
       var dias = []; mis.forEach(function (x) { focoDias_(x.fuentes).forEach(function (d) { if (dias.indexOf(d) < 0) dias.push(d); }); });
       var ciclo = '';
       if (cic) { var n = parseInt(cic.SEMANAS, 10) || 3, w = Math.round((Date.parse(lunes) - Date.parse(celdaIso_(cic.INICIO))) / 6048e5) + 1; ciclo = 'Ciclo S · semana ' + Math.min(w, n) + ' de ' + n + (cic.VARIABLE ? ' · sube: ' + cic.VARIABLE : ''); }
-      return { tier: c.tier, carencia: c.carencia, corto: c.corto || '', orden: c.orden, hoy: hoy, o27: c.o27, o28: c.o28, atacada: como.length > 0 || !!cic, pct: media('pProg'), hecho: media('pHecho'),
+      var mes = misMes.length ? misMes.reduce(function (a, x) { return a + x.p; }, 0) / misMes.length : 0;
+      return { tier: c.tier, carencia: c.carencia, corto: c.corto || '', orden: c.orden, hoy: hoy, o27: c.o27, o28: c.o28, atacada: como.length > 0 || !!cic, pct: media('pProg'), hecho: media('pHecho'), mes: mes,
+        mesDetalle: misMes.map(function (x) { return x.comp + ' ' + focoNum_(x.hecho) + '/' + focoNum_(x.objetivo) + ' ' + x.ud; }),
         semaforo: sem, dias: dias, como: como, falta: falta, ciclo: ciclo, sinDosis: !mis.length };
     });
     var tiers = ['SS', 'S', 'A'].map(function (t) {
@@ -14187,7 +14214,8 @@ function focoSemana_(lunes) {
     var metas = [];
     if (cfg.objetivo_2km) metas.push('2 km < ' + cfg.objetivo_2km); if (cfg.objetivo_10km) metas.push('10 km < ' + cfg.objetivo_10km); if (cfg.objetivo_hyrox_pro) metas.push('HYROX Pro ≤ ' + cfg.objetivo_hyrox_pro);
     return { lunes: lunes, ss: D ? { prog: D.ss.prog, hecho: D.ss.hecho } : null, s: D ? D.s.prog : null, a: D ? D.a.prog : null, tiers: tiers, pendientes: pend, metasCarrera: metas,
-      radar: focoRadar_(items), editable: HOJAS.CARENCIAS };
+      radar: focoRadar_(items), editable: HOJAS.CARENCIAS,
+      mes: MES ? { etiqueta: MES.etiqueta, desde: MES.desde, hasta: MES.hasta, semanas: MES.semanas, semanasMes: MES.semanasMes, hasta_dia: MES.tope } : null };
   });
 }
 
@@ -14226,7 +14254,7 @@ function focoRadar_(items, max) {
   var A = pri('A').sort(function (a, b) { return (b.atacada ? 1 : 0) - (a.atacada ? 1 : 0) || (a.orden || 0) - (b.orden || 0); });
   var todos = pri('SS').concat(pri('S'), A), usados = todos.slice(0, max);
   return { max: max, omitidas: Math.max(0, todos.length - usados.length), sinMedir: (items || []).length - conDosis.length,
-    ejes: usados.map(function (x) { return { tier: x.tier, n: x.carencia, corto: focoCorto_(x.carencia, x.corto), prog: por(x.pct), hecho: por(x.hecho), sem: x.semaforo || '' }; }) };
+    ejes: usados.map(function (x) { return { tier: x.tier, n: x.carencia, corto: focoCorto_(x.carencia, x.corto), prog: por(x.pct), hecho: por(x.hecho), mes: por(x.mes), mesTxt: (x.mesDetalle || []).join(' · '), sem: x.semaforo || '' }; }) };
 }
 
 /** ¿Tiene Apps Script el gráfico de radar? (Charts.ChartType.RADAR no figura en todas las versiones: si falta, INICIO pinta la tabla con barras.) */
@@ -14240,7 +14268,7 @@ function focoRadarPintar_(sh, filas, filaGraf) {
   try { sh.getCharts().forEach(function (c) { sh.removeChart(c); }); } catch (e) {}
   if (!filaGraf || !focoRadarSoporta_()) return 'tabla';
   var ch = sh.newChart().setChartType(Charts.ChartType.RADAR).addRange(sh.getRange(r0, 2, n, 1)).addRange(sh.getRange(r0, 4, n, 2))
-    .setOption('title', 'Carencias · % de dosis programada (naranja) y hecha (verde)').setOption('colors', ['#ff7a1a', '#3fb950']).setOption('legend', { position: 'bottom' })
+    .setOption('title', 'Carencias · semana: % de dosis programada (naranja) · mes: % de dosis hecha hasta ayer (verde)').setOption('colors', ['#ff7a1a', '#3fb950']).setOption('legend', { position: 'bottom' })
     .setOption('width', 560).setOption('height', 380).setPosition(filaGraf, 1, 0, 0).build();
   sh.insertChart(ch);
   return 'radar';
@@ -15144,3 +15172,385 @@ function gabiClavesVigentes_(rteFilas, clave) {
   Object.keys(vig).forEach(function (k) { var m = porFila[vig[k].fila]; if (m && celdaIso_(m.FECHA) && !/SIN FECHA DE LOGRO/.test(norm(m.NOTAS))) out[clave(m.MOVIMIENTO, celdaIso_(m.FECHA), m.VALOR)] = 1; });
   return out;
 }
+// ===================== v0.45 · HECHO POR DEFECTO (Pablo, 07/12/2026) =====================
+/*
+ * «Que no registre el resultado de un bloque no quiere decir que no se haya hecho. Por defecto, si pasa el día y no se indica otra cosa,
+ *  todos los bloques se han llevado a cabo. Si no fuese así, lo marcaré como no hecho o pendiente.»
+ *
+ * Regla central de «hecho» (la usan la dosis/% SS, el radar, INICIO, el resumen semanal, el aprendizaje, la fuerza base y los ciclos S):
+ *  · Registro explícito (APP · REGISTRO) manda: Sí = 1 · Parcial = 0,5 · No = 0.
+ *  · Sin registro, un bloque cuenta como HECHO (implícito) si:
+ *      – su fecha ya pasó (día < hoy, hora de Madrid),
+ *      – está PROGRAMADO (no BORRADOR, ni CANCELADO, NO HACER, OCULTO, SUSTITUIDO, SIN HUECO, PROPUESTA…),
+ *      – no es la clase que preparas (ORIGEN CLASE),
+ *      – y no se envió al banco de pendientes (APP · BANCO PENDIENTES con ese ID_PLAN y esa fecha original).
+ *  · «No hecho» y «Pendiente» desde la app dejan el bloque en NO HACER (con o sin banco): fuera del cómputo.
+ * Repo público: aquí no hay datos personales; todo se lee del Sheet.
+ */
+var HI_VIVO_ = /^(PROGRAMADO)?$/;
+/** Bloques enviados al banco de pendientes: { 'ID|yyyy-mm-dd': 1, 'ID|': 1 } (sin fecha original = cualquier fecha). */
+function hiBanco_() {
+  var o = {};
+  try {
+    if (!miLibro_().getSheetByName(HOJAS.PENDIENTES)) return o;
+    listar_(HOJAS.PENDIENTES).forEach(function (p) { if (p.ID_PLAN) o[String(p.ID_PLAN) + '|' + (celdaIso_(p['FECHA ORIGINAL']) || '')] = 1; });
+  } catch (e) {}
+  return o;
+}
+/** Mapa de hecho: h (valor explícito por ID_PLAN), mr (minutos reales), ex (hay registro), banco y hoy. */
+function hiMapa_(reg, opts) {
+  opts = opts || {};
+  var h = {}, mr = {}, ex = {};
+  (reg || []).forEach(function (r) {
+    var k = r.ID_PLAN; if (!k) return;
+    var v = r.HECHO === 'Sí' ? 1 : r.HECHO === 'Parcial' ? 0.5 : r.HECHO === 'No' ? 0 : null;
+    if (v == null) return;   // fila sin «HECHO» (solo RPE o notas): no cambia nada, manda la regla por defecto
+    h[k] = v; ex[k] = 1;
+    var m = dsNum_(r.MIN_REAL, 0); if (v && m > 0) mr[k] = m;
+  });
+  return { h: h, mr: mr, ex: ex, banco: opts.banco || hiBanco_(), hoy: opts.hoy || hoyIso_() };
+}
+/** ¿Cuenta como hecho por defecto (sin registro)? */
+function hiImplicito_(r, H) {
+  if (!r || !r.ID || H.ex[r.ID]) return false;
+  var d = celdaIso_(r.FECHA); if (!d || d >= H.hoy) return false;
+  if (!HI_VIVO_.test(String(r.ESTADO || '').trim().toUpperCase())) return false;
+  if (norm(r.ORIGEN).trim() === 'CLASE') return false;
+  if (H.banco[r.ID + '|' + d] || H.banco[r.ID + '|']) return false;
+  return true;
+}
+/** Valor de hecho de una fila del plan (0–1): registro explícito o, si no hay, la regla por defecto. */
+function hiValor_(r, H) {
+  if (!r) return 0;
+  if (H.ex[r.ID]) return H.h[r.ID] || 0;
+  return hiImplicito_(r, H) ? 1 : 0;
+}
+/** Estado de hecho para mostrar: 'Sí' | 'Parcial' | 'No' | 'Sí (por defecto)' | '' (futuro, borrador o fuera). */
+function hiEstado_(r, H) {
+  if (H.ex[r.ID]) return H.h[r.ID] === 1 ? 'Sí' : H.h[r.ID] === 0.5 ? 'Parcial' : 'No';
+  return hiImplicito_(r, H) ? 'Sí (por defecto)' : '';
+}
+/** Cómodo para quien lee REGISTRO y PLAN por su cuenta: { ID: 1 } con lo hecho (explícito Sí/Parcial o por defecto). */
+function hiHechosIds_(plan, reg) {
+  var H = hiMapa_(reg || listar_(HOJAS.REGISTRO)), o = {};
+  (plan || listar_(HOJAS.PLAN)).forEach(function (r) { if (hiValor_(r, H) > 0) o[r.ID] = 1; });
+  return o;
+}
+// ===================== v0.45 · RADAR «SEMANA · MES» Y VISTA «CICLO Y CARENCIAS» (Pablo, 07/12/2026) =====================
+/*
+ * 1 · Radar del mes: lo que llevamos en el mes en curso, por componente de dosis (MOTOR · DOSIS):
+ *       hecho en el mes (registro o, sin registro, lo programado de los días pasados: 32_hecho_implicito.gs)
+ *       frente a la dosis mensual = dosis semanal × semanas transcurridas del mes (hasta ayer), tope 100 %.
+ *     Los componentes mensuales (DU + WB, sandbag…) se comparan con su mínimo del mes × la fracción del mes transcurrida.
+ * 2 · «Ciclo y carencias» (sustituye a la vista de «% cobertura», que Pablo retira: «el porcentaje de cobertura no tiene sentido»):
+ *     a) progresiones en curso: ciclos S (MOTOR · CICLOS S), fuerza base (MOTOR · FUERZA BASE) y el bloque S de la cadena pie-cadera
+ *        (M73): semana actual / total, qué toca esta semana, cuánto queda y qué se pretende programar después;
+ *     b) qué estímulos cubre Fabrik esta semana con margen (lógica de dosis de 23_dosis.gs);
+ *     c) lo que no cubre ni Fabrik ni los extras: última vez que se trabajó (con la regla del hecho por defecto) y cuándo se prevé.
+ * Repo público: sin datos personales; todo sale del Sheet y del libro Motor.
+ */
+
+// ---------- 1 · acumulado del mes ----------
+function dsMesComp_(lunes, plan, reg) {
+  lunes = lunesDe_(lunes || hoyIso_()); plan = plan || listar_(HOJAS.PLAN); reg = reg || listar_(HOJAS.REGISTRO);
+  var per = periodoMes_(lunes), hoy = hoyIso_(), cat = dsCatalogo_();
+  var tope = sumarDias(hoy, -1); if (tope > per.hasta) tope = per.hasta;
+  var diasMes = Math.round((Date.parse(per.hasta) - Date.parse(per.desde)) / 864e5) + 1;
+  var dias = tope < per.desde ? 0 : Math.round((Date.parse(tope) - Date.parse(per.desde)) / 864e5) + 1;
+  var acc = {}, orden = [];
+  cat.forEach(function (D) { acc[D.id] = { c: null, hecho: 0, objetivo: 0 }; orden.push(D.id); });
+  for (var l = lunesDe_(per.desde); dias > 0 && l <= tope; l = sumarDias(l, 7)) {
+    var fr = Math.max(0, Math.min(7, Math.round((Date.parse(tope) - Date.parse(l)) / 864e5) + 1)) / 7;
+    dsCobertura_(l, plan, reg, { cat: cat }).forEach(function (c) {
+      var a = acc[c.id] || (acc[c.id] = { c: null, hecho: 0, objetivo: 0 }); a.c = c;
+      if (c.per === 'Mes') a.hecho = c.hecho;           // la semana trae ya todo el mes hasta su domingo
+      else { a.hecho += c.hecho; a.objetivo += c.min * fr; }
+    });
+  }
+  var r2 = function (v) { return Math.round(v * 100) / 100; };
+  var comps = orden.map(function (id) {
+    var a = acc[id], c = a.c, D = cat.filter(function (x) { return x.id === id; })[0]; if (!D) return null;
+    var objetivo = D.per === 'Mes' ? D.min * dias / diasMes : a.objetivo;
+    return { id: id, tier: D.tier, est: D.est, comp: D.comp, ud: D.ud, per: D.per, hecho: r2(a.hecho), objetivo: r2(objetivo), p: objetivo > 0 ? Math.min(1, a.hecho / objetivo) : 0 };
+  }).filter(Boolean);
+  return { etiqueta: per.etiqueta, desde: per.desde, hasta: per.hasta, tope: tope, dias: dias, semanas: Math.round(dias / 7 * 10) / 10, semanasMes: Math.round(diasMes / 7), comps: comps };
+}
+
+// ---------- 2 · ciclo y carencias ----------
+function ccDia_(iso) { return iso ? DIAS_CORTO_[(new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7].toLowerCase() + ' ' + isoAFecha(iso).slice(0, 5) : ''; }
+/** «dd/mm» → ISO con el año más cercano a la fecha de referencia (cruza bien diciembre → enero). */
+function ccDdmm_(d, m, ref) {
+  var y = +String(ref || hoyIso_()).slice(0, 4), rm = +String(ref || hoyIso_()).slice(5, 7);
+  if (m < rm - 6) y++; else if (m > rm + 6) y--;
+  return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2);
+}
+/** Un paso (celda S1/S2/S3) de una progresión: fecha, ID del bloque, hecho y si está en espera. */
+function ccPaso_(txt, k, row, porId, H, hoy) {
+  var t = String(txt || '').trim(), ref = celdaIso_(row.INICIO) || hoy;
+  var id = (t.match(/\bID ([\w-]+)/) || t.match(/\(([a-z]{1,3}\d{5,7}|[0-9a-f]{8})\)/i) || [])[1] || '', r = id ? porId[id] : null;
+  var sem = t.match(/Semana (?:del )?(\d{1,2})\/(\d{1,2})/i), fc = t.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/), f1 = t.match(/(\d{1,2})\/(\d{1,2})(?![\d\/])/);
+  var iso = r ? celdaIso_(r.FECHA) : sem ? ccDdmm_(+sem[1], +sem[2], ref) : fc ? fechaIso(fc[0]) : f1 ? ccDdmm_(+f1[1], +f1[2], ref) : '';
+  if (!t && celdaIso_(row.INICIO)) iso = sumarDias(lunesDe_(celdaIso_(row.INICIO)), 7 * k);   // celda vacía: la semana que le toca por calendario
+  var espera = !iso && /no cabe|tras la operaci|permiso|en espera|pausa/i.test(t);
+  var fabrik = /Fabrik manda/i.test(t);
+  var hecho = /^hech/i.test(t) || (r && hiValor_(r, H) > 0) || (!r && iso && iso < hoy && /^(Fabrik manda|Plan)/i.test(t));
+  return { k: k, txt: t, id: id, iso: iso, lunes: iso ? lunesDe_(iso) : '', espera: espera, hecho: !!hecho, fabrik: fabrik, bloque: r ? (r['TÍTULO'] || r.BLOQUE || '') : '' };
+}
+/** Progresión (fila de CICLOS S o FUERZA BASE) vista desde una semana. */
+function ccProgresion_(row, tipo, lunes, porId, H, hoy) {
+  var n = Math.max(1, parseInt(row.SEMANAS, 10) || 3), pasos = [];
+  for (var k = 0; k < n; k++) pasos.push(ccPaso_(row['S' + (k + 1)], k, row, porId, H, hoy));
+  var act = pasos.filter(function (p) { return p.lunes === lunes; })[0] || null;
+  var hechos = pasos.filter(function (p) { return p.hecho; }).length;
+  var desde = act ? act.k + 1 : pasos.reduce(function (m, p) { return p.hecho || (p.lunes && p.lunes < lunes) ? Math.max(m, p.k + 1) : m; }, 0);
+  var resto = pasos.slice(desde).filter(function (p) { return !p.hecho; });
+  var cuando = function (p) { return 'S' + (p.k + 1) + ': ' + (p.espera ? 'en espera (' + p.txt.replace(/^(No cabe[^:]*:\s*)/i, '').slice(0, 70) + ')' : p.lunes ? 'semana del ' + isoAFecha(p.lunes).slice(0, 5) : 'sin fecha'); };
+  var sig = pasos.filter(function (p) { return !p.hecho && p.lunes && p.lunes > lunes; })[0];
+  var nombre = String(row['ESTÍMULO'] || row.EJERCICIO || row['CÓDIGO'] || '').trim();
+  var esta = act ? String(row['SEMANA ' + (act.k + 1)] || '').trim() : '';
+  var ultimo = pasos.filter(function (p) { return p.lunes; }).map(function (p) { return p.lunes; }).sort().pop() || '';
+  return {
+    tipo: tipo, nombre: nombre, corto: nombre.split(/\s+[·(]/)[0], codigo: String(row['CÓDIGO'] || ''), familia: String(row.FAMILIA || row['PATRÓN'] || ''),
+    semana: act ? act.k + 1 : 0, total: n, hechas: hechos,
+    estaSemana: act ? { paso: 'S' + (act.k + 1) + ' de ' + n, que: esta, estado: act.txt, fabrik: act.fabrik, dia: act.iso ? ccDia_(act.iso) : '', hecho: act.hecho, bloque: act.bloque }
+      : { paso: 'Sin sesión esta semana', que: sig ? 'Toca la S' + (sig.k + 1) + ' la semana del ' + isoAFecha(sig.lunes).slice(0, 5) + '.' : (resto.some(function (p) { return p.espera; }) ? 'En espera: ' + resto.filter(function (p) { return p.espera; }).map(cuando).join(' · ') : 'Hecho todo lo previsto.'), estado: '', fabrik: false, dia: '', hecho: false, bloque: '' },
+    quedan: resto.length, quedanTxt: resto.length ? resto.map(cuando).join(' · ') : 'Nada: se completa esta semana',
+    completa: resto.some(function (p) { return p.espera; }) ? 'pendiente de permiso (modo operación)' : ultimo ? 'semana del ' + isoAFecha(ultimo).slice(0, 5) : '',
+    variable: String(row.VARIABLE || row.CICLO && ('ciclo ' + row.CICLO) || ''), kpi: String(row['KPI DE CIERRE'] || ''), motivo: String(row.MOTIVO || ''), despues: ''
+  };
+}
+/** ¿Sigue viva la progresión en esta semana (o en las siguientes)? */
+function ccViva_(row, P, lunes) {
+  var e = String(row.ESTADO || '').trim();
+  if (/^(Completada|Cancelada)$/i.test(e)) return false;
+  if (e && !/^(Activa|En pausa)$/i.test(e)) return false;
+  return !!P.semana || P.quedan > 0;
+}
+/** Componentes de dosis (MOTOR · DOSIS) que mueve una progresión: por código (CICLOS_S_ o códigos del catálogo). */
+function ccCompsDe_(codigo, cat) {
+  var cs = CS_POR_[codigo]; if (cs) return [cs.id];
+  var c = String(codigo || '').toUpperCase();
+  return cat.filter(function (D) { return D.tier !== 'SS' && D.codsL.indexOf(c) >= 0; }).map(function (D) { return D.id; });
+}
+
+/**
+ * Vista «Ciclo y carencias» de una semana:
+ * { lunes, fase, op, progresiones: [...], candidatos: [...], tiers: [{ tier, titulo, fabrik: [...], extras: [...], sinCubrir: [...] }] }
+ */
+function cicloCarencias_(lunes) {
+  lunes = lunesDe_(lunes || hoyIso_());
+  return conMemo_(function () {
+    var plan = listar_(HOJAS.PLAN), reg = listar_(HOJAS.REGISTRO), hoy = hoyIso_(), H = hiMapa_(reg), cat = dsCatalogo_(), fin = sumarDias(lunes, 6);
+    var porId = {}; plan.forEach(function (r) { porId[r.ID] = r; });
+    var cob = dsCobertura_(lunes, plan, reg, { cat: cat }), cobPor = {}; cob.forEach(function (c) { cobPor[c.id] = c; });
+    // a) progresiones
+    var prog = [], activos = {};
+    csFilas_(true).forEach(function (row) {
+      var P = ccProgresion_(row, 'Ciclo S', lunes, porId, H, hoy); if (!ccViva_(row, P, lunes)) return;
+      P.comps = ccCompsDe_(row['CÓDIGO'], cat); P.comps.forEach(function (id) { activos[id] = 1; });
+      if (/^M73$/i.test(P.codigo)) P.tipo = 'Bloque S · cadena pie-cadera';
+      prog.push(P);
+    });
+    try { fbFilas_(true).forEach(function (row) {
+      var P = ccProgresion_(row, 'Fuerza base', lunes, porId, H, hoy); if (!ccViva_(row, P, lunes)) return;
+      P.despues = 'Ciclo ' + ((parseInt(row.CICLO, 10) || 1) + 1) + ' de ' + (row.EJERCICIO || 'este ejercicio').toLowerCase() + ' con la base ajustada por el RPE del último paso (+2,5–5 %), o el siguiente patrón de fuerza que lleve 10–15 días sin tocarse.';
+      prog.push(P);
+    }); } catch (eF) { Logger.log('Ciclo · fuerza base: ' + eF); }
+    // bloque S cadena pie-cadera (M73): si no está como fila de ciclo, se enseña su dosis semanal
+    if (!prog.some(function (p) { return /^M73$/i.test(p.codigo); }) && cobPor['S-GMED']) {
+      var g = cobPor['S-GMED'];
+      prog.push({ tipo: 'Bloque S · cadena pie-cadera', nombre: 'Cadena pie-cadera (glúteo medio, cadera, tobillo-rodilla)', corto: 'Cadena pie-cadera', codigo: 'M73', semana: 0, total: 0, hechas: 0,
+        estaSemana: { paso: 'Bloque semanal (' + g.minBase + ' por semana)', que: g.fuentes.length ? g.fuentes.map(function (f) { return ccDia_(f.iso) + ' «' + f.titulo + '»'; }).join(' · ') : 'Sin bloque esta semana', estado: '', fabrik: false, dia: '', hecho: false, bloque: '' },
+        quedan: 0, quedanTxt: 'Bloque fijo cada semana', completa: '', variable: '', kpi: '', motivo: '', despues: 'Se mantiene 2 por semana hasta la operación; después, con permiso, pasa a progresión con carga.', comps: ['S-GMED'] });
+      activos['S-GMED'] = 1;
+    }
+    // candidatos para después (ciclos S por prioridad de carencia, sin los activos ni lo que ya cubre Fabrik)
+    var vig = {}, cfg = {}; try { vig = marcasVigentes_(listar_(HOJAS.MARCAS)); } catch (e) {} try { cfg = leerConfig_(); } catch (e) {}
+    var catPor = {}; cat.forEach(function (D) { catPor[D.id] = D; });
+    var cand = CICLOS_S_.filter(function (x) { return catPor[x.id] && !activos[x.id]; }).map(function (x) {
+      var pr = dsPrioridad_(catPor[x.id], lunes, plan, reg, vig, cfg, cobPor[x.id]);
+      return { id: x.id, nombre: x.n, p: pr.p, dias: pr.dias, ult: pr.ult, fabCubre: pr.fabCubre, kpi: x.kpi, variable: x['var'],
+        txt: x.n + ' · ' + (pr.dias >= 35 ? 'más de 5 semanas' : pr.dias + ' días') + ' sin estímulo de calidad' + (pr.fb.f ? ' · tu feedback pide trabajarlo' : '') + (pr.fabCubre ? ' · Fabrik lo cubre esta semana' : '') };
+    }).sort(function (a, b) { return (a.fabCubre ? 1 : 0) - (b.fabCubre ? 1 : 0) || b.p - a.p; });
+    var ic = 0;
+    prog.filter(function (p) { return p.tipo === 'Ciclo S' && !p.despues; }).sort(function (a, b) { return a.quedan - b.quedan; }).forEach(function (p) {
+      var c = cand[ic++]; p.despues = c ? 'Siguiente ciclo S por carencia: ' + c.txt + '.' : 'Se decide al cerrar el ciclo con el KPI.';
+    });
+    prog.forEach(function (p) { if (/cadena/i.test(p.tipo) && !p.despues) p.despues = 'Tras la operación, con permiso de esfuerzo: progresión con carga (rampa 60 → 80 → 100 %).'; });
+    // b) y c) por tier
+    var desde = sumarDias(hoy, -120), pasadas = dsFilas_(plan, desde, sumarDias(hoy, -1)), futuras = dsFilas_(plan, hoy, sumarDias(hoy, 42));
+    var ultimaDe = function (D) {
+      var best = null; pasadas.forEach(function (r) { var x = dsValorFila_(D, r); if (!(x.v > 0) || hiValor_(r, H) <= 0) return; var d = celdaIso_(r.FECHA); if (!best || d > best.iso) best = { iso: d, titulo: r['TÍTULO'] || r.BLOQUE || '', implicito: !H.ex[r.ID], fabrik: dsEsFab_(r) }; });
+      return best;
+    };
+    var previstaDe = function (D) {
+      var best = null; futuras.forEach(function (r) { var x = dsValorFila_(D, r); if (!(x.v > 0)) return; var d = celdaIso_(r.FECHA); if (!best || d < best.iso) best = { iso: d, titulo: r['TÍTULO'] || r.BLOQUE || '', borrador: r.ESTADO === 'BORRADOR', fabrik: dsEsFab_(r) }; });
+      return best;
+    };
+    var sigL = sumarDias(lunes, 7), per = periodoMes_(lunes);
+    var fuenteTxt = function (f) { return ccDia_(f.iso) + ' ' + f.turno + ' · «' + f.titulo + '»' + (f.nota ? ' (' + f.nota + ')' : ''); };
+    var tiers = ['SS', 'S', 'A'].map(function (t) {
+      var L = cob.filter(function (c) { return c.tier === t; }), fabrik = [], extras = [], sin = [];
+      L.forEach(function (c) {
+        var base = { id: c.id, est: c.est, comp: c.comp, ud: c.ud, per: c.per, min: c.min, prog: c.prog, fab: c.fab };
+        if (c.pFab >= 1) { fabrik.push(Object.assign(base, { como: c.fuentes.filter(function (f) { return f.origen === 'FABRIK' && f.v > 0; }).map(fuenteTxt) })); return; }
+        if (c.pProg >= 1) { extras.push(Object.assign(base, { como: c.fuentes.filter(function (f) { return f.v > 0; }).map(function (f) { return (f.origen === 'FABRIK' ? 'Fabrik · ' : '') + fuenteTxt(f); }) })); return; }
+        var u = ultimaDe(c.D), pv = previstaDe(c.D), cnd = cand.filter(function (x) { return x.id === c.id; })[0], prevista;
+        if (pv && pv.iso <= fin) prevista = 'Esta semana: ' + ccDia_(pv.iso) + ' «' + pv.titulo + '»' + (pv.borrador ? ' (borrador)' : '') + ' — no llega a la dosis mínima';
+        else if (pv) prevista = 'Programado: ' + ccDia_(pv.iso) + ' «' + pv.titulo + '»' + (pv.borrador ? ' (borrador)' : '') + (pv.fabrik ? ' (Fabrik)' : '');
+        else if (t === 'SS') prevista = 'Se añade al «Cargar extras» de la semana del ' + isoAFecha(sigL).slice(0, 5) + ' (lo SS va al 100 % cada semana).';
+        else if (activos[c.id]) prevista = 'Lo lleva un ciclo en curso: ver arriba.';
+        else if (cnd) prevista = 'Candidato a ciclo S (puesto ' + (cand.indexOf(cnd) + 1) + ' por carencia): se abre cuando cierre un ciclo en curso.';
+        else if (c.per === 'Mes') prevista = 'Dosis mensual: entra en las próximas semanas de ' + per.etiqueta + ' según prioridad.';
+        else prevista = t === 'A' ? 'Accesorio del pool cuando haya hueco (máx. 3 por semana; primero lo que más tiempo lleva sin salir).' : 'Por prioridad de carencia en el próximo «Cargar extras» (semana del ' + isoAFecha(sigL).slice(0, 5) + ').';
+        sin.push(Object.assign(base, { parcial: c.prog > 0, como: c.fuentes.filter(function (f) { return f.v > 0; }).map(fuenteTxt),
+          ultima: u ? ccDia_(u.iso) + ' · «' + u.titulo + '»' + (u.fabrik ? ' (Fabrik)' : '') + (u.implicito ? ' · hecho por defecto' : '') : 'Sin estímulo en los últimos 4 meses', ultimaIso: u ? u.iso : '', prevista: prevista }));
+      });
+      return { tier: t, titulo: FOCO_TIER_[t] || t, fabrik: fabrik, extras: extras, sinCubrir: sin };
+    });
+    var fase = '', op = ''; try { fase = inicioFaseCiclo_(lunes); } catch (e) {} try { op = inicioFaseOp_(lunes); } catch (e) {}
+    return { lunes: lunes, hoy: hoy, fase: fase, op: op, progresiones: prog, candidatos: cand.slice(0, 4).map(function (c) { return c.txt; }), tiers: tiers };
+  });
+}
+// ===================== v0.45 · RELACIÓN «Training Coverage» (pestaña carrera) ↔ APP · CARRERA (Pablo, 07/12/2026) =====================
+/*
+ * Qué estaba roto (leído en el Sheet el 07/12):
+ *  1 · La pestaña «carrera» (plan de 14 semanas) tiene «MIS DATOS · rellenar», «SENSACIONES · rellenar» y «Siguiente revisión», pero
+ *      nada las rellenaba: todas en «PENDIENTE DE DATOS», también la calidad del 13/11 que sí está en APP · CARRERA (Garmin).
+ *  2 · Las carreras de Garmin/Strava entraban en APP · CARRERA sin SESIÓN y sin feedback; el RPE y el resultado que apuntas en el bloque
+ *      (APP · REGISTRO) no se cruzaban con su fila de carrera, así que el ajuste de la semana siguiente (ajusteCarrera_) veía siempre
+ *      «falta tu feedback» y repetía la dosis.
+ *  3 · Una carrera registrada desde la app sin TIPO quedaba fuera del análisis y del ajuste (todo se filtra por TIPO).
+ *  4 · guardarCarrera_ emparejaba con la fila de Garmin por el TEXTO de la fecha («4/12/2026» ≠ «04/12/2026»): podía duplicar.
+ * Arreglo: carreraEnriquecer_ (SESIÓN, TIPO y feedback del registro, sin escribir) para el análisis y el ajuste; guardarCarrera_ y
+ * Garmin/Strava rellenan SESIÓN/TIPO desde el bloque; y carreraVolcarPlan_ escribe en la pestaña «carrera» los datos, sensaciones y
+ * la revisión de cada sesión (solo celdas vacías, «PENDIENTE DE DATOS» o escritas antes por la app, marcadas con 📲).
+ * Las sesiones de carrera del plan que pasaron sin registro cuentan como hechas (regla del 07/12) y se apuntan como tales.
+ */
+var CAR_MARCA_ = '📲 ';
+/** Tipo de carrera de un bloque del plan (mismo criterio que Garmin/Strava). */
+function carTipoDe_(p) { try { return v29TipoCarrera_(p); } catch (e) { return ''; } }
+/** Filas de APP · CARRERA con SESIÓN, TIPO y feedback completados desde el bloque del plan y su registro (no escribe nada). */
+function carreraEnriquecer_(filas, plan, reg) {
+  var porId = {}, regPor = {};
+  try { (plan || listar_(HOJAS.PLAN)).forEach(function (r) { porId[r.ID] = r; }); } catch (e) {}
+  try { (reg || listar_(HOJAS.REGISTRO)).forEach(function (x) { if (x.ID_PLAN) regPor[x.ID_PLAN + '|' + celdaIso_(x.FECHA)] = x; }); } catch (e) {}
+  return (filas || []).map(function (r) {
+    var o = Object.assign({}, r), p = porId[r.ID_PLAN], g = r.ID_PLAN ? regPor[r.ID_PLAN + '|' + celdaIso_(r.FECHA)] || null : null;
+    if (p && !String(o['SESIÓN'] || '').trim()) o['SESIÓN'] = p['TÍTULO'] || p.BLOQUE || '';
+    if (p && !String(o.TIPO || '').trim()) o.TIPO = carTipoDe_(p);
+    if (g) {
+      if (!String(o.RPE || '').trim() && String(g.RPE || '').trim()) o.RPE = g.RPE;
+      if (!String(o.MARGEN || '').trim() && /^No sali/i.test(g.RESULTADO || '')) o.MARGEN = 'Me pasé (No salió)';
+      if (!String(o['PARCIALES CUMPLIDOS'] || '').trim() && /^(No sali|A medias)/i.test(g.RESULTADO || '')) o['PARCIALES CUMPLIDOS'] = /^No/i.test(g.RESULTADO) ? 'No' : 'Parcial';
+      if (!String(o.SENSACIONES || '').trim() && String(g.FEEDBACK || g.NOTAS || '').trim()) o.SENSACIONES = String(g.FEEDBACK || g.NOTAS).slice(0, 300);
+      o._reg = g;
+    }
+    return o;
+  });
+}
+/** Clave de la sesión en la pestaña «carrera» a partir del texto de la columna Sesión. */
+function carClaveSesion_(t) {
+  var n = norm(t);
+  if (/^TEST|CALIDAD/.test(n)) return 'calidad';
+  if (/Z2.*LARGA/.test(n)) return 'larga';
+  if (/Z2/.test(n)) return 'corta';
+  if (/^ERG/.test(n)) return 'erg';
+  if (/^POTENCIA|Z6|Z8/.test(n)) return 'potencia';
+  if (/^SPRINT/.test(n)) return 'sprint';
+  if (/RECUPERACI/.test(n)) return 'rec';
+  return '';
+}
+/** Clave de una carrera registrada (TIPO, o el bloque del plan). */
+function carClaveRun_(r) {
+  var t = norm(r.TIPO || '');
+  if (/Z4|Z5|TEST/.test(t)) return 'calidad';
+  if (/Z6|Z8/.test(t)) return 'potencia';
+  if (/LARGA/.test(t)) return 'larga';
+  if (/RECUPER/.test(t)) return 'rec';
+  if (/^Z2/.test(t)) return segundos_(r.TIEMPO) >= 50 * 60 ? 'larga' : 'corta';
+  return carClaveSesion_(r['SESIÓN'] || '');
+}
+/** Semanas de la pestaña «carrera»: [{ n, fila, lunes, sesiones: [{ fila, sesion, clave, datos, sens, rev }] }]. */
+function carPlanSemanas_(g) {
+  var ini = (String(g[1] && g[1][0]).match(/(\d{1,2})\s+([A-Z]{3})\s+(\d{4})/i) || []);
+  var MES = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SEP: 9, OCT: 10, NOV: 11, DIC: 12 };
+  if (!ini[1]) return [];
+  var base = lunesDe_(ini[3] + '-' + ('0' + MES[norm(ini[2])]).slice(-2) + '-' + ('0' + ini[1]).slice(-2)), out = [], act = null;
+  g.forEach(function (r, i) {
+    var t = String(r[0] || '').trim(), m = t.match(/^(\d{2})\s*·/);
+    if (m) { act = { n: +m[1], fila: i + 1, lunes: sumarDias(base, (+m[1] - 1) * 7), sesiones: [] }; out.push(act); return; }
+    if (!act || !t || r.slice(1).every(function (c) { return !String(c).trim(); })) return;   // títulos y notas (una sola columna) no son sesiones
+    act.sesiones.push({ fila: i + 1, sesion: t, clave: carClaveSesion_(t), datos: String(r[4] || ''), sens: String(r[5] || ''), rev: String(r[6] || '') });
+  });
+  return out;
+}
+function carLibre_(v) { v = String(v || '').trim(); return !v || /^PENDIENTE DE DATOS$/i.test(v) || v.indexOf(CAR_MARCA_.trim()) === 0; }
+function carDatosTxt_(r) {
+  return [ccDia_(celdaIso_(r.FECHA)), r['DISTANCIA (km)'] ? String(r['DISTANCIA (km)']).replace('.', ',') + ' km' : '', r.TIEMPO ? String(r.TIEMPO) : '', r['RITMO MEDIO (/km)'] ? r['RITMO MEDIO (/km)'] + '/km' : '',
+    r['FC MEDIA'] ? 'FC ' + r['FC MEDIA'] + (r['FC MÁX'] ? '/' + r['FC MÁX'] : '') : '', r['SERIES (tiempos)'] ? 'series ' + r['SERIES (tiempos)'] : '', r['PARCIALES CUMPLIDOS'] ? 'parciales ' + String(r['PARCIALES CUMPLIDOS']).toLowerCase() : '',
+    r['TEMPERATURA (°C)'] ? r['TEMPERATURA (°C)'] + ' °C' : ''].filter(Boolean).join(' · ');
+}
+function carSensTxt_(r) {
+  var t = [r.RPE ? 'RPE ' + r.RPE : '', r.PIERNAS ? 'piernas ' + String(r.PIERNAS).toLowerCase() : '', r['RESPIRACIÓN'] ? 'respiración ' + String(r['RESPIRACIÓN']).toLowerCase() : '', r.MARGEN ? 'margen: ' + String(r.MARGEN).toLowerCase() : '',
+    r.SENSACIONES ? String(r.SENSACIONES).slice(0, 160) : ''].filter(Boolean).join(' · ');
+  return t || 'Sin feedback: apúntalo en el bloque (RPE, piernas, respiración y si podías más) para que la semana siguiente se ajuste';
+}
+/**
+ * Escribe en la pestaña «carrera» (E MIS DATOS · F SENSACIONES · G Siguiente revisión) lo registrado en APP · CARRERA y las sesiones de carrera
+ * del plan hechas sin datos. Rellena también SESIÓN y TIPO vacíos de APP · CARRERA desde el bloque del plan. Devuelve { celdas, sesiones, reparadas }.
+ * opts.simular = no escribe (para pruebas y para enseñarlo).
+ */
+function carreraVolcarPlan_(opts) {
+  opts = opts || {};
+  var sh = miLibro_().getSheetByName('carrera'); if (!sh) return { celdas: 0, sesiones: 0, reparadas: 0, motivo: 'sin pestaña carrera' };
+  var last = Math.min(Math.max(sh.getLastRow(), 1), 400), g = sh.getRange(1, 1, last, 7).getDisplayValues(), sem = carPlanSemanas_(g);
+  if (!sem.length) return { celdas: 0, sesiones: 0, reparadas: 0, motivo: 'sin fecha de inicio en la fila 2' };
+  var plan = listar_(HOJAS.PLAN), reg = listar_(HOJAS.REGISTRO), crudo = listar_(HOJAS.CARRERA), car = carreraEnriquecer_(crudo, plan, reg), H = hiMapa_(reg);
+  // 1 · reparar SESIÓN y TIPO vacíos en APP · CARRERA (solo celdas vacías)
+  var reparadas = 0;
+  if (!opts.simular) crudo.forEach(function (r, i) {
+    var o = {}; if (!String(r['SESIÓN'] || '').trim() && car[i]['SESIÓN']) o['SESIÓN'] = car[i]['SESIÓN']; if (!String(r.TIPO || '').trim() && car[i].TIPO) o.TIPO = car[i].TIPO;
+    if (Object.keys(o).length) { actualizarFila_(HOJAS.CARRERA, r._fila, o); reparadas++; }
+  });
+  // 2 · qué se hizo cada semana del plan: carreras registradas + bloques de carrera hechos sin datos
+  var conDatos = {}; car.forEach(function (r) { if (r.ID_PLAN) conDatos[r.ID_PLAN] = 1; });
+  var hechosSin = plan.filter(function (p) { try { return v29EsPlanCarrera_(p) && !conDatos[p.ID] && hiValor_(p, H) > 0; } catch (e) { return false; } });
+  var cambios = [], nSes = 0;
+  sem.forEach(function (w) {
+    var fin = sumarDias(w.lunes, 6), runs = car.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= w.lunes && d <= fin; });
+    var sinD = hechosSin.filter(function (p) { var d = celdaIso_(p.FECHA); return d >= w.lunes && d <= fin; });
+    if (!runs.length && !sinD.length) return;
+    var aj = {}; try { aj = ajusteCarrera_(w.lunes) || {}; } catch (e) {}
+    var usados = {};
+    var asignar = function (clave, item) {
+      var s = w.sesiones.filter(function (x) { return x.clave === clave && !usados[x.fila]; })[0] || w.sesiones.filter(function (x) { return x.clave === clave; })[0] ||
+        (clave === 'corta' ? w.sesiones.filter(function (x) { return x.clave === 'larga' && !usados[x.fila]; })[0] : null);
+      if (!s) return; usados[s.fila] = 1; (s._items = s._items || []).push(item);
+    };
+    runs.forEach(function (r) { asignar(carClaveRun_(r), { datos: carDatosTxt_(r), sens: carSensTxt_(r), clave: carClaveRun_(r) }); });
+    sinD.forEach(function (p) {
+      var cs = codigosDe_(p['CÓDIGOS']), clave = cs.indexOf('W04') >= 0 ? 'calidad' : cs.indexOf('W01') >= 0 ? 'larga' : cs.indexOf('W03') >= 0 ? 'erg' : cs.indexOf('V01') >= 0 ? 'sprint' : cs.indexOf('W02') >= 0 ? 'corta' : carClaveSesion_(p['TÍTULO']);
+      var g0 = reg.filter(function (x) { return x.ID_PLAN === p.ID; })[0];
+      asignar(clave, { datos: ccDia_(celdaIso_(p.FECHA)) + ' · «' + (p['TÍTULO'] || '') + '» · hecho' + (H.ex[p.ID] ? '' : ' por defecto') + ' sin datos de reloj' + (g0 && g0['DATOS (parciales/vatios)'] ? ' · ' + g0['DATOS (parciales/vatios)'] : ''),
+        sens: g0 && (g0.RPE || g0.FEEDBACK) ? [g0.RPE ? 'RPE ' + g0.RPE : '', g0.FEEDBACK || ''].filter(Boolean).join(' · ') : 'Sin feedback', clave: clave });
+    });
+    w.sesiones.forEach(function (s) {
+      if (!s._items) return; nSes++;
+      var k = s.clave === 'calidad' ? 'calidad' : s.clave === 'potencia' ? 'potencia' : /larga|corta/.test(s.clave) ? 'z2' : '';
+      var nuevo = [CAR_MARCA_ + s._items.map(function (x) { return x.datos; }).join(' | '), CAR_MARCA_ + s._items.map(function (x) { return x.sens; }).join(' | '),
+        CAR_MARCA_ + (k && aj[k] ? 'Semana siguiente: ' + aj[k] : 'Revisado: sin cambios para la semana siguiente')];
+      var viejo = [s.datos, s.sens, s.rev], fila = viejo.map(function (v, j) { return carLibre_(v) ? nuevo[j].slice(0, 1500) : v; });
+      if (fila.some(function (v, j) { return v !== viejo[j]; })) cambios.push({ fila: s.fila, v: fila, sesion: s.sesion, semana: w.n });
+    });
+  });
+  if (!opts.simular && cambios.length) bloqueo_(function () { cambios.forEach(function (c) { sh.getRange(c.fila, 5, 1, 3).setValues([c.v]); }); });
+  return { celdas: cambios.length * 3, sesiones: nSes, reparadas: reparadas, cambios: cambios };
+}
+// El análisis (tras guardar una carrera, Garmin, Strava y el domingo) también vuelca a la pestaña «carrera».
+var analizarCarreraV044_ = analizarCarrera_;
+analizarCarrera_ = function () {
+  var res = analizarCarreraV044_();
+  try { var v = carreraVolcarPlan_(); if (res) res.volcado = { celdas: v.celdas, sesiones: v.sesiones, reparadas: v.reparadas }; } catch (e) { Logger.log('Carrera → pestaña carrera: ' + e); }
+  return res;
+};

@@ -478,7 +478,7 @@
   }
   /** Aplica la respuesta del servidor (acciones que devuelven la semana) sin perder el día abierto. */
   // v0.31.2 · verDatos cuenta las semanas aplicadas desde respuestas de cambios: ver cargar()
-  function aplicarSemana(sem) { if (!sem) return; S.verDatos = (S.verDatos || 0) + 1; var dia = S.dia; S.cobertura = null; S.data = construirDatos(sem); S.dia = dia; guardar('rte-cache', { config: S.config, semana: sem, marcas: S.marcasFilas || null }); guardarSemanaLocal(sem); }
+  function aplicarSemana(sem) { if (!sem) return; S.verDatos = (S.verDatos || 0) + 1; var dia = S.dia; S.cobertura = null; S.cicloCar = null; S.data = construirDatos(sem); S.dia = dia; guardar('rte-cache', { config: S.config, semana: sem, marcas: S.marcasFilas || null }); guardarSemanaLocal(sem); }
 
   // ---------- sin conexión: copia de cada semana en el móvil y cola de lo que guardas ----------
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -732,7 +732,7 @@
       return;
     }
     if (S.vista === 'ajustes') return renderAjustes();
-    if (S.vista === 'cobertura') return renderCobertura();
+    if (S.vista === 'ciclo' || S.vista === 'cobertura') return renderCiclo();   // v0.45 · «Ciclo y carencias» sustituye al «% cobertura»
     if (S.vista === 'calendario') return renderCalendario();
     if (S.vista === 'propuesta') return renderPropuesta();
     if (S.vista === 'hoja') return renderHoja();
@@ -786,8 +786,10 @@
     if (lin[0].length > n) lin[0] = lin[0].slice(0, n - 1) + '…';
     return lin;
   }
-  /** SVG del radar (sin librerías): un vértice por carencia; el punto está más cerca del vértice cuanto más % de dosis hay programado esta semana. */
-  function radarSvg(ej, sel) {
+  /** SVG del radar (sin librerías): un vértice por carencia; el punto está más cerca del vértice cuanto más %.
+   *  v0.45 · un solo polígono: k = 'prog' (semana: % de la dosis programada) o 'mes' (mes en curso: % de la dosis hecha). */
+  function radarSvg(ej, sel, k) {
+    k = k === 'mes' ? 'mes' : 'prog';
     var W = 340, H = 316, cx = 170, cy = 158, R = 86, n = ej.length, i, k, h = '';
     var ang = function (j) { return -Math.PI / 2 + 2 * Math.PI * j / n; };
     var xy = function (j, p, rr) { var r = (rr || R) * p / 100; return [cx + r * Math.cos(ang(j)), cy + r * Math.sin(ang(j))]; };
@@ -795,21 +797,21 @@
     [25, 50, 75, 100].forEach(function (p) { h += '<polygon class="rd-ring' + (p === 100 ? ' rd-out' : '') + '" points="' + pts(ej, function () { return p; }) + '"/>'; });
     ej.forEach(function (e, j) { var q = xy(j, 100); h += '<line class="rd-ax" x1="' + cx + '" y1="' + cy + '" x2="' + q[0].toFixed(1) + '" y2="' + q[1].toFixed(1) + '"/>'; });
     [25, 50, 75, 100].forEach(function (p) { h += '<text class="rd-num" x="' + (cx + 3) + '" y="' + (cy - R * p / 100 + 9).toFixed(1) + '">' + p + '</text>'; });
-    h += '<polygon class="rd-prog" points="' + pts(ej, function (e) { return e.prog; }) + '"/><polygon class="rd-real" points="' + pts(ej, function (e) { return e.hecho; }) + '"/>';
+    h += '<polygon class="' + (k === 'mes' ? 'rd-mes' : 'rd-prog') + '" points="' + pts(ej, function (e) { return e[k] || 0; }) + '"/>';
     ej.forEach(function (e, j) {
-      var q = xy(j, e.prog), on = j === sel;
+      var q = xy(j, e[k] || 0), on = j === sel;
       h += '<circle class="rd-dot t-' + e.tier + (on ? ' on' : '') + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + (on ? 6 : 4) + '"/>';
     });
     ej.forEach(function (e, j) {
       var c = Math.cos(ang(j)), sn = Math.sin(ang(j)), lx = cx + (R + 9) * c, ly = cy + (R + 9) * sn, L = radarLineas(e.corto || e.n, 11), anc = c > 0.25 ? 'start' : c < -0.25 ? 'end' : 'middle';
       var y0 = ly + 4 - (sn < -0.45 ? (L.length - 1) * 12 : sn < 0.45 ? (L.length - 1) * 6 : 0) + (sn > 0.45 ? 5 : 0);
-      h += '<g class="rd-lab' + (j === sel ? ' on' : '') + '" data-rd="' + j + '" tabindex="0" role="button" aria-label="' + esc(e.tier + ' · ' + e.n + ': ' + e.prog + ' % programado, ' + e.hecho + ' % hecho') + '">' +
+      h += '<g class="rd-lab' + (j === sel ? ' on' : '') + '" data-rd="' + j + '" tabindex="0" role="button" aria-label="' + esc(e.tier + ' · ' + e.n + ': ' + (k === 'mes' ? (e.mes || 0) + ' % hecho en el mes' : e.prog + ' % programado esta semana')) + '">' +
         '<rect class="rd-hit" x="' + (anc === 'start' ? lx - 4 : anc === 'end' ? lx - 74 : lx - 38).toFixed(1) + '" y="' + (y0 - 12).toFixed(1) + '" width="78" height="' + (L.length * 12 + 6) + '"/>' +
         '<text x="' + lx.toFixed(1) + '" y="' + y0.toFixed(1) + '" text-anchor="' + anc + '">' + L.map(function (t, m) {
           return '<tspan x="' + lx.toFixed(1) + '"' + (m ? ' dy="12"' : '') + '>' + (m === 0 ? '<tspan class="rd-pt t-' + e.tier + '">● </tspan>' : '') + esc(t) + '</tspan>'; }).join('') + '</text></g>';
     });
-    var desc = ej.map(function (e) { return e.corto + ' ' + e.prog + ' % programado'; }).join('; ');
-    return '<svg class="rd-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Radar de carencias de la semana. ' + esc(desc) + '. Anillos al 25, 50, 75 y 100 %">' + h + '</svg>';
+    var desc = ej.map(function (e) { return e.corto + ' ' + (e[k] || 0) + (k === 'mes' ? ' % hecho' : ' % programado'); }).join('; ');
+    return '<svg class="rd-svg' + (k === 'mes' ? ' rd-v-mes' : '') + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Radar de carencias ' + (k === 'mes' ? 'del mes' : 'de la semana') + '. ' + esc(desc) + '. Anillos al 25, 50, 75 y 100 %">' + h + '</svg>';
   }
   function radarCuerpo(F) {
     var R = F && F.radar, ej = R && R.ejes || [];
@@ -818,14 +820,20 @@
     var sel = S._radarSel >= 0 && S._radarSel < ej.length ? S._radarSel : -1;
     if (sel < 0) { var pr = 1e9; ej.forEach(function (e, j) { var v = (e.tier === 'A' ? 200 : 0) + e.prog; if (v < pr) { pr = v; sel = j; } }); }   // al abrir: la carencia SS/S con menos estímulo
     var SEM = { verde: '🟢', ambar: '🟠', rojo: '🔴' }, e = ej[sel];
-    var cab = '<div class="radar-h"><b>🎯 Carencias esta semana</b><button type="button" class="icon-btn sm" id="radar-min" aria-expanded="' + !min + '" aria-label="' + (min ? 'Mostrar' : 'Ocultar') + ' el radar">' + (min ? '▸' : '▾') + '</button></div>';
+    // v0.45 · Pablo 07/12: vista 1 = lo PROGRAMADO esta semana; vista 2 (botón) = lo que llevamos HECHO en el mes
+    var Mi = F.mes, mes = leer('rte-radar-vista') === 'mes' && !!Mi, k = mes ? 'mes' : 'prog';
+    var seg = '<div class="seg rd-seg" role="group" aria-label="Vista del radar"><button type="button" data-rdv="semana" aria-pressed="' + !mes + '">Semana</button><button type="button" data-rdv="mes" aria-pressed="' + mes + '"' + (Mi ? '' : ' disabled') + '>Mes</button></div>';
+    var cab = '<div class="radar-h"><b>🎯 Carencias</b>' + (min ? '' : seg) + '<button type="button" class="icon-btn sm" id="radar-min" aria-expanded="' + !min + '" aria-label="' + (min ? 'Mostrar' : 'Ocultar') + ' el radar">' + (min ? '▸' : '▾') + '</button></div>';
     if (min) return cab;
-    return cab + '<div class="radar-wrap">' + (ej.length >= 3 ? radarSvg(ej, sel) : '') + '</div>' +
-      '<div class="radar-sel" aria-live="polite"><span class="rd-pt t-' + e.tier + '">●</span> <b>' + esc(e.tier + ' · ' + e.n) + '</b> ' + (SEM[e.sem] || '') + '<br><span class="radar-n">' + e.prog + ' % programado · ' + e.hecho + ' % hecho</span></div>' +
-      '<div class="hint radar-leg"><span><span class="rd-pt t-SS">●</span> SS</span><span><span class="rd-pt t-S">●</span> S</span><span><span class="rd-pt t-A">●</span> A</span><span class="rd-sep">·</span><span><i class="lg prog"></i> programado</span><span><i class="lg real rd-lg"></i> hecho</span></div>' +
-      '<div class="hint radar-leg">Más lejos del centro = más dosis programada esta semana (anillos 25-50-75-100 %). Toca una carencia para ver su %.</div>' +
+    var mesTxt = Mi ? cap(Mi.etiqueta) + ' · ' + String(Mi.semanas).replace('.', ',') + ' de ' + Mi.semanasMes + ' semanas' : '';
+    return cab + '<div class="radar-wrap">' + (ej.length >= 3 ? radarSvg(ej, sel, k) : '') + '</div>' +
+      '<div class="radar-sel" aria-live="polite"><span class="rd-pt t-' + e.tier + '">●</span> <b>' + esc(e.tier + ' · ' + e.n) + '</b> ' + (mes ? '' : (SEM[e.sem] || '')) + '<br><span class="radar-n">' +
+        (mes ? (e.mes || 0) + ' % de la dosis del mes hecha' + (e.mesTxt ? '<br><span class="hint">' + esc(e.mesTxt) + '</span>' : '') : e.prog + ' % de la dosis programada esta semana') + '</span></div>' +
+      '<div class="hint radar-leg"><span><span class="rd-pt t-SS">●</span> SS</span><span><span class="rd-pt t-S">●</span> S</span><span><span class="rd-pt t-A">●</span> A</span><span class="rd-sep">·</span>' +
+        (mes ? '<span><i class="lg real rd-lg"></i> hecho en el mes</span>' : '<span><i class="lg prog"></i> programado</span>') + '</div>' +
+      '<div class="hint radar-leg">' + (mes ? mesTxt + ': lo hecho (lo pasado sin registro cuenta como hecho) frente a la dosis semanal × semanas transcurridas.' : 'Más lejos del centro = más dosis programada esta semana (anillos 25-50-75-100 %).') + ' Toca una carencia para ver su %.</div>' +
       '<details class="radar-lista"><summary>Ver lista con %</summary><ul>' + ej.map(function (x) {
-        return '<li><span class="rd-pt t-' + x.tier + '">●</span> ' + esc(x.tier + ' · ' + x.n) + ' <b>' + x.prog + ' %</b> <span class="hint">hecho ' + x.hecho + ' %</span></li>'; }).join('') + '</ul>' +
+        return '<li><span class="rd-pt t-' + x.tier + '">●</span> ' + esc(x.tier + ' · ' + x.n) + ' <b>' + (x[k] || 0) + ' %</b> <span class="hint">' + (mes ? 'semana ' + x.prog + ' % programado' : 'mes ' + (x.mes == null ? '—' : x.mes + ' % hecho')) + '</span></li>'; }).join('') + '</ul>' +
       (R.omitidas ? '<div class="hint">' + R.omitidas + ' carencias más en la tarjeta Foco del Menú.</div>' : '') + '</details>';
   }
   function radarHtml(d) {
@@ -847,6 +855,7 @@
     var t = e.target, b;
     if (!t.closest) return;
     if ((b = t.closest('#radar-min'))) { guardar('rte-radar-min', leer('rte-radar-min') !== true); radarPintar(); return; }
+    if ((b = t.closest('[data-rdv]'))) { guardar('rte-radar-vista', b.dataset.rdv); radarPintar(); return; }
     if ((b = t.closest('[data-rd]'))) { S._radarSel = +b.dataset.rd; radarPintar(); }
   });
   document.addEventListener('keydown', function (e) {
@@ -864,14 +873,11 @@
       '</div>' + '<button class="cola-btn" id="cola-btn" type="button" aria-label="Pendientes de enviar"' + (nPendientes() ? '' : ' hidden') + '>⟳ <b>' + nPendientes() + '</b></button>' + miniAnillo(d) + '</header>';
   }
 
-  /** Cobertura de la semana en la cabecera: programado (anillo) · toca para ver las metas. */
+  /** v0.45 · Pablo 07/12: «el porcentaje de cobertura no tiene sentido» → en la cabecera, acceso directo a «Ciclo y carencias» (sin %). */
   function miniAnillo(d) {
-    var m = d.metas && d.metas.semana;
-    if (!m || (!m.total && !m.porDosis)) return '';
-    var p = Math.round(m.pctProg * 100), r = 13, c = 2 * Math.PI * r;   // v0.39 · con dosis, pctProg = % SS
-    return '<button class="mini-ring" id="cob-mini" type="button" aria-label="' + (m.porDosis ? '% SS de la semana ' : 'Cobertura de la semana ') + p + '%">' +
-      '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="' + r + '" class="ring-bg"/><circle cx="16" cy="16" r="' + r + '" class="ring-fg' + (p >= 100 ? ' full' : '') +
-      '" stroke-dasharray="' + (c * p / 100).toFixed(1) + ' ' + c.toFixed(1) + '"/></svg><b>' + p + '</b></button>';
+    if (!d || !d.semana) return '';
+    return '<button class="mini-ring ciclo-btn" id="cob-mini" type="button" aria-label="Ciclo y carencias de la semana" title="Ciclo y carencias">' +
+      '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" class="ring-bg"/><path d="M16 4a12 12 0 0 1 12 12" class="ring-fg"/><path d="M16 10v6l4 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>';
   }
   /** Va a la semana de ese lunes: primero la copia local y luego el servidor. */
   function irSemana(l) { if (!pintarCopia(l, navigator.onLine ? 'Actualizando…' : 'Sin conexión')) { S.aviso = 'Cargando…'; render(); } if (navigator.onLine) cargar(l); }
@@ -884,7 +890,7 @@
     if (hoyB) hoyB.onclick = function () { var l = lunesIso(d.hoy); if (l === d.semana) { S.dia = diaInicial(); render(); window.scrollTo({ top: 0 }); } else ir(l); };
     var cb = document.getElementById('cola-btn'); if (cb) { cb.onclick = abrirCola; pintarPendientes(); }
     var mr = document.getElementById('cob-mini');
-    if (mr) mr.onclick = function () { S.vista = 'cobertura'; S.cobTab = 'semana'; render(); window.scrollTo({ top: 0 }); };
+    if (mr) mr.onclick = function () { S.vista = 'ciclo'; S.cobTab = 'ciclo'; render(); window.scrollTo({ top: 0 }); };
   }
 
   function ciclo(d) {
@@ -1089,7 +1095,7 @@
       (x.bloques.length ? '<button class="share-btn" type="button" data-compartir="' + idx + '" aria-label="Compartir el día">⤴ Compartir</button>' +
         '<button class="share-btn ses-go" type="button" data-sesion="' + idx + '" aria-label="Modo sesión">▶ Sesión</button>' +
         (d.inicio && d.inicio.cambiados && d.inicio.cambiados[x.iso] ? '<button class="share-btn" type="button" data-dia-aprobar="' + x.iso + '" aria-label="Aprobar día: actualiza INICIO y la nutrición de este día">✔ Aprobar día</button>' : '') +
-        (x.iso <= d.hoy && hayPorRegistrar(d, x) ? '<button class="share-btn" type="button" data-todo-hecho="' + x.iso + '" aria-label="Marcar todo el día como hecho">✓ Todo hecho</button>' : '') : '') +
+        (x.iso === d.hoy && hayPorRegistrar(d, x) ? '<button class="share-btn" type="button" data-todo-hecho="' + x.iso + '" aria-label="Marcar todo el día como hecho">✓ Todo hecho</button>' : '') : '') +
       (x.rpe ? '<div class="rpe-pill" style="--c:' + rpeColor(x.rpe) + '"><b>' + esc(x.rpe) + '</b><span>' + (x.rpe === 'Z2' ? 'Recovery' : /≈/.test(x.rpe) ? 'RPE estimado' : 'RPE del metcon') + '</span></div>' :
         x.doble ? '<div class="rpe-pill" style="--c:var(--accent)"><b>×2</b><span>Sesión doble</span></div>' : '') + '</div>';
     if (x.foco && x.foco.length) html += '<div class="focus">' + x.foco.map(function (f) { return '<span>' + esc(cap(f)) + '</span>'; }).join('') + '</div>';
@@ -1150,7 +1156,7 @@
   function diaPorCerrar(d) {
     if (!d || !d.dias) return null;
     var no = leer('rte-cerrar-no') || [], tarde = new Date().getHours() >= 21, lim = sumarDias(d.hoy, -3);
-    return d.dias.filter(function (x) { return (x.iso < d.hoy || (x.iso === d.hoy && tarde)) && x.iso >= lim && no.indexOf(x.iso) < 0 && bloquesPorRegistrar(d, x).length; })
+    return d.dias.filter(function (x) { return x.iso === d.hoy && tarde && x.iso >= lim && no.indexOf(x.iso) < 0 && bloquesPorRegistrar(d, x).length; })   // v0.45 · los días pasados ya cuentan como hechos por defecto
       .sort(function (a, b) { return a.iso < b.iso ? 1 : -1; })[0] || null;
   }
   function avisoCerrarDia(d, L, bt) {
@@ -1576,18 +1582,27 @@
     }).catch(function (er) { S.data.registro = antes; repintarFila(rq.iso, rq.id); toast(mensajeError(er.message)); });
   }
 
+  /** v0.45 · Pablo 07/12: «si pasa el día y no se indica otra cosa, todos los bloques se han llevado a cabo» (mismo criterio que el servidor, 32_hecho_implicito.gs). */
+  function hechoPorDefecto(d, x, b, r) {
+    if (r && /^(Sí|Parcial|No)$/.test(r.HECHO || '')) return false;
+    return x.iso < d.hoy && !b.opOculto && /^(PROGRAMADO)?$/.test(norm(b.estado || '').trim()) && norm(b.origen || '') !== 'CLASE';
+  }
   function filaRegistro(d, x, b) {
-    var id = idPlanDe(x, b), r = registroDe(x.iso, id);
-    var est = r ? (r.HECHO === 'Sí' ? '<span class="reg-st ok">✔ Hecho</span>' : r.HECHO === 'Parcial' ? '<span class="reg-st part">◐ Parcial</span>' : '<span class="reg-st no">✕ No hecho</span>') : '<span class="hint">Sin registrar</span>';
+    var id = idPlanDe(x, b), r = registroDe(x.iso, id), imp = hechoPorDefecto(d, x, b, r);
+    var est = r && /^(Sí|Parcial|No)$/.test(r.HECHO || '') ? (r.HECHO === 'Sí' ? '<span class="reg-st ok">✔ Hecho</span>' : r.HECHO === 'Parcial' ? '<span class="reg-st part">◐ Parcial</span>' : '<span class="reg-st no">✕ No hecho</span>') :
+      imp ? '<span class="reg-st imp" title="Sin registro: el día pasó y cuenta como hecho">✓ Hecho · por defecto</span>' : r ? '<span class="hint">Sin marcar</span>' : '<span class="hint">Sin registrar</span>';
     var run = esCarrera(b), met = esMetcon(b);
     var dato = esc(JSON.stringify({ iso: x.iso, id: id, bloque: (b.extra ? 'EXTRA · ' : b.n + ': ') + b.titulo, run: run, tipo: tipoCarrera(b.titulo + ' ' + (b.intensidad || '') + ' ' + (b.origen || '')), met: met, tp: tipoResultadoDe(b) }));
     var cr = carreraDe(x.iso, id);
     var off = /NO HACER|CANCELADO|PROPUESTA/.test(norm(b.estado));
     var nh = esc(JSON.stringify({ id: id, fecha: x.iso, titulo: b.titulo, turno: b.turno, orden: b.orden, ref: b.extra ? '' : (b.fabrikDia || x.nombre) + '·' + b.n }));
     if (cr) est += '<span class="vb-v run">🏃 ' + esc(cr['DISTANCIA (km)'] || '') + (cr['DISTANCIA (km)'] ? ' km' : '') + (cr['RITMO MEDIO (/km)'] ? ' · ' + esc(cr['RITMO MEDIO (/km)']) + '/km' : '') + (cr['FC MEDIA'] ? ' · ' + esc(cr['FC MEDIA']) + ' ppm' : '') + '</span>';
-    var rapido = !r && !off && x.iso <= d.hoy ? '<button type="button" class="btn-ghost sm ok1" data-hecho="' + dato + '" aria-label="Marcar como hecho tal cual">✔ Hecho</button>' : '';
+    var rapido = !r && !off && !imp && x.iso <= d.hoy ? '<button type="button" class="btn-ghost sm ok1" data-hecho="' + dato + '" aria-label="Marcar como hecho tal cual">✔ Hecho</button>' : '';
     if (rapido) est = '';
-    var fila = '<div class="reg-row">' + est + '<span class="grow"></span>' + (off || r ? '' : '<button type="button" class="btn-ghost sm" data-nohacer="' + nh + '">No hacer</button>') + rapido +
+    // v0.45 · día pasado sin registro: cuenta como hecho; si no fue así, «No hecho» (fuera del cómputo) o «Pendiente» (al banco)
+    var corregir = imp ? '<button type="button" class="btn-ghost sm" data-nohecho="' + nh + '" aria-label="No lo hice: no cuenta como hecho">✕ No hecho</button>' +
+      '<button type="button" class="btn-ghost sm" data-apend="' + nh + '" aria-label="No lo hice: guardar en el banco de pendientes">📌 Pendiente</button>' : '';
+    var fila = '<div class="reg-row' + (imp ? ' imp' : '') + '">' + est + '<span class="grow"></span>' + (off || r || imp ? '' : '<button type="button" class="btn-ghost sm" data-nohacer="' + nh + '">No hacer</button>') + corregir + rapido +
       '<button type="button" class="btn-ghost sm" data-reg="' + dato + '">' + (r ? 'Editar' : 'Registrar') + '</button></div>';
     var rate = '';
     if (!off && x.iso <= d.hoy) {   // como en la app de Gabi: solo se valora el día de hoy y los anteriores
@@ -1927,6 +1942,13 @@
     document.getElementById('atras').onclick = volverSemana;
   }
 
+  /** v0.45 · bloque de un día pasado (hecho por defecto) que NO se hizo: «No hecho» (no cuenta) o «Pendiente» (no cuenta y va al banco). */
+  function marcarNoHecho(o, banco, b) {
+    if (!confirmar(b, banco ? '¿Al banco? Toca otra vez' : '¿No lo hiciste? Toca otra vez')) return;
+    b.disabled = true;
+    api(Object.assign({ action: 'no_hacer', ver: S.data.semana, motivo: banco ? 'Pendiente (no hecho el ' + fechaCorta(o.fecha) + ')' : 'No hecho', banco: banco }, o)).then(ok)
+      .then(function (res) { aplicarSemana(res.semana); render(); toast(banco ? 'Guardado en el banco de pendientes' : 'Marcado como no hecho'); }).catch(falloApi(b));
+  }
   function abrirNoHacer(o) {
     // v0.44 · al cancelar o «no hacer» la app pregunta si el bloque va al banco de pendientes (Menú › Pendientes): no se programa solo
     abrirHoja('<div class="row"><h2>No hacer</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
@@ -2169,7 +2191,7 @@
   var ICO_CALC = '<span class="calc-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13.5V9.5M9.5 3.5h5M18 7l1.5-1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>kg</span>';
   // ---------- v0.35 · barra inferior fija (DN-29-09/10/12) ----------
   //   La barra (<nav id="tabbar"> en index.html) está FUERA de #app: no se repinta con cada render, solo se marca el botón activo.
-  var VISTAS_MENU = { pendientes: 1, ajustes: 1, cobertura: 1, calendario: 1, hoja: 1, extras: 1, reest: 1, competis: 1, aprendizaje: 1, operacion: 1, rendimiento: 1, resumen: 1 };
+  var VISTAS_MENU = { pendientes: 1, ajustes: 1, cobertura: 1, ciclo: 1, calendario: 1, hoja: 1, extras: 1, reest: 1, competis: 1, aprendizaje: 1, operacion: 1, rendimiento: 1, resumen: 1 };
   function barraActiva() { return S.vista === 'nutri' ? 'nutri' : VISTAS_MENU[S.vista] ? 'menu' : 'semana'; }
   function pintarBarra(ocultar) {
     var nav = document.getElementById('tabbar'); if (!nav) return;
@@ -2672,7 +2694,7 @@
         .catch(function (e) { toast(mensajeError(e && e.message)); });
     };
   }
-  var abrirAjustes = perezoso('menu', 'abrirAjustes'), renderAjustes = perezoso('menu', 'renderAjustes'), renderCobertura = perezoso('menu', 'renderCobertura'),
+  var abrirAjustes = perezoso('menu', 'abrirAjustes'), renderAjustes = perezoso('menu', 'renderAjustes'), renderCiclo = perezoso('menu', 'renderCiclo'),
     renderCalendario = perezoso('menu', 'renderCalendario'), abrirFormEvento = perezoso('menu', 'abrirFormEvento'), pintarDescuentos = perezoso('menu', 'pintarDescuentos'),
     pintarWebs = perezoso('menu', 'pintarWebs'), abrirFase = perezoso('menu', 'abrirFase'), abrirTimerLibre = perezoso('timer', 'abrirTimerLibre'),
     abrirChequeo = perezoso('menu', 'abrirChequeo'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirNuevoBloque = perezoso('menu', 'abrirNuevoBloque'), abrirEditarPendiente = perezoso('menu', 'abrirEditarPendiente'), guardarComoPlantilla = perezoso('menu', 'guardarComoPlantilla'),
@@ -2801,6 +2823,7 @@
       return;
     }
     if ((b = t.closest('[data-nohacer]'))) { abrirNoHacer(JSON.parse(b.dataset.nohacer)); return; }
+    if ((b = t.closest('[data-nohecho]')) || (b = t.closest('[data-apend]'))) { marcarNoHecho(JSON.parse(b.dataset.nohecho || b.dataset.apend), !!b.dataset.apend, b); return; }
     if ((b = t.closest('[data-reactivar]'))) { b.disabled = true; api({ action: 'reactivar', id: b.dataset.reactivar, ver: S.data.semana }).then(ok).then(function (r) { aplicarSemana(r.semana); render(); toast('Vuelve a estar programado (y sale de pendientes)'); }).catch(falloApi(b)); return; }
     if ((b = t.closest('[data-intercambio]'))) { abrirIntercambio(b.dataset.intercambio); return; }
     if ((b = t.closest('[data-cambiar-est]'))) { abrirCambioEstimulo(b.dataset.cambiarEst); return; }   // v0.44 · m-pend.js

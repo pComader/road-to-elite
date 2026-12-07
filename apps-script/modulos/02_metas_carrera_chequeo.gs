@@ -88,11 +88,13 @@ function avanceMetas_(ambito, per, cache) {
   var hecho = {}, minReal = {};
   reg.forEach(function (r) {
     var k = celdaIso_(r.FECHA) + '|' + r.ID_PLAN;
+    if (!/^(Sí|Parcial|No)$/.test(String(r.HECHO || ''))) return;   // v0.45 · sin «HECHO» manda la regla por defecto
     hecho[k] = r.HECHO === 'Sí' ? 1 : r.HECHO === 'Parcial' ? 0.5 : 0;
     var mr = parseFloat(String(r.MIN_REAL || '').replace(',', '.'));
     if (hecho[k] && mr > 0) minReal[k] = mr;                     // minutos reales apuntados: mandan sobre el «0,5»
   });
   var claveR = function (r) { return celdaIso_(r.FECHA) + '|' + r.ID; };
+  var HIm = cache.hi || (cache.hi = hiMapa_(reg));
   var metas = cache.metas.filter(function (m) { return m['ÁMBITO'] === ambito && m.ACTIVA !== 'No'; });
   return metas.map(function (m) {
     var fMeta = factorMeta_(m, per.desde, ambito);   // v0.30.4 · el ×2 se ve en la app y en el resumen, para que el número cuadre con APP · METAS
@@ -116,7 +118,7 @@ function avanceMetas_(ambito, per, cache) {
     var ajuste = ajustes.filter(function (a) { return a.META_ID === m.ID && enPer(celdaIso_(a.FECHA)); })
       .reduce(function (a, x) { return a + (parseFloat(String(x.CANTIDAD).replace(',', '.')) || 1); }, 0);
     var vProg = calc(prog, function () { return 1; }) + ajuste;
-    var vReal = calc(prog, function (r) { return hecho[claveR(r)] || 0; }, true) + ajuste;
+    var vReal = calc(prog, function (r) { var k = claveR(r); return hecho[k] != null ? hecho[k] : (HIm.ex[r.ID] ? HIm.h[r.ID] || 0 : hiImplicito_(r, HIm) ? 1 : 0); }, true) + ajuste;   // v0.45 · lo pasado sin registro cuenta como hecho
     var vBorr = calc(borr, function () { return 1; });
     var ratio = function (v) { return meta > 0 ? Math.min(1, v / meta) : 1; };
     return { id: m.ID, prioridad: m.PRIORIDAD, estimulo: m['ESTÍMULO'], meta: meta, factor: fMeta.f, factorPor: fMeta.por || '', maximo: m['MÁXIMO'], tipo: tipo, unidad: m.UNIDAD, codigos: m['CÓDIGOS'],
@@ -213,10 +215,14 @@ function guardarCarrera_(c) {
   if (o['HUMEDAD (%)']) asegurarColumna_(HOJAS.CARRERA, 'HUMEDAD (%)');
   if (o.PIERNAS || o['RESPIRACIÓN'] || o.MARGEN) ['PIERNAS', 'RESPIRACIÓN', 'MARGEN'].forEach(function (h) { asegurarColumna_(HOJAS.CARRERA, h); });   // v0.26 · feedback de la sesión
   var idCliente = /^[\w-]{6,40}$/.test(String(c.ID || '')) ? String(c.ID) : '';   // creado en el móvil: reenvíos sin duplicar
+  if (o.ID_PLAN && (!o.TIPO || !o['SESIÓN'])) {   // v0.45 · sin TIPO la carrera quedaba fuera del análisis y del ajuste de la semana siguiente
+    try { var pl = listar_(HOJAS.PLAN).filter(function (r) { return r.ID === o.ID_PLAN; })[0]; if (pl) { if (!o.TIPO) o.TIPO = carTipoDe_(pl); if (!o['SESIÓN']) o['SESIÓN'] = pl['TÍTULO'] || pl.BLOQUE || ''; } } catch (eP) {}
+  }
   var id = bloqueo_(function () {
     var todas = listar_(HOJAS.CARRERA);
     var x = (idCliente && todas.filter(function (r) { return r.ID === idCliente; })[0]) ||
-      todas.filter(function (r) { return r.FECHA === o.FECHA && o.ID_PLAN && r.ID_PLAN === o.ID_PLAN; })[0];
+      todas.filter(function (r) { return celdaIso_(r.FECHA) === celdaIso_(o.FECHA) && o.ID_PLAN && r.ID_PLAN === o.ID_PLAN; })[0];   // v0.45 · por fecha, no por el texto («4/12» = «04/12»): no duplica la fila de Garmin
+    if (x) { Object.keys(o).forEach(function (h) { if (o[h] === '' && String(x[h] || '').trim()) delete o[h]; }); }   // lo que trae Garmin no se borra con un campo vacío
     if (x) { actualizarFila_(HOJAS.CARRERA, x._fila, o); return x.ID; }
     o.ID = idCliente || nuevoId_();
     var sh = hojaMia_(HOJAS.CARRERA), cab = cabeceras_(sh);
@@ -230,7 +236,7 @@ function guardarCarrera_(c) {
 /** Calcula el análisis de carrera y lo pinta en APP · RESUMEN (también lo devuelve a la app). */
 function analizarCarrera_() { var res = calcAnalisisCarrera_(); MEMO = null; try { pintarResumen_(res); } catch (e) { Logger.log('Resumen: ' + e); } return res; }
 function calcAnalisisCarrera_() {
-  var filas = listar_(HOJAS.CARRERA).map(function (r) {
+  var filas = carreraEnriquecer_(listar_(HOJAS.CARRERA)).map(function (r) {   // v0.45 · SESIÓN, TIPO y feedback desde el bloque y su registro
     var km = parseFloat(String(r['DISTANCIA (km)']).replace(',', '.')) || 0, seg = segundos_(r.TIEMPO), fc = parseFloat(r['FC MEDIA']) || 0;
     var ritmo = segundos_(r['RITMO MEDIO (/km)']) || (km ? seg / km : 0), vel = ritmo ? 1000 / ritmo * 60 : 0;   // m/min
     return { fecha: celdaIso_(r.FECHA), lunes: lunesDe_(celdaIso_(r.FECHA)), tipo: r.TIPO || 'Otra', sesion: r['SESIÓN'], km: km, seg: seg, ritmo: ritmo, fc: fc,

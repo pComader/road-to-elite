@@ -57,8 +57,10 @@ function focoSemana_(lunes) {
     var vig = {}; try { vig = marcasVigentes_(listar_(HOJAS.MARCAS)); } catch (e) {}
     var ciclos = []; try { ciclos = csFilas_(true).filter(function (r) { return r.ESTADO === 'Activa' && celdaIso_(r.INICIO) <= lunes && celdaIso_(r['SE COMPLETA']) >= lunes; }); } catch (e) {}
     var cfg = {}; try { cfg = leerConfig_(); } catch (e) {}
+    var MES = null; try { MES = dsMesComp_(lunes); } catch (eM) { Logger.log('Radar mes: ' + eM); }   // v0.45 · acumulado del mes (vista «Mes» del radar)
     var items = focoCarencias_().map(function (c) {
       var mis = comps.filter(function (x) { return c.est.indexOf(x.est) >= 0; });
+      var misMes = MES ? MES.comps.filter(function (x) { return c.est.indexOf(x.est) >= 0; }) : [];
       var ids = mis.map(function (x) { return x.id; }), cic = ciclos.filter(function (r) { return ids.indexOf(String(r['CÓDIGO'])) >= 0; })[0];
       var hoy = c.hoy;
       if (c.marca) { var kg = 0; try { kg = rmVigente_(c.marca, vig); } catch (e) {} if (kg) hoy = kg + ' kg' + (hoy && !/^\d/.test(hoy) ? ' · ' + hoy : ''); }
@@ -69,7 +71,9 @@ function focoSemana_(lunes) {
       var dias = []; mis.forEach(function (x) { focoDias_(x.fuentes).forEach(function (d) { if (dias.indexOf(d) < 0) dias.push(d); }); });
       var ciclo = '';
       if (cic) { var n = parseInt(cic.SEMANAS, 10) || 3, w = Math.round((Date.parse(lunes) - Date.parse(celdaIso_(cic.INICIO))) / 6048e5) + 1; ciclo = 'Ciclo S · semana ' + Math.min(w, n) + ' de ' + n + (cic.VARIABLE ? ' · sube: ' + cic.VARIABLE : ''); }
-      return { tier: c.tier, carencia: c.carencia, corto: c.corto || '', orden: c.orden, hoy: hoy, o27: c.o27, o28: c.o28, atacada: como.length > 0 || !!cic, pct: media('pProg'), hecho: media('pHecho'),
+      var mes = misMes.length ? misMes.reduce(function (a, x) { return a + x.p; }, 0) / misMes.length : 0;
+      return { tier: c.tier, carencia: c.carencia, corto: c.corto || '', orden: c.orden, hoy: hoy, o27: c.o27, o28: c.o28, atacada: como.length > 0 || !!cic, pct: media('pProg'), hecho: media('pHecho'), mes: mes,
+        mesDetalle: misMes.map(function (x) { return x.comp + ' ' + focoNum_(x.hecho) + '/' + focoNum_(x.objetivo) + ' ' + x.ud; }),
         semaforo: sem, dias: dias, como: como, falta: falta, ciclo: ciclo, sinDosis: !mis.length };
     });
     var tiers = ['SS', 'S', 'A'].map(function (t) {
@@ -82,7 +86,8 @@ function focoSemana_(lunes) {
     var metas = [];
     if (cfg.objetivo_2km) metas.push('2 km < ' + cfg.objetivo_2km); if (cfg.objetivo_10km) metas.push('10 km < ' + cfg.objetivo_10km); if (cfg.objetivo_hyrox_pro) metas.push('HYROX Pro ≤ ' + cfg.objetivo_hyrox_pro);
     return { lunes: lunes, ss: D ? { prog: D.ss.prog, hecho: D.ss.hecho } : null, s: D ? D.s.prog : null, a: D ? D.a.prog : null, tiers: tiers, pendientes: pend, metasCarrera: metas,
-      radar: focoRadar_(items), editable: HOJAS.CARENCIAS };
+      radar: focoRadar_(items), editable: HOJAS.CARENCIAS,
+      mes: MES ? { etiqueta: MES.etiqueta, desde: MES.desde, hasta: MES.hasta, semanas: MES.semanas, semanasMes: MES.semanasMes, hasta_dia: MES.tope } : null };
   });
 }
 
@@ -121,7 +126,7 @@ function focoRadar_(items, max) {
   var A = pri('A').sort(function (a, b) { return (b.atacada ? 1 : 0) - (a.atacada ? 1 : 0) || (a.orden || 0) - (b.orden || 0); });
   var todos = pri('SS').concat(pri('S'), A), usados = todos.slice(0, max);
   return { max: max, omitidas: Math.max(0, todos.length - usados.length), sinMedir: (items || []).length - conDosis.length,
-    ejes: usados.map(function (x) { return { tier: x.tier, n: x.carencia, corto: focoCorto_(x.carencia, x.corto), prog: por(x.pct), hecho: por(x.hecho), sem: x.semaforo || '' }; }) };
+    ejes: usados.map(function (x) { return { tier: x.tier, n: x.carencia, corto: focoCorto_(x.carencia, x.corto), prog: por(x.pct), hecho: por(x.hecho), mes: por(x.mes), mesTxt: (x.mesDetalle || []).join(' · '), sem: x.semaforo || '' }; }) };
 }
 
 /** ¿Tiene Apps Script el gráfico de radar? (Charts.ChartType.RADAR no figura en todas las versiones: si falta, INICIO pinta la tabla con barras.) */
@@ -135,7 +140,7 @@ function focoRadarPintar_(sh, filas, filaGraf) {
   try { sh.getCharts().forEach(function (c) { sh.removeChart(c); }); } catch (e) {}
   if (!filaGraf || !focoRadarSoporta_()) return 'tabla';
   var ch = sh.newChart().setChartType(Charts.ChartType.RADAR).addRange(sh.getRange(r0, 2, n, 1)).addRange(sh.getRange(r0, 4, n, 2))
-    .setOption('title', 'Carencias · % de dosis programada (naranja) y hecha (verde)').setOption('colors', ['#ff7a1a', '#3fb950']).setOption('legend', { position: 'bottom' })
+    .setOption('title', 'Carencias · semana: % de dosis programada (naranja) · mes: % de dosis hecha hasta ayer (verde)').setOption('colors', ['#ff7a1a', '#3fb950']).setOption('legend', { position: 'bottom' })
     .setOption('width', 560).setOption('height', 380).setPosition(filaGraf, 1, 0, 0).build();
   sh.insertChart(ch);
   return 'radar';

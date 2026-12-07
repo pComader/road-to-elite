@@ -127,7 +127,8 @@ function aplicarManualV2_() {
  */
 function ajusteCarrera_(lunesRef) {
   var lunes = lunesRef ? lunesDe_(lunesRef) : lunesDe_(hoyIso_()), n = function (v) { return parseFloat(String(v || '').replace(',', '.')) || 0; };
-  var todas = listar_(HOJAS.CARRERA), de = function (l) { return todas.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= l && d <= sumarDias(l, 6); }); };
+  // v0.45 · el RPE y el resultado del bloque cuentan como feedback de la carrera (carreraEnriquecer_, 34_carrera_enlace.gs)
+  var todas = carreraEnriquecer_(listar_(HOJAS.CARRERA)), de = function (l) { return todas.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= l && d <= sumarDias(l, 6); }); };
   var car = de(lunes), aj = {};
   var sinFb = function (r) { return !n(r.RPE) && !r.PIERNAS && !r.MARGEN && !r['PARCIALES CUMPLIDOS']; };
   var exceso = function (r) { return n(r.RPE) >= 9 || /pas[eé]/i.test(r.MARGEN || '') || r['PARCIALES CUMPLIDOS'] === 'No' || (/Ahogado/i.test(r['RESPIRACIÓN'] || '') && !/Z5|Z6|Test/i.test(r.TIPO)); };
@@ -832,11 +833,14 @@ function extrasCurso_(lunes) {
   var mes = function (cc) { return resumenPer_(avanceMetas_('Mes', pm, cc), pm, 'Mes'); }, sem = function (cc) { return resumenPer_(avanceMetas_('Semana', ps, cc), ps, 'Semana'); };
   var full = mes(c), fullS = sem(c), sinSem = mes(sin(esExtra)), sinSemS = sem(sin(esExtra)), sinMes = mes(sin(esExtraMes));
   var metasTodas = full.metas.concat(fullS.metas), clave = claveSemana_(lunes, c.plan.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin; }));
+  var catD = []; try { catD = dsCatalogo_(); } catch (eD) {}
+  // v0.45 · Pablo 07/12: «el porcentaje de cobertura no tiene sentido» → cada extra dice en texto qué dosis aporta (MOTOR · DOSIS)
+  var dosisTxt = function (r) { var out = []; catD.forEach(function (D) { var x = { v: 0 }; try { x = dsValorFila_(D, r); } catch (e) {} if (x.v > 0) out.push(D.tier + ' · ' + D.est + ' · ' + D.comp.toLowerCase() + ' +' + String(Math.round(x.v * 10) / 10).replace('.', ',') + ' ' + D.ud); }); return out; };
   var bloques = c.plan.filter(esExtra).sort(function (a, b) { return celdaIso_(a.FECHA) < celdaIso_(b.FECHA) ? -1 : celdaIso_(a.FECHA) > celdaIso_(b.FECHA) ? 1 : (a.TURNO === 'AM' ? -1 : 1); }).map(function (r) {
     var rc = codigosDe_(r['CÓDIGOS']), sinB = mes(sin(function (x) { return x === r; })), sinBS = sem(sin(function (x) { return x === r; }));
     return { id: r.ID, fecha: celdaIso_(r.FECHA), dia: diaDe_(celdaIso_(r.FECHA)), turno: r.TURNO === 'AM' ? 'AM' : 'PM', titulo: r['TÍTULO'] || r.BLOQUE, estado: r.ESTADO, origen: r.ORIGEN, min: r.MIN,
       metas: metasTodas.filter(function (m) { return codigosDe_(m.codigos).some(function (k) { return rc.indexOf(k) >= 0; }); }).map(function (m) { return m.estimulo; }).filter(function (x, i, a) { return a.indexOf(x) === i; }),
-      aporteMes: Math.round((full.pctProg - sinB.pctProg) * 1000) / 10, aporteSemana: Math.round((fullS.pctProg - sinBS.pctProg) * 1000) / 10, clave: clave[r.ID] || '' };
+      aporteMes: Math.round((full.pctProg - sinB.pctProg) * 1000) / 10, aporteSemana: Math.round((fullS.pctProg - sinBS.pctProg) * 1000) / 10, clave: clave[r.ID] || '', dosis: dosisTxt(r) };
   });
   return { lunes: lunes, mes: pm.etiqueta, bloques: bloques, borradores: bloques.filter(function (b) { return b.estado === 'BORRADOR'; }).length,
     aporteSemanaMes: Math.round((full.pctProg - sinSem.pctProg) * 1000) / 10, aporteExtrasMes: Math.round((full.pctProg - sinMes.pctProg) * 1000) / 10,
@@ -874,10 +878,11 @@ function pintarResumen_(an) {
       fila(['SEMANA ' + isoAFecha(M.semana.desde).slice(0, 5) + '–' + isoAFecha(M.semana.hasta).slice(0, 5), 'Programado', pct(M.semana.pctProg), 'Hecho', pct(M.semana.pctReal), '', '', 'MES · ' + M.mes.etiqueta, 'Programado', pct(M.mes.pctProg), 'Hecho ' + pct(M.mes.pctReal)], 'kpi');
     }
     fila(['']);
-    fila(['EXTRAS · SEMANA EN CURSO (' + isoAFecha(X.lunes) + ')', '', '', '', '', '', '', '', 'Suma al mes esta semana', X.aporteSemanaMes + ' pp', 'Acumulado mes ' + X.acumuladoMes + ' %'], 'seccion');
-    fila(['Día', 'Turno', 'Bloque', '', 'Estado', 'Metas que cubre', '', 'Aporte a la semana', 'Aporte al mes', '🎯 Clave', 'Extras del mes: ' + X.aporteExtrasMes + ' pp'], 'cab');
+    // v0.45 · sin «% cobertura» ni «pp»: qué dosis aporta cada extra, en texto (lo mismo que la app en Menú › Ciclo y carencias)
+    fila(['EXTRAS · SEMANA EN CURSO (' + isoAFecha(X.lunes) + ')', '', '', '', '', '', '', '', 'Qué aporta cada extra a la dosis (texto)', '', ''], 'seccion');
+    fila(['Día', 'Turno', 'Bloque', '', 'Estado', 'Metas que cubre', '', 'Dosis que aporta', '', '🎯 Clave', ''], 'cab');
     if (!X.bloques.length) fila(['— Aún no hay extras esta semana (Cargar extras en la app o en el menú del Sheet).']);
-    X.bloques.forEach(function (b) { fila([b.dia + ' ' + isoAFecha(b.fecha).slice(0, 5), b.turno, b.titulo, '', b.estado, b.metas.join(' · '), '', b.aporteSemana + ' pp', b.aporteMes + ' pp', b.clave ? '🎯 ' + b.clave : '']); });
+    X.bloques.forEach(function (b) { fila([b.dia + ' ' + isoAFecha(b.fecha).slice(0, 5), b.turno, b.titulo, '', b.estado, b.metas.join(' · '), '', (b.dosis || []).join(' · ') || 'No suma a ninguna dosis (técnica, movilidad o warm-up)', '', b.clave ? '🎯 ' + b.clave : '']); });
     fila(['']);
     if (DS) {   // v0.39 · dosis por componente (MOTOR · DOSIS) con su fuente en el plan
       fila(['DOSIS', '', '', '', '', '', '', '', '', '', ''], 'seccion');

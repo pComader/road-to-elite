@@ -1,6 +1,6 @@
 'use strict';
   // =====================================================================
-  //  MENÚ · marcas, cobertura, descuentos, webs, vídeos, apariencia, instalar
+  //  MENÚ · marcas, ciclo y carencias, descuentos, webs, vídeos, apariencia, instalar
   // =====================================================================
   
   
@@ -40,7 +40,7 @@
       { k: 'molestia', g: 'Semana', h: L('ir-molestia', '🩹', 'Molestia · pasar bloques a pendientes') },
       { k: 'extras', g: 'Semana', h: L('ir-extras', '⊕', 'Extras semana en curso') },
       { k: 'calendario', g: 'Semana', h: L('ir-calendario', '▦', 'Calendario de eventos') },
-      { k: 'cobertura', g: 'Semana', h: L('ir-cobertura', '%', 'Estímulos semana y mes · carrera') },
+      { k: 'cobertura', g: 'Semana', h: L('ir-cobertura', '🧭', 'Ciclo y carencias · dosis · carrera') },
       { k: 'rendimiento', g: 'Rendimiento', h: L('ir-rendimiento', '📈', 'Rendimiento · indicadores, ritmos y Strava') },
       { k: 'resumen', g: 'Rendimiento', h: L('ir-resumen', '🗓', 'Resumen del lunes') },
       { k: 'aprendizaje', g: 'Rendimiento', h: L('ir-aprendizaje', '🧠', 'Aprendizaje · deathnote y lo aprendido') }]
@@ -101,7 +101,7 @@
     });
     document.getElementById('logout').onclick = function () { S.vista = null; salir(); };
     document.getElementById('ir-pendientes').onclick = function () { abrirBanco(); };
-    document.getElementById('ir-cobertura').onclick = function () { S.vista = 'cobertura'; render(); window.scrollTo({ top: 0 }); };
+    document.getElementById('ir-cobertura').onclick = function () { S.vista = 'ciclo'; S.cobTab = 'ciclo'; render(); window.scrollTo({ top: 0 }); };
     document.getElementById('ir-calendario').onclick = function () { abrirCalendario(); };
     $app.querySelectorAll('[data-unidad]').forEach(function (b) { b.onclick = function () { guardar('rte-unidad', b.dataset.unidad); S._abrir = 's-unid'; render(); toast('Cargas en ' + b.dataset.unidad); }; });
     document.getElementById('ir-reest').onclick = function () { S.vista = 'reest'; S.reest = {}; render(); window.scrollTo({ top: 0 }); };
@@ -284,44 +284,9 @@
     };
   }
 
-  // ---------- Cobertura: metas semana/mes (APP · METAS, calculadas desde el plan) y carrera ----------
-  function pctNum(t) { var m = String(t || '').match(/(\d+(?:[.,]\d+)?)\s*%/); return m ? Math.min(100, parseFloat(m[1].replace(',', '.'))) : null; }
-  function anillo(pct, lbl, sub) {
-    var p = pct == null ? 0 : pct, r = 30, c = 2 * Math.PI * r;
-    return '<div class="ring"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="' + r + '" class="ring-bg"/><circle cx="36" cy="36" r="' + r + '" class="ring-fg' + (p >= 100 ? ' full' : '') +
-      '" stroke-dasharray="' + (c * p / 100).toFixed(1) + ' ' + c.toFixed(1) + '"/></svg><b>' + (pct == null ? '—' : Math.round(p) + '%') + '</b><span>' + esc(lbl) + '</span>' + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</div>';
-  }
+  // ---------- utilidades de la vista «Ciclo y carencias» (v0.45: fuera las metas y los anillos de % cobertura) ----------
   function num1(n) { n = Math.round((Number(n) || 0) * 10) / 10; return String(n).replace('.', ','); }
-  function unidadMeta(m) { return m.tipo === 'MIN' || m.tipo === 'MIN_GT' ? '′' : m.tipo === 'SALTOS' ? ' saltos' : ''; }
-  /** Días de la semana/mes en que está programado cada estímulo (chips). */
-  function diasMeta(m) {
-    var d = m.dias || []; if (!d.length) return '<div class="mg"><b>📅 Programado</b><span class="falta">sin programar</span></div>';
-    return '<div class="mg"><b>📅 Programado</b><span class="dchips">' + d.map(function (x) {
-      return '<span class="dchip' + (x.estado === 'BORRADOR' ? ' borr' : '') + (x.origen === 'FABRIK' ? ' fab' : '') + '">' + esc(diaSem(x.iso)) + ' ' + x.turno + ' · ' + esc(String(x.titulo).slice(0, 34)) + '</span>'; }).join('') + '</span></div>';
-  }
   function diaSem(iso) { var n = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][new Date(iso + 'T12:00:00').getDay()]; return n + ' ' + Number(iso.slice(8, 10)); }
-  function tarjetasMetas(lista) {
-    if (!lista.length) return '<div class="hint">Sin metas. Crea la primera con «＋ Nueva meta».</div>';
-    var grupos = {}, orden = [];
-    lista.forEach(function (m) { var k = m.prioridad || 'Otras'; if (!grupos[k]) { grupos[k] = []; orden.push(k); } grupos[k].push(m); });
-    return orden.map(function (k) {
-      return '<div class="part-lbl">' + esc(k) + '</div>' + grupos[k].map(function (m) {
-        var u = unidadMeta(m), pp = Math.round(m.pProg * 100), pr = Math.round(m.pReal * 100);
-        return '<details class="meta-c"><summary><div class="meta-t"><b>' + esc(m.estimulo) + '</b><span class="meta-n' + (m.cubierta ? ' ok' : '') + '">' +
-          num1(m.programado) + ' / ' + num1(m.meta) + u + (m.factor > 1 ? ' <span class="hint" title="' + esc(m.factorPor || '') + '">×' + m.factor + '</span>' : '') + '</span></div>' +
-          '<div class="pbar dbl" title="Programado ' + pp + '% · hecho ' + pr + '%"><i class="prog' + (pp >= 100 ? ' full' : '') + '" style="width:' + pp + '%"></i><i class="real" style="width:' + pr + '%"></i></div>' +
-          '<div class="meta-sub">' + (m.cubierta ? '✔ Programada' : 'Falta programar ' + num1(Math.max(0, m.meta - m.programado)) + u) + ' · hecho ' + num1(m.realizado) + u +
-            (m.borrador ? ' · ' + num1(m.borrador) + ' en borrador' : '') + '</div></summary>' +
-          '<div class="exp-body">' + diasMeta(m) +
-          (m.integrar ? '<div class="mg"><b>🔗 Integrar con</b><span>' + esc(m.integrar) + '</span></div>' : '') +
-          (m.mejorar ? '<div class="mg"><b>📈 Cómo mejorarlo</b><span>' + esc(m.mejorar) + '</span></div>' : '') +
-          (m.notas ? '<div class="mg"><b>📝 Notas</b><span>' + esc(m.notas) + '</span></div>' : '') +
-          '<div class="hint">Códigos ' + esc(m.codigos || '—') + ' · tipo ' + esc(m.tipo) + (m.maximo ? ' · máx. ' + esc(m.maximo) : '') + (m.ajuste ? ' · ajustes manuales ' + num1(m.ajuste) : '') + '</div>' +
-          '<div class="evc-acc"><button class="btn-ghost sm" type="button" data-meta-aj="' + esc(m.id) + '">＋ Marcar hecho a mano</button><button class="btn-ghost sm" type="button" data-meta-ed="' + esc(m.id) + '">Editar</button></div></div></details>';
-      }).join('');
-    }).join('');
-  }
-  /** v0.39 · dosis por estímulo: % SS (barra principal), S y A secundarios; semáforo verde = dosis completa y progresa. */
   // ---------- v0.44 · tarjeta «🎯 Foco · carencias y objetivos 2027–2028» (acción «foco»; reconstruida de la v0.41.2) ----------
   var FOCO_SEM = { verde: '🟢', ambar: '🟠', rojo: '🔴' };
   function htmlFocoCard() {
@@ -342,7 +307,7 @@
   }
   function enlazarFoco() {
     var b = document.getElementById('foco-dosis');
-    if (b) b.onclick = function () { S.vista = 'cobertura'; S.cobTab = 'semana'; render(); window.scrollTo({ top: 0 }); };
+    if (b) b.onclick = function () { S.vista = 'ciclo'; S.cobTab = 'ciclo'; render(); window.scrollTo({ top: 0 }); };
   }
   /** Cuerpo de la tarjeta: % SS (+ S y A), objetivos de carrera, carencias por tier con semáforo y hoy → 2027 → 2028, lo que no se ataca y lo que falta para cerrar la dosis. */
   function htmlFoco(F) {
@@ -370,7 +335,7 @@
     });
     if (resto.length) h += '<div class="part-lbl">No se atacan esta semana</div>' + resto.map(function (r) { return '<div class="foco-no"><b>' + esc(r[0]) + '</b> ' + r[1].map(esc).join(' · ') + '</div>'; }).join('');
     h += '<div class="part-lbl">Para cerrar la dosis</div>' + ((F.pendientes || []).length ? '<ol class="foco-pend">' + F.pendientes.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '<div class="hint">Dosis SS y S completa: mantén la calidad y recupera bien.</div>');
-    h += '<button type="button" class="btn-ghost" id="foco-dosis">Ver la dosis completa ›</button><div class="hint">Las carencias y objetivos se editan en la pestaña «' + esc(F.editable || 'APP · CARENCIAS') + '» del Sheet.</div>';
+    h += '<button type="button" class="btn-ghost" id="foco-dosis">Ver ciclo y carencias ›</button><div class="hint">Las carencias y objetivos se editan en la pestaña «' + esc(F.editable || 'APP · CARENCIAS') + '» del Sheet.</div>';
     return h;
   }
   function htmlDosis(DS, tab) {
@@ -399,9 +364,6 @@
     });
     return h;
   }
-  function cargarCobertura() {
-    return api({ action: 'cobertura' }).then(ok).then(function (r) { S.cobertura = r.cobertura; if (S.vista === 'cobertura') render(); }).catch(function (e) { toast(mensajeError(e.message)); });
-  }
   function htmlAnalisis(A) {
     if (!A) return '<div class="hint">Calculando el análisis…</div>';
     var h = '<section class="ana"><div class="part-lbl">Conclusiones</div>' + (A.conclusiones || []).map(function (c) { return '<p class="ana-c">' + esc(c) + '</p>'; }).join('') + '</section>';
@@ -412,128 +374,91 @@
         (x.series ? ' · ' + esc(x.series) : '') + ' · parciales: ' + esc(x.cumple || '—') + (x.rpe ? ' · RPE ' + esc(x.rpe) : '') + '</div></div>'; }).join('');
     return h + '<div class="hint">Actualizado ' + esc(A.actualizado || '') + ' · también en la pestaña APP · RESUMEN del Sheet, con tus sensaciones de cada día.</div>';
   }
-  function renderCobertura() {
-    var html = cabeceraVista('Estímulos', 'Menú');
-    var C = S.cobertura;
-    if (C && !C.metas) { $app.innerHTML = html + '<div class="hint">El servidor aún no tiene la versión con metas: instala la última versión del Apps Script.</div>'; document.getElementById('atras').onclick = function () { abrirAjustes(); }; return; }
-    if (!C) {
-      $app.innerHTML = html + '<div class="hint">Leyendo tu Sheet…</div>';
+  // ---------- v0.45 · «Ciclo y carencias» (sustituye a «Estímulos semana y mes» / % cobertura · Pablo 07/12) ----------
+  //   a) progresiones en curso (ciclos S, fuerza base, bloque S cadena pie-cadera) · b) lo que cubre Fabrik · c) lo que no cubre nadie:
+  //   última vez (lo pasado sin registro cuenta como hecho) y cuándo se prevé. Pestañas: Ciclo y carencias · Dosis · Carrera.
+  function cargarCiclo() {
+    var l = S.data.semana;
+    return api({ action: 'ciclo', lunes: l }).then(ok).then(function (r) { S.cicloCar = { lunes: l, d: r.ciclo }; if (S.vista === 'ciclo' || S.vista === 'cobertura') render(); }).catch(function (e) { S._cicloErr = e && e.message; if (S.vista === 'ciclo' || S.vista === 'cobertura') render(); });
+  }
+  function htmlProgresion(p) {
+    var E = p.estaSemana || {}, sin = !p.semana && p.total;
+    return '<article class="cc-prog' + (sin ? ' sin' : '') + '"><div class="cc-ph"><span class="tag">' + esc(p.tipo) + '</span><b>' + esc(p.corto || p.nombre) + '</b>' +
+      '<span class="cc-paso' + (E.fabrik ? ' fab' : '') + '">' + esc(E.paso || '') + '</span></div>' +
+      (p.nombre && p.nombre !== p.corto ? '<div class="hint">' + esc(p.nombre) + '</div>' : '') +
+      '<div class="mg"><b>Esta semana' + (E.dia ? ' · ' + esc(E.dia) : '') + '</b><span>' + esc(E.que || '—') + (E.estado ? '<br><span class="hint">' + esc(E.estado) + '</span>' : '') + '</span></div>' +
+      '<div class="mg"><b>Para completarse</b><span>' + (p.quedan ? p.quedan + (p.quedan === 1 ? ' paso más' : ' pasos más') + ': ' : '') + esc(p.quedanTxt || '') + '</span></div>' +
+      '<div class="mg"><b>Después</b><span>' + esc(p.despues || '—') + '</span></div>' +
+      (p.kpi || p.variable ? '<details class="cc-mas"><summary>KPI y variable</summary><div class="hint">' + (p.variable ? 'Sube: ' + esc(p.variable) + '<br>' : '') + (p.kpi ? 'KPI de cierre: ' + esc(p.kpi) : '') + '</div></details>' : '') + '</article>';
+  }
+  function htmlTierCiclo(T, abierto) {
+    var nF = T.fabrik.length, nE = T.extras.length, nS = T.sinCubrir.length;
+    var item = function (x, extra) { return '<li><b>' + esc(x.est) + '</b> · ' + esc(x.comp) + (extra || '') + '</li>'; };
+    var h = '<details class="set cc-tier" ' + (abierto ? 'open' : '') + '><summary><span class="cc-t t-' + T.tier + '">' + esc(T.tier) + '</span>' + esc(T.titulo.replace(/^\w+ · /, '')) +
+      '<span class="cc-cnt">' + (nF ? '<span class="cc-b fab">Fabrik ' + nF + '</span>' : '') + (nE ? '<span class="cc-b ext">Extras ' + nE + '</span>' : '') + (nS ? '<span class="cc-b sin">Faltan ' + nS + '</span>' : '<span class="cc-b ok">Todo cubierto</span>') + '</span></summary><div class="set-body">';
+    h += '<div class="part-lbl">Lo cubre Fabrik esta semana (con margen)</div>' + (nF ? '<ul class="cc-l">' + T.fabrik.map(function (x) { return item(x, x.como.length ? '<br><span class="hint">' + x.como.map(esc).join('<br>') + '</span>' : ''); }).join('') + '</ul>' : '<div class="hint">Nada con margen suficiente.</div>');
+    if (nE) h += '<div class="part-lbl">Lo cubren tus extras</div><ul class="cc-l">' + T.extras.map(function (x) { return item(x, x.como.length ? '<br><span class="hint">' + x.como.map(esc).join('<br>') + '</span>' : ''); }).join('') + '</ul>';
+    h += '<div class="part-lbl">Ni Fabrik ni extras' + (nS ? '' : ': nada') + '</div>';
+    h += T.sinCubrir.map(function (x) {
+      return '<div class="cc-falta"><div class="meta-t"><b>' + esc(x.est) + ' · ' + esc(x.comp) + '</b><span class="meta-n">' + (x.parcial ? num1(x.prog) + ' / ' : 'sin dosis · ') + num1(x.min) + ' ' + esc(x.ud) + '</span></div>' +
+        '<div class="mg"><b>Última vez</b><span>' + esc(x.ultima) + '</span></div><div class="mg"><b>Cuándo se añade</b><span>' + esc(x.prevista) + '</span></div></div>';
+    }).join('');
+    return h + '</div></details>';
+  }
+  function htmlCicloCarencias(C) {
+    if (!C || C.error) return '<div class="hint">' + esc(C && C.error ? 'No se pudo calcular: ' + C.error : 'Sin datos') + '</div>';
+    var h = '<div class="hint cc-cab">Semana ' + fechaCorta(C.lunes) + ' – ' + fechaCorta(sumarDias(C.lunes, 6)) + (C.fase && C.fase !== '—' ? ' · Fabrik: ' + esc(C.fase) : '') + (C.op && C.op !== '—' ? '<br>' + esc(C.op) : '') + '</div>';
+    h += '<div class="part-lbl">a · Qué extras se trabajan en esta parte del ciclo</div>';
+    h += (C.progresiones || []).length ? C.progresiones.map(htmlProgresion).join('') : '<div class="hint">No hay ciclos S ni fuerza base en curso.</div>';
+    if ((C.candidatos || []).length) h += '<details class="cc-mas"><summary>Próximos ciclos S por carencia</summary><ol class="foco-pend">' + C.candidatos.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol></details>';
+    h += '<div class="part-lbl">b · c · Estímulos por nivel (lo que cubre Fabrik y lo que falta)</div>';
+    h += (C.tiers || []).map(function (T, i) { return htmlTierCiclo(T, i === 0 || T.tier !== 'A' && T.sinCubrir.length > 0 && i < 2); }).join('');
+    h += '<div class="hint">Lo pasado sin registro cuenta como hecho. Si algo no lo hiciste, márcalo en el día como «No hecho» o «Pendiente».</div>';
+    return h;
+  }
+  function renderCiclo() {
+    var html = cabeceraVista('Ciclo y carencias', 'Menú'), d = S.data, X = S.cicloCar && S.cicloCar.lunes === d.semana ? S.cicloCar.d : null;
+    var tab = /^(ciclo|dosis|carrera)$/.test(S.cobTab || '') ? S.cobTab : 'ciclo';
+    html += '<div class="seg" role="group" aria-label="Vista">' + [['ciclo', 'Ciclo y carencias'], ['dosis', 'Dosis'], ['carrera', 'Carrera']].map(function (t) {
+      return '<button type="button" data-cob="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    if (!X) {
+      $app.innerHTML = html + '<div class="hint">' + (S._cicloErr ? esc(mensajeError(S._cicloErr)) : 'Leyendo tu Sheet y el libro Motor…') + '</div>';
       document.getElementById('atras').onclick = function () { abrirAjustes(); };
-      cargarCobertura();
+      $app.querySelectorAll('[data-cob]').forEach(function (b) { b.onclick = function () { S.cobTab = b.dataset.cob; render(); }; });
+      if (!S._cicloP) { S._cicloErr = null; S._cicloP = cargarCiclo().then(function () { S._cicloP = null; }); }
       return;
     }
-    var tab = S.cobTab || 'semana', M = C.metas, DS = M.dosis;
-    if (DS) html += '<div class="rings">' + anillo(DS.semana.ss.prog * 100, '% SS', 'hecho ' + Math.round(DS.semana.ss.hecho * 100) + '%') +
-      anillo(DS.semana.s.prog * 100, 'S', 'secundario') + anillo(DS.semana.a.prog * 100, 'A', 'secundario') +
-      anillo(DS.mes.prog * 100, cap(DS.mes.etiqueta), 'hecho ' + Math.round(DS.mes.hecho * 100) + '%') + '</div>';
-    else html += '<div class="rings">' + anillo(M.semana.pctProg * 100, 'Semana', 'hecho ' + Math.round(M.semana.pctReal * 100) + '%') +
-      anillo(M.mes.pctProg * 100, cap(M.mes.etiqueta), 'hecho ' + Math.round(M.mes.pctReal * 100) + '%') + '</div>';
-    html += '<div class="seg" role="group" aria-label="Vista">' + [['semana', 'Semana'], ['mes', 'Mes'], ['carrera', 'Carrera']].map(function (t) {
-      return '<button type="button" data-cob="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (tab === 'carrera') {
       html += '<button class="btn btn-primary" type="button" id="car-nueva">＋ Registrar carrera (datos del Garmin)</button>';
       html += graficasCarrera(S.analisis) + htmlAnalisis(S.analisis);
-      var sems = (C.carrera && C.carrera.semanas) || [];
+      var sems = (X.carrera && X.carrera.semanas) || [];
       if (sems.length) html += '<div class="part-lbl">Plan de carrera (pestaña carrera)</div>' + sems.map(function (w) {
-        return '<details class="set"><summary>' + esc(w.titulo.split('·').slice(0, 2).join('·')) + '</summary><div class="set-body">' +
+        var con = w.sesiones.some(function (x) { return x.datos && !/^PENDIENTE/i.test(x.datos); });
+        return '<details class="set"><summary>' + esc(w.titulo.split('·').slice(0, 2).join('·')) + (con ? ' <span class="badge">con datos</span>' : '') + '</summary><div class="set-body">' +
           '<div class="hint">' + esc(w.titulo.split('·').slice(2).join('·')) + '</div>' +
           w.sesiones.map(function (x) {
+            var dat = function (v) { return v && !/^PENDIENTE DE DATOS$/i.test(v) ? esc(String(v).replace(/^📲\s*/, '')) : ''; };
             return '<div class="run-c"><div class="run-h"><b>' + esc(x.sesion) + '</b><span class="tag">' + esc(String(x.zona || '').split('·')[0]) + '</span></div>' +
-              '<div class="run-t">' + esc(x.trabajo) + '</div>' + (x.ritmo ? '<div class="hint">🎯 ' + esc(x.ritmo) + '</div>' : '') + '</div>';
+              '<div class="run-t">' + esc(x.trabajo) + '</div>' + (x.ritmo ? '<div class="hint">🎯 ' + esc(x.ritmo) + '</div>' : '') +
+              (dat(x.datos) ? '<div class="mg"><b>Mis datos</b><span>' + dat(x.datos) + '</span></div>' : '') + (dat(x.sensaciones) ? '<div class="mg"><b>Sensaciones</b><span>' + dat(x.sensaciones) + '</span></div>' : '') +
+              (dat(x.revision) ? '<div class="mg"><b>Revisión</b><span>' + dat(x.revision) + '</span></div>' : '') + '</div>';
           }).join('') + '</div></details>';
       }).join('');
-    } else if (DS) {
-      html += htmlDosis(DS, tab) + '<button class="btn-ghost sm" type="button" id="cob-mail">✉ Enviarme el resumen por correo</button>';
-    } else {
-      var B = M[tab], falta = B.metas.filter(function (m) { return !m.cubierta; });
-      var quedan = B.metas.reduce(function (a, m) { return a + (m.tipo === 'COUNT' ? Math.max(0, Math.ceil(m.meta - m.programado)) : 0); }, 0);
-      html += '<div class="xk">' + (tab === 'semana' ? '<div><b>' + B.cubiertas + '/' + B.total + '</b><span>metas semanales programadas</span></div>' : '<div><b>' + Math.round(B.pctProg * 100) + ' %</b><span>programado del mes · hecho ' + Math.round(B.pctReal * 100) + ' %</span></div>') +
-        '<div><b>' + quedan + '</b><span>sesiones por programar ' + (tab === 'semana' ? 'esta semana' : 'en el mes') + '</span></div></div>' +
-        '<button class="btn-ghost sm" type="button" id="cob-mail">✉ Enviarme el resumen por correo</button>';
-      html += '<div class="hint">' + (tab === 'semana' ? 'Semana' : cap(B.etiqueta)) + ': ' + fechaCorta(B.desde) + ' – ' + fechaCorta(B.hasta) +
-        (tab === 'semana' ? ' · se reinicia el domingo' : ' · se cierra el último domingo del mes') + '</div>';
-      html += '<div class="hint leyenda"><i class="lg prog"></i> programado <i class="lg real"></i> hecho</div>';
-      if (falta.length) html += '<section class="por-cubrir"><div class="part-lbl">Por cubrir</div>' + falta.map(function (m) {
-        var resto = Math.max(0, Math.ceil(m.meta - m.programado));
-        return '<div class="pc-i">' + esc(m.estimulo) + ' [' + num1(m.programado) + '/' + num1(m.meta) + unidadMeta(m) + ']' +
-          (m.tipo === 'SALTOS' && resto ? '<small class="hint"> · faltan ' + resto + ': sesión de pliometría o ' + resto * 4 + ' DU dentro de otro bloque</small>' : '') + '</div>'; }).join('') + '</section>';
-      html += tarjetasMetas(B.metas || []);
-      html += '<button class="btn" type="button" id="meta-nueva">＋ Nueva meta ' + (tab === 'semana' ? 'semanal' : 'mensual') + '</button>';
-    }
+    } else if (tab === 'dosis') {
+      html += X.dosis ? htmlDosis({ semana: X.dosis }, 'semana') + '<button class="btn-ghost sm" type="button" id="cob-mail">✉ Enviarme el resumen por correo</button>' : '<div class="hint">Dosis no disponible.</div>';
+    } else html += htmlCicloCarencias(X.ciclo);
     html += '<button class="btn" type="button" id="cob-re">Actualizar</button>';
     $app.innerHTML = html;
     document.getElementById('atras').onclick = function () { abrirAjustes(); };
-    document.getElementById('cob-re').onclick = function () { S.cobertura = null; S.analisis = null; render(); };
+    document.getElementById('cob-re').onclick = function () { S.cicloCar = null; S.analisis = null; render(); };
     $app.querySelectorAll('[data-cob]').forEach(function (b) { b.onclick = function () { S.cobTab = b.dataset.cob; render(); }; });
-    var todas = M.semana.metas.concat(M.mes.metas), porId = function (id) { return todas.filter(function (m) { return m.id === id; })[0]; };
-    $app.querySelectorAll('[data-meta-ed]').forEach(function (b) { b.onclick = function () { abrirFormMeta(porId(b.dataset.metaEd)); }; });
-    $app.querySelectorAll('[data-meta-aj]').forEach(function (b) { b.onclick = function () { abrirAjusteMeta(porId(b.dataset.metaAj)); }; });
     var ml = document.getElementById('cob-mail');
     if (ml) ml.onclick = function () { ml.disabled = true; api({ action: 'enviar_resumen', lunes: S.data.semana }).then(ok).then(function () { toast('Enviado a tu correo'); ml.disabled = false; }).catch(falloApi(ml)); };
-    var nm = document.getElementById('meta-nueva'); if (nm) nm.onclick = function () { abrirFormMeta(null, tab === 'semana' ? 'Semana' : 'Mes'); };
     var nc = document.getElementById('car-nueva'); if (nc) nc.onclick = function () { abrirCarrera({ iso: S.data.hoy, id: '', bloque: '' }); };
     if (tab === 'carrera' && !S.analisis && !S._pidiendoAn) {
       S._pidiendoAn = true;
-      api({ action: 'analisis' }).then(ok).then(function (r) { S.analisis = r.analisis; S._pidiendoAn = false; if (S.vista === 'cobertura') render(); }).catch(function (e) { S._pidiendoAn = false; toast(mensajeError(e.message)); });
+      api({ action: 'analisis' }).then(ok).then(function (r) { S.analisis = r.analisis; S._pidiendoAn = false; if (S.vista === 'ciclo' || S.vista === 'cobertura') render(); }).catch(function (e) { S._pidiendoAn = false; toast(mensajeError(e.message)); });
     }
-  }
-  /** Crear o editar una meta (APP · METAS). */
-  function abrirFormMeta(m, ambito) {
-    if (m && !S.metasLista) {
-      api({ action: 'metas' }).then(ok).then(function (r) { S.metasLista = r.lista; abrirFormMeta(m, ambito); }).catch(function (e) { toast(mensajeError(e.message)); });
-      return;
-    }
-    var fila = m && (S.metasLista || []).filter(function (r) { return r.ID === m.id; })[0], o = {};
-    if (fila) o = { ID: fila.ID, 'ÁMBITO': fila['ÁMBITO'], PRIORIDAD: fila.PRIORIDAD, 'ESTÍMULO': fila['ESTÍMULO'], META: fila.META, MPM: fila['META POR MES'], MAXIMO: fila['MÁXIMO'], TIPO: fila.TIPO, CODIGOS: fila['CÓDIGOS'], ACTIVA: fila.ACTIVA, NOTAS: fila.NOTAS, ORDEN: fila.ORDEN, INT: fila['INTEGRAR CON'], MEJ: fila['CÓMO MEJORARLO'] };
-    if (!o['ÁMBITO']) o['ÁMBITO'] = ambito || 'Semana';
-    var sel = function (v, l) { return l.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + x + '</option>'; }).join(''); };
-    abrirHoja('<div class="row"><h2>' + (o.ID ? 'Editar meta' : 'Nueva meta') + '</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
-      '<form id="mtf" class="avf"><label for="mt-e">Estímulo</label><input id="mt-e" required maxlength="160" value="' + esc(o['ESTÍMULO'] || '') + '" placeholder="Ej. HSPU estricto">' +
-      '<div class="two"><div><label for="mt-a">Ámbito</label><select id="mt-a">' + sel(o['ÁMBITO'], ['Semana', 'Mes']) + '</select></div>' +
-      '<div><label for="mt-p">Prioridad / bloque</label><input id="mt-p" maxlength="60" value="' + esc(o.PRIORIDAD || '') + '" placeholder="P1 · Gimnásticos"></div></div>' +
-      '<div class="two"><div><label for="mt-t">Cómo se cuenta</label><select id="mt-t">' + ['COUNT', 'MIN', 'MIN_GT', 'SALTOS'].map(function (x) {
-        return '<option value="' + x + '"' + (x === (o.TIPO || 'COUNT') ? ' selected' : '') + '>' + { COUNT: 'Sesiones', MIN: 'Minutos totales', MIN_GT: 'Sesión de más de X min', SALTOS: 'Cantidad (saltos, reps…)' }[x] + '</option>'; }).join('') + '</select></div>' +
-      '<div><label for="mt-m">Meta</label><input id="mt-m" inputmode="decimal" required value="' + esc(o.META || '') + '"></div></div>' +
-      '<div class="two"><div><label for="mt-x">Máximo (opcional)</label><input id="mt-x" inputmode="decimal" value="' + esc(o.MAXIMO || '') + '"></div>' +
-      '<div><label for="mt-c">Códigos del plan</label><input id="mt-c" maxlength="80" value="' + esc(o.CODIGOS || '') + '" placeholder="W17 o W15|W16"></div></div>' +
-      '<label for="mt-mm">Meta distinta por mes (opcional)</label><input id="mt-mm" maxlength="80" value="' + esc(o.MPM || '') + '" placeholder="11:3, 12:2, 1:1, *:3">' +
-      '<label for="mt-n">Notas / criterio</label><textarea id="mt-n" rows="3">' + esc(o.NOTAS || '') + '</textarea>' +
-      '<label for="mt-int">🔗 Con qué movimientos integrarlo</label><textarea id="mt-int" rows="2" placeholder="Ej. Z6–Z8 integrado con DU o bike">' + esc(o.INT || '') + '</textarea>' +
-      '<label for="mt-mej">📈 Cómo mejorarlo (objetivos y debilidades)</label><textarea id="mt-mej" rows="3">' + esc(o.MEJ || '') + '</textarea>' +
-      '<div class="two"><div><label for="mt-o">Orden</label><input id="mt-o" inputmode="numeric" value="' + esc(o.ORDEN || '') + '"></div>' +
-      '<div><label for="mt-on">Activa</label><select id="mt-on">' + sel(o.ACTIVA || 'Sí', ['Sí', 'No']) + '</select></div></div>' +
-      '<div class="hint">El avance se calcula solo con los bloques del plan que llevan estos códigos (programado) y con lo que registres como hecho.</div>' +
-      '<div class="two-btn">' + (o.ID ? '<button class="btn" type="button" id="mt-del">Borrar</button>' : '') + '<button class="btn btn-primary" type="submit" id="mt-ok">Guardar</button></div></form>');
-    var fin = function (r) { S.cobertura.metas = r.metas; if (r.lista) S.metasLista = r.lista; cerrarHoja(); render(); };
-    var del = document.getElementById('mt-del');
-    if (del) del.onclick = function () {
-      if (!confirmar(del, '¿Borrar? Toca otra vez')) return;
-      del.disabled = true;
-      api({ action: 'meta_borrar', id: o.ID }).then(ok).then(function (r) { fin(r); toast('Meta borrada'); }).catch(falloApi(del));
-    };
-    document.getElementById('mtf').onsubmit = function (ev) {
-      ev.preventDefault();
-      var b = document.getElementById('mt-ok'); b.disabled = true;
-      var meta = { ID: o.ID || '', 'ÁMBITO': val('mt-a'), PRIORIDAD: val('mt-p'), 'ESTÍMULO': val('mt-e'), META: val('mt-m').replace(',', '.'), 'MÁXIMO': val('mt-x').replace(',', '.'), TIPO: val('mt-t'),
-        'CÓDIGOS': val('mt-c').toUpperCase(), 'META POR MES': val('mt-mm'), NOTAS: val('mt-n'), ORDEN: val('mt-o'), ACTIVA: val('mt-on'), 'INTEGRAR CON': val('mt-int'), 'CÓMO MEJORARLO': val('mt-mej') };
-      api({ action: 'meta', meta: meta }).then(ok).then(function (r) { fin(r); toast('Meta guardada'); }).catch(falloApi(b));
-    };
-  }
-  /** Marca a mano algo hecho fuera del plan (APP · AJUSTES METAS). */
-  function abrirAjusteMeta(m) {
-    if (!m) return;
-    abrirHoja('<div class="row"><h2>Marcar hecho</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div><div class="hint">' + esc(m.estimulo) + '</div>' +
-      '<form id="ajf" class="avf"><div class="two"><div><label for="aj-f">Fecha</label><input id="aj-f" type="date" value="' + S.data.hoy + '"></div>' +
-      '<div><label for="aj-c">Cantidad' + (unidadMeta(m) ? ' (' + unidadMeta(m).trim() + ')' : '') + '</label><input id="aj-c" inputmode="decimal" value="1"></div></div>' +
-      '<label for="aj-n">Nota</label><input id="aj-n" maxlength="300" placeholder="Ej. lo hice en el open gym">' +
-      '<div class="hint">Cuenta como programado y hecho en el periodo de esa fecha. Para restar, pon una cantidad negativa.</div>' +
-      '<button class="btn btn-primary" type="submit" id="aj-ok">Guardar</button></form>');
-    document.getElementById('ajf').onsubmit = function (ev) {
-      ev.preventDefault();
-      var b = document.getElementById('aj-ok'); b.disabled = true;
-      api({ action: 'meta_ajuste', metaId: m.id, fecha: val('aj-f'), cantidad: val('aj-c').replace(',', '.'), nota: val('aj-n') }).then(ok)
-        .then(function (r) { S.cobertura.metas = r.metas; cerrarHoja(); render(); toast('Anotado'); }).catch(falloApi(b));
-    };
   }
 
   // ---------- Calendario de eventos (APP · EVENTOS) ----------
@@ -1231,10 +1156,10 @@
         return '<div class="xb' + (b.clave ? ' clave' : '') + '"><div class="xb-h"><span class="tag">' + b.turno + '</span><b class="xb-t">' + esc(b.titulo) + '</b>' +
           (b.estado === 'BORRADOR' ? '<span class="tag draft">Borrador</span>' : '<span class="tag ok">Aprobado</span>') + '</div>' +
           (b.metas.length ? '<div class="xb-m">' + b.metas.map(function (m) { return '<span class="chip-m">' + esc(m) + '</span>'; }).join('') + '</div>' : '<div class="hint">No cubre ninguna meta activa</div>') +
-          '<div class="xb-p"><span>Mes <b>+' + num1(b.aporteMes) + ' pp</b></span><span>Semana <b>+' + num1(b.aporteSemana) + ' pp</b></span>' + (b.clave ? '<span class="xb-c">🎯 ' + esc(b.clave) + '</span>' : '') + '</div></div>';
+          '<div class="xb-p">' + ((b.dosis || []).length ? '<span>Aporta: ' + b.dosis.map(esc).join(' · ') + '</span>' : '<span class="hint">No suma a ninguna dosis (técnica, movilidad o warm-up)</span>') + (b.clave ? '<span class="xb-c">🎯 ' + esc(b.clave) + '</span>' : '') + '</div></div>';
       }).join('') + '</section>';
     });
-    html += '<div class="hint">pp = puntos porcentuales que sube la cobertura gracias a ese extra. También en la pestaña APP · RESUMEN del Sheet.</div><button class="btn" type="button" id="xc-re">Actualizar</button>';
+    html += '<div class="hint">«Aporta» = la dosis de MOTOR · DOSIS que suma cada extra. También en la pestaña APP · RESUMEN del Sheet.</div><button class="btn" type="button" id="xc-re">Actualizar</button>';
     $app.innerHTML = html;
     document.getElementById('atras').onclick = function () { abrirAjustes(); };
     document.getElementById('xc-re').onclick = function () { S.extrasCurso = null; render(); };

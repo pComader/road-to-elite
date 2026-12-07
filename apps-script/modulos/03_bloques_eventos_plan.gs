@@ -816,9 +816,10 @@ function editarPendiente_(b) {
 }
 function cambiosAbiertos_() { return listar_(HOJAS.CAMBIOS).filter(function (r) { return r.ESTADO === 'Solicitada' || r.ESTADO === 'Propuesta lista'; }); }
 
-// ===================== COBERTURA EN TARJETAS (lectura de Dashboard, Semana, Mes y carrera) =====================
-function cobertura_() { return conMemo_(coberturaSin_); }
-function coberturaSin_() {
+// ===================== v0.45 · «CICLO Y CARENCIAS» (antes «cobertura»): progresiones, Fabrik, lo que falta, dosis y plan de carrera =====================
+function cobertura_(lunes) { return conMemo_(function () { return coberturaSin_(lunes); }); }
+function coberturaSin_(lunes) {
+  lunes = lunesDe_(isoOk_(lunes) || hoyIso_());
   var sh = miLibro_().getSheetByName('carrera'), car = sh ? sh.getRange(1, 1, Math.min(Math.max(sh.getLastRow(), 1), 160), 7).getDisplayValues() : [];
   var iCab = -1; car.forEach(function (r, i) { if (iCab < 0 && /^Sesi[oó]n$/i.test(String(r[0]).trim())) iCab = i; });
   var carrera = [], actual = null;
@@ -829,7 +830,9 @@ function coberturaSin_() {
     if (soloTitulo) { actual = { titulo: t, sesiones: [] }; carrera.push(actual); }
     else if (actual) actual.sesiones.push({ sesion: t, trabajo: r[1], ritmo: r[2], zona: r[3], datos: r[4], sensaciones: r[5], revision: r[6] });
   });
-  return { metas: metasDe_(hoyIso_()), carrera: { intro: car.slice(0, iCab >= 0 ? iCab : 6).map(function (r) { return String(r[0]).trim(); }).filter(Boolean), semanas: carrera } };
+  var ciclo = null, dosis = null; try { ciclo = cicloCarencias_(lunes); } catch (eC) { Logger.log('Ciclo y carencias: ' + eC); ciclo = { error: String(eC && eC.message || eC) }; }
+  try { dosis = dsSemana_(lunes, listar_(HOJAS.PLAN), listar_(HOJAS.REGISTRO)); } catch (eD) { Logger.log('Dosis: ' + eD); }
+  return { lunes: lunes, ciclo: ciclo, dosis: dosis, carrera: { intro: car.slice(0, iCab >= 0 ? iCab : 6).map(function (r) { return String(r[0]).trim(); }).filter(Boolean), semanas: carrera } };
 }
 
 

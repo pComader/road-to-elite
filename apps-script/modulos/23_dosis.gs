@@ -227,11 +227,8 @@ function dsValorFila_(D, r) {
 function dsFilas_(plan, desde, hasta, excluir) {
   return plan.filter(function (r) { var d = celdaIso_(r.FECHA); return d && d >= desde && d <= hasta && !DS_EXCL_.test(String(r.ESTADO || '')) && !/^(MOVILIDAD|CLASE)$/.test(norm(r.ORIGEN).trim()) && !(excluir && excluir(r)); });
 }
-function dsHechoMapa_(reg) {
-  var h = {}, mr = {};
-  (reg || []).forEach(function (r) { var k = r.ID_PLAN; if (!k) return; h[k] = r.HECHO === 'Sí' ? 1 : r.HECHO === 'Parcial' ? 0.5 : 0; var m = dsNum_(r.MIN_REAL, 0); if (h[k] && m > 0) mr[k] = m; });
-  return { h: h, mr: mr };
-}
+/** v0.45 · un solo mapa de «hecho» (registro + regla de Pablo 07/12: lo programado de un día pasado cuenta como hecho). Ver 32_hecho_implicito.gs. */
+function dsHechoMapa_(reg) { return hiMapa_(reg); }
 /** Cobertura de cada componente en una semana. opts: { filas (ya filtradas), reg, cat, mesFilas } */
 function dsCobertura_(lunes, plan, reg, opts) {
   opts = opts || {};
@@ -249,10 +246,10 @@ function dsCobertura_(lunes, plan, reg, opts) {
     var esMin = D.medida === 'z2' || D.medida === 'erg', esSuma = esMin || !!D.suma, expo = {}, prog = 0, hecho = 0, fab = 0, fuentes = [];
     filas.forEach(function (r) {
       var x = dsValorFila_(D, r); if (!x.v) return;
-      var f = H.h[r.ID] || 0, vh = esMin && H.mr[r.ID] && f ? Math.min(H.mr[r.ID], x.v * 1.5) : x.v * f, esF = dsEsFab_(r);
+      var f = hiValor_(r, H), vh = esMin && H.mr[r.ID] && f ? Math.min(H.mr[r.ID], x.v * 1.5) : x.v * f, esF = dsEsFab_(r);
       if (esSuma) { prog += x.v; hecho += vh; if (esF) fab += x.v; }
       else { var k = celdaIso_(r.FECHA) + '|' + (norm(r.TURNO) === 'AM' ? 'AM' : 'PM'), e = expo[k] || (expo[k] = { p: 0, h: 0, f: 0 }); e.p = Math.max(e.p, x.v); e.h = Math.max(e.h, vh); if (esF) e.f = Math.max(e.f, x.v); }
-      fuentes.push({ id: r.ID, iso: celdaIso_(r.FECHA), turno: norm(r.TURNO) === 'AM' ? 'AM' : 'PM', titulo: r['TÍTULO'] || r.BLOQUE || '', origen: esF ? 'FABRIK' : norm(r.ORIGEN), v: Math.round(x.v * 100) / 100, nota: x.nota, estado: r.ESTADO, hecho: f });
+      fuentes.push({ id: r.ID, iso: celdaIso_(r.FECHA), turno: norm(r.TURNO) === 'AM' ? 'AM' : 'PM', titulo: r['TÍTULO'] || r.BLOQUE || '', origen: esF ? 'FABRIK' : norm(r.ORIGEN), v: Math.round(x.v * 100) / 100, nota: x.nota, estado: r.ESTADO, hecho: f, implicito: f > 0 && !H.ex[r.ID] });
     });
     if (!esSuma) Object.keys(expo).forEach(function (k) { prog += expo[k].p; hecho += expo[k].h; fab += expo[k].f; });
     var minimo = D.min * (mes ? fracMes : 1) * (D.tier === 'SS' ? rampa : 1), r1 = function (v) { return minimo > 0 ? Math.min(1, v / minimo) : 1; };
@@ -347,16 +344,17 @@ function dsSemana_(lunes, plan, reg) {
   return R;
 }
 /** Ciclos S que tocan el mes: avance programado y hecho (semanas con sesión o «Fabrik manda»). */
-function dsCiclosMes_(per, reg) {
+function dsCiclosMes_(per, reg, plan) {
   var filas = []; try { filas = csFilas_(true); } catch (e) {}
-  var H = dsHechoMapa_(reg), hoy = hoyIso_(), n = 0, p = 0, h = 0;
+  var H = dsHechoMapa_(reg), hoy = hoyIso_(), n = 0, p = 0, h = 0, porId = {};
+  (plan || []).forEach(function (r) { porId[r.ID] = r; });
   filas.forEach(function (r) {
     var ini = celdaIso_(r.INICIO), w = parseInt(r.SEMANAS, 10) || 3; if (!ini || r.ESTADO === 'Cancelada') return;
     for (var k = 0; k < w; k++) {
       var l = sumarDias(ini, 7 * k); if (l < lunesDe_(per.desde) || l > per.hasta) continue;
       n++; var s = String(r['S' + (k + 1)] || ''), id = (s.match(/ID ([\w-]+)/) || [])[1];
       if (/^(Plan|Fabrik manda|Fuerza base manda)/.test(s)) p++;
-      if (id && H.h[id]) h += H.h[id]; else if (/^(Fabrik manda|Fuerza base manda)/.test(s) && sumarDias(l, 6) < hoy) h++;
+      if (id && (H.ex[id] || porId[id])) h += porId[id] ? hiValor_(porId[id], H) : H.h[id]; else if (/^(Fabrik manda|Fuerza base manda)/.test(s) && sumarDias(l, 6) < hoy) h++;
     }
   });
   return n ? { n: n, prog: p / n, hecho: h / n } : null;
@@ -381,7 +379,7 @@ function dsMes_(iso, plan, reg) {
   if (l < per.desde) l = sumarDias(l, 7);
   for (; l <= hasta && l <= per.hasta; l = sumarDias(l, 7)) { var R = dsResumen_(dsCobertura_(l, plan, reg, { cat: cat }), null, l); sem.push({ lunes: l, prog: R.ss.prog, hecho: R.ss.hecho }); }
   var media = function (k) { return sem.length ? sem.reduce(function (a, x) { return a + x[k]; }, 0) / sem.length : 0; };
-  var C = dsCiclosMes_(per, reg), K = dsKpiMes_(per), partes = [{ w: 0.6, p: media('prog'), h: media('hecho'), n: 'SS semanal' }];
+  var C = dsCiclosMes_(per, reg, plan), K = dsKpiMes_(per), partes = [{ w: 0.6, p: media('prog'), h: media('hecho'), n: 'SS semanal' }];
   if (C) partes.push({ w: 0.25, p: C.prog, h: C.hecho, n: 'ciclos S' });
   if (K) partes.push({ w: 0.15, p: K.v, h: K.v, n: 'KPIs' });
   var W = partes.reduce(function (a, x) { return a + x.w; }, 0), suma = function (k) { return partes.reduce(function (a, x) { return a + x.w * x[k]; }, 0) / W; };
