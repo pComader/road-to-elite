@@ -539,7 +539,7 @@ function stravaSync_() {
           if (manuales.length === 1) ex = manuales[0];
         }
       }
-      var n = { FECHA: isoAFecha(iso), ID_PLAN: idPlan, TIPO: p ? v29TipoCarrera_(p) : 'Z2', 'DISTANCIA (km)': km.toFixed(2).replace('.', ','),
+      var n = { FECHA: isoAFecha(iso), ID_PLAN: idPlan, 'SESIÓN': p ? p['TÍTULO'] || p.BLOQUE || '' : '', TIPO: p ? v29TipoCarrera_(p) : 'Z2', 'DISTANCIA (km)': km.toFixed(2).replace('.', ','),
         TIEMPO: seg >= 3600 ? Math.floor(seg / 3600) + ':' + ('0' + Math.floor((seg % 3600) / 60)).slice(-2) + ':' + ('0' + (seg % 60)).slice(-2) : mmss_(seg),
         NOTAS: nota };
       if (km > 0) n['RITMO MEDIO (/km)'] = mmss_(seg / km);
@@ -635,7 +635,7 @@ function garminDia_(iso) {
       var ex = carr.filter(function (c) { return celdaIso_(c.FECHA) === iso && String(c.NOTAS || '').indexOf('#' + a.activityId) >= 0; })[0] ||
         (p && carr.filter(function (c) { return celdaIso_(c.FECHA) === iso && c.ID_PLAN === p.ID; })[0]) ||
         carr.filter(function (c) { var kc = v29Num_(c['DISTANCIA (km)']); return celdaIso_(c.FECHA) === iso && !String(c.ID_PLAN || '').trim() && !/Garmin|Strava/.test(String(c.NOTAS || '')) && (!kc || (km > 0 && Math.abs(kc - km) / km <= 0.05)); })[0] || null;
-      var n = { FECHA: isoAFecha(iso), ID_PLAN: p ? p.ID : (ex ? ex.ID_PLAN || '' : ''), TIPO: p ? v29TipoCarrera_(p) : 'Z2', 'DISTANCIA (km)': km.toFixed(2).replace('.', ','), TIEMPO: garminTiempo_(seg), NOTAS: nota };
+      var n = { FECHA: isoAFecha(iso), ID_PLAN: p ? p.ID : (ex ? ex.ID_PLAN || '' : ''), 'SESIÓN': p ? p['TÍTULO'] || p.BLOQUE || '' : '', TIPO: p ? v29TipoCarrera_(p) : 'Z2', 'DISTANCIA (km)': km.toFixed(2).replace('.', ','), TIEMPO: garminTiempo_(seg), NOTAS: nota };
       if (km > 0) n['RITMO MEDIO (/km)'] = mmss_(seg / km);
       if (a.averageHR) n['FC MEDIA'] = Math.round(a.averageHR);
       if (a.maxHR) n['FC MÁX'] = Math.round(a.maxHR);

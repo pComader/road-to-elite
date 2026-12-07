@@ -1409,3 +1409,31 @@ details.b-ia>span{padding-bottom:6px}
 .foco-pend{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px}
 .foco-card .btn-ghost{align-self:flex-start}
 .foco-card>summary .badge{white-space:nowrap;flex:none;margin-left:auto}
+/* v0.45 · hecho por defecto, radar «Semana · Mes» y vista «Ciclo y carencias» */
+.reg-st.imp{color:var(--rpe-low);font-weight:600;opacity:.78;border:1px dashed color-mix(in srgb,var(--rpe-low) 55%,transparent);border-radius:999px;padding:1px 8px;font-size:13px}
+.reg-row.imp{flex-wrap:wrap;row-gap:6px}
+.rd-mes{fill:color-mix(in srgb,var(--rpe-low) 24%,transparent);stroke:var(--rpe-low);stroke-width:2.2;stroke-linejoin:round}
+.rd-seg{margin-left:auto;flex:none}
+.rd-seg button{min-height:32px;padding:4px 12px;font-size:13px}
+.radar-h .rd-seg+.icon-btn{margin-left:0}
+.ciclo-btn svg{transform:none}
+.ciclo-btn path.ring-fg{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round}
+.cc-cab{margin:4px 0 2px;line-height:1.4}
+.cc-prog{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--you);border-radius:14px;padding:10px 12px;margin:8px 0;display:flex;flex-direction:column;gap:4px}
+.cc-prog.sin{border-left-color:var(--muted)}
+.cc-ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cc-ph b{font-size:16px;font-weight:800}
+.cc-paso{margin-left:auto;font-family:var(--f-board);font-weight:800;font-size:14px;border-radius:999px;padding:2px 10px;background:color-mix(in srgb,var(--you) 16%,transparent);color:var(--fg);white-space:nowrap}
+.cc-paso.fab{background:color-mix(in srgb,var(--accent) 18%,transparent)}
+.cc-prog.sin .cc-paso{background:var(--surface-2);color:var(--muted)}
+.cc-mas summary{cursor:pointer;font-size:13px;color:var(--muted);padding:2px 0}
+.cc-tier>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cc-t{font-family:var(--f-board);font-weight:800;font-size:13px;border-radius:6px;padding:1px 7px;color:#fff;background:var(--accent)}
+.cc-t.t-S{background:var(--you)} .cc-t.t-A{background:var(--z-low)}
+.cc-cnt{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+.cc-b{font-size:12px;font-weight:700;border-radius:999px;padding:1px 8px;border:1px solid var(--line);white-space:nowrap}
+.cc-b.fab{border-color:color-mix(in srgb,var(--accent) 50%,transparent)} .cc-b.ext{border-color:color-mix(in srgb,var(--you) 50%,transparent)}
+.cc-b.sin{border-color:color-mix(in srgb,var(--rpe-high) 55%,transparent);color:var(--rpe-high)} .cc-b.ok{color:var(--rpe-low)}
+.cc-l{margin:4px 0 6px;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:4px;line-height:1.35}
+.cc-falta{border-top:1px solid var(--line);padding:8px 0 4px;display:flex;flex-direction:column;gap:2px}
+.cc-falta .meta-n{color:var(--rpe-high)}

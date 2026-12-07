@@ -506,14 +506,15 @@ function inicioDatosFeedback_(lunes) {
   try { car = listar_(HOJAS.CARRERA).filter(enS); } catch (e) {}
   try { notas = listar_(HOJAS.NOTAS).filter(enS); } catch (e) {}
   try { chq = listar_(HOJAS.CHEQUEO).filter(enS); } catch (e) {}
-  var hechos = reg.filter(function (r) { return r.HECHO === 'Sí' || r.HECHO === 'Parcial'; }), no = reg.filter(function (r) { return r.HECHO === 'No'; }), rpes = reg.map(function (r) { return inicioNum_(r.RPE); }).filter(Boolean);
+  var Hi = hiMapa_(listar_(HOJAS.REGISTRO)), implicitos = plan.filter(function (r) { return hiImplicito_(r, Hi); });   // v0.45 · pasado sin registro = hecho
+  var hechos = reg.filter(function (r) { return r.HECHO === 'Sí' || r.HECHO === 'Parcial'; }).concat(implicitos), no = reg.filter(function (r) { return r.HECHO === 'No'; }), rpes = reg.map(function (r) { return inicioNum_(r.RPE); }).filter(Boolean);
   var carga = inicioCargaSemana_(lunes, listar_(HOJAS.PLAN), listar_(HOJAS.REGISTRO)), M = metasDe_(lunes);
-  return { plan: plan, reg: reg, car: car, notas: notas, chq: chq, hechos: hechos, no: no, rpeMedio: rpes.length ? Math.round(rpes.reduce(function (a, b) { return a + b; }, 0) / rpes.length * 10) / 10 : 0, carga: carga, M: M };
+  return { plan: plan, reg: reg, car: car, notas: notas, chq: chq, hechos: hechos, implicitos: implicitos, no: no, rpeMedio: rpes.length ? Math.round(rpes.reduce(function (a, b) { return a + b; }, 0) / rpes.length * 10) / 10 : 0, carga: carga, M: M };
 }
 /** Resumen numérico sin IA (siempre disponible). */
 function inicioResumenNumerico_(lunes, D) {
   var km = D.car.reduce(function (a, r) { return a + inicioNum_(r['DISTANCIA (km)']); }, 0), cub = D.M.dosis ? dsTexto_(D.M.dosis.semana, 'hecho') : Math.round(D.M.semana.pctReal * 100) + ' %';
-  var l = ['Registrado: ' + D.hechos.length + ' bloques hechos' + (D.no.length ? ' · ' + D.no.length + ' sin hacer' : '') + ' de ' + D.plan.length + ' programados.'];
+  var l = ['Hechos: ' + D.hechos.length + ' bloques' + ((D.implicitos || []).length ? ' (' + D.implicitos.length + ' por defecto, sin registro)' : '') + (D.no.length ? ' · ' + D.no.length + ' sin hacer' : '') + ' de ' + D.plan.length + ' programados.'];
   if (D.rpeMedio) l.push('RPE medio ' + D.rpeMedio + ' · carga ' + D.carga.total + ' UA (' + D.carga.min + '′).');
   if (D.car.length) l.push('Carrera: ' + D.car.length + ' sesiones · ' + Math.round(km * 10) / 10 + ' km.');
   l.push('Dosis hecha: ' + cub + '.');
@@ -601,7 +602,7 @@ function pintarInicio_(lunes, opts) {
     fila(['']);
     // v0.41.2 · FOCO arriba del todo: carencias SS/S/A, objetivos 2027–2028 y cómo se atacan esta semana (lo mismo que la 1.ª opción del menú)
     fila(['FOCO · CARENCIAS Y OBJETIVOS 2027–2028 · cómo se atacan esta semana'], 'seccion');
-    var fFocoRes = fila([F && F.ss ? '% SS ' + Math.round(F.ss.prog * 100) + ' % programado · ' + Math.round(F.ss.hecho * 100) + ' % hecho · S ' + Math.round(F.s * 100) + ' % · A ' + Math.round(F.a * 100) + ' %' +
+    var fFocoRes = fila([F && F.ss ? '% SS ' + Math.round(F.ss.prog * 100) + ' % programado · ' + Math.round(F.ss.hecho * 100) + ' % hecho (lo pasado sin registro cuenta como hecho) · S ' + Math.round(F.s * 100) + ' % · A ' + Math.round(F.a * 100) + ' %' +
       (F.metasCarrera.length ? '   ·   Carrera 2027: ' + F.metasCarrera.join(' · ') : '') : 'Dosis no disponible'], 'info');
     fila(['Tier', 'Carencia', 'Hoy', 'RX 2027', 'Elite 2028', 'Cómo se ataca esta semana', 'Estado'], 'cab');
     var fFoco = [];
@@ -611,10 +612,12 @@ function pintarInicio_(lunes, opts) {
     fila(['']);
     // v0.44 · RADAR de carencias justo debajo del FOCO: datos en rango auxiliar (B, D, E) + gráfico de radar si Apps Script lo soporta; si no, barras (SPARKLINE) en F–G
     var Rd = F && F.radar ? F.radar : null, fRad = [], fRadGraf = 0;
-    fila(['RADAR DE CARENCIAS · % de la dosis programada esta semana en cada carencia (lejos del centro = más estímulo)'], 'seccion');
-    fila(['Tier', 'Carencia', 'Detalle', 'Programado %', 'Hecho %', 'Programado', 'Hecho'], 'cab');
+    // v0.45 · Pablo 07/12: semana = solo lo PROGRAMADO; mes = lo que llevamos hecho en el mes (lo pasado sin registro cuenta como hecho)
+    var Mi = F && F.mes;
+    fila(['RADAR DE CARENCIAS · semana: % de la dosis programada · mes' + (Mi ? ' (' + Mi.etiqueta + ', ' + String(Math.round(Mi.semanas * 10) / 10).replace('.', ',') + ' de ' + Mi.semanasMes + ' semanas)' : '') + ': % de la dosis hecha frente a la dosis semanal × semanas transcurridas'], 'seccion');
+    fila(['Tier', 'Carencia', 'Detalle', 'Semana · programado %', 'Mes · hecho %', 'Semana', 'Mes'], 'cab');
     if (!Rd || !Rd.ejes.length) fila(['—', 'Sin dosis disponible: el radar se rellena con la dosis de la semana']);
-    else Rd.ejes.forEach(function (e) { fRad.push(fila([e.tier, e.corto, (FOCO_SEM_[e.sem] || '') + ' ' + e.n, e.prog, e.hecho, '', ''], e.prog >= 100 ? 'ok' : 'falta')); });
+    else Rd.ejes.forEach(function (e) { fRad.push(fila([e.tier, e.corto, (FOCO_SEM_[e.sem] || '') + ' ' + e.n + (e.mesTxt ? '\nMes: ' + e.mesTxt : ''), e.prog, e.mes, '', ''], e.prog >= 100 ? 'ok' : 'falta')); });
     if (fRad.length >= 3 && focoRadarSoporta_()) { fRadGraf = filas.length + 1; for (k = 0; k < 18; k++) fila(['']); }
     fila(['']);
     fila(['1 · DÍA A DÍA'], 'seccion');

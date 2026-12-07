@@ -104,7 +104,8 @@ function accion_(a, body, user) {
       case 'web':        var w = permitidas_(body.web || {}, ['NOMBRE', 'URL', 'CATEGORÍA', 'NOTA']); w['AÑADIDO'] = ahora_(); anadirFila_(HOJAS.WEBS, w); return json_({ ok: true, webs: listar_(HOJAS.WEBS) });
       case 'web_borrar': borrarFila_(HOJAS.WEBS, body.fila, body.coincide || {}); return json_({ ok: true, webs: listar_(HOJAS.WEBS) });
       case 'videos':     return json_({ ok: true, videos: leerVideos_() });
-      case 'cobertura':  return json_({ ok: true, cobertura: cobertura_() });
+      case 'cobertura':  return json_({ ok: true, cobertura: cobertura_(body.lunes) });   // v0.45 · ya no es «% cobertura»: ciclo y carencias + dosis + plan de carrera
+      case 'ciclo':      return json_({ ok: true, ciclo: cobertura_(body.lunes) });
       case 'dosis':      return json_({ ok: true, dosis: conMemo_(function () { return dosisVista_(body.lunes); }) });   // v0.39
       case 'foco':       return json_({ ok: true, foco: focoSemana_(body.lunes) });   // v0.41.2 · 1.ª opción del menú: carencias SS/S/A + objetivos 2027–2028 (26_foco.gs)
       case 'dosis_revisar': var dsr = revisarDosisSemana_(body.lunes, { simular: !!body.simular }); if (!body.simular) { try { inicioTras_(lunesDe_(body.lunes || hoyIso_())); } catch (e) {} } return json_({ ok: true, revision: dsr });
@@ -470,6 +471,8 @@ function isoOk_(x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? String
 function celdaIso_(c) {
   if (c instanceof Date) return Utilities.formatDate(c, CONFIG.ZONA, 'yyyy-MM-dd');
   var s = String(c || '').trim();
+  // v0.45 · fecha guardada como número de serie del Sheet («46356» = 30/11/2026, celdas sin formato de fecha en MOTOR · CICLOS S)
+  if (/^\d{5}$/.test(s) && +s > 40000 && +s < 60000) return new Date(Date.UTC(1899, 11, 30) + (+s) * 864e5).toISOString().slice(0, 10);
   return isoOk_(s) || fechaIso(s);
 }
 function lunesDe_(iso) {

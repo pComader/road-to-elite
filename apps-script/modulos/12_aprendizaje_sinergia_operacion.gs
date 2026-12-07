@@ -31,8 +31,9 @@ function nombreSujeto_(s) { if (/^(FAB|BLQ)·/.test(s)) return (/^FAB/.test(s) ?
 
 /** Foto de la semana. tipo: PROPUESTA (lo que te propongo) | FINAL (lo que acabó siendo). soloDias: al regenerar unos días, solo se rehacen esos. */
 function fotoSemana_(lunes, tipo, soloDias) {
-  lunes = lunesDe_(lunes); var fin = sumarDias(lunes, 6), hechos = {};
+  lunes = lunesDe_(lunes); var fin = sumarDias(lunes, 6), hechos = {}, HIf = hiMapa_(listar_(HOJAS.REGISTRO));
   listar_(HOJAS.REGISTRO).forEach(function (r) { if (r.ID_PLAN) hechos[r.ID_PLAN] = r.HECHO; });
+  listar_(HOJAS.PLAN).forEach(function (r) { if (!hechos[r.ID] && hiImplicito_(r, HIf)) hechos[r.ID] = 'Sí'; });   // v0.45 · pasado sin registro = hecho
   var plan = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && !/^(SUSTITUIDO|OCULTO|PROPUESTA)$/.test(r.ESTADO) && (tipo === 'FINAL' || /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO)); })
     .map(function (r) { r._iso = celdaIso_(r.FECHA); r._turno = r.TURNO === 'AM' ? 'AM' : 'PM'; r._ord = parseFloat(String(r.ORDEN).replace(',', '.')) || 0; r._vivo = /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO); return r; });
   var vivos = plan.filter(function (r) { return r._vivo; });
@@ -662,7 +663,7 @@ function opWpd_(b) {
   var texto = String(b.texto || '').trim(), iso = celdaIso_(b.fecha); if (!texto || !iso) throw new Error('faltan_datos');
   var lunes = lunesDe_(iso), cl = opClasificarWpd_(texto), avisos = [], sustituido = null;
   var sem = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= sumarDias(lunes, 6) && /^(PROGRAMADO|BORRADOR)$/.test(r.ESTADO); });
-  var hechos = {}; listar_(HOJAS.REGISTRO).forEach(function (r) { if (r.ID_PLAN && r.HECHO === 'Sí') hechos[r.ID_PLAN] = 1; });
+  var hechos = hiHechosIds_(sem, listar_(HOJAS.REGISTRO));   // v0.45 · incluye lo pasado sin registro
   var cod = '';
   if (cl.p) {
     var ps = sem.filter(function (r) { return /\b(R01|R04)\b/.test(r['CÓDIGOS'] || '') && !/^(FABRIK|WPD)$/.test(norm(r.ORIGEN)) && !hechos[r.ID]; });

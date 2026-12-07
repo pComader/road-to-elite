@@ -173,10 +173,10 @@ function resumenLunesDatos_(lunes) {
   lunes = lunesDe_(lunes || hoyIso_());
   var ant = sumarDias(lunes, -7), antFin = sumarDias(ant, 6), o = { lunes: lunes };
   // cumplimiento
-  var hecho = {}; listar_(HOJAS.REGISTRO).forEach(function (r) { if (r.ID_PLAN && r.HECHO === 'Sí') hecho[r.ID_PLAN] = 1; });
   var plan = listar_(HOJAS.PLAN).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= ant && d <= antFin && r.ESTADO === 'PROGRAMADO'; });
-  var hs = plan.filter(function (r) { return hecho[r.ID]; }).length;
-  o.cumplimiento = { pct: plan.length ? Math.round(hs * 100 / plan.length) : 0, hechos: hs, total: plan.length };
+  var Hl = hiMapa_(listar_(HOJAS.REGISTRO));   // v0.45 · lo no registrado de días pasados cuenta como hecho (salvo «No hecho» o pendiente)
+  var hs = plan.filter(function (r) { return hiValor_(r, Hl) > 0; }).length, imp = plan.filter(function (r) { return hiImplicito_(r, Hl); }).length;
+  o.cumplimiento = { pct: plan.length ? Math.round(hs * 100 / plan.length) : 0, hechos: hs, total: plan.length, porDefecto: imp };
   // metas de la semana anterior: las 5 más bajas
   o.metas = [];
   try {
@@ -397,7 +397,7 @@ function semanaCacheada_(semana) {
   return res;
 }
 var SOLO_LECTURA_ = ['version', 'estimulos_cambio', 'inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
-  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco'];
+  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco', 'ciclo'];
 /** v0.41 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
 function calentarSemana_() {
   var h = +Utilities.formatDate(new Date(), CONFIG.ZONA || 'Europe/Madrid', 'H');
