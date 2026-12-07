@@ -1,9 +1,10 @@
 // Road To Elite · service worker.
 // La app se abre al instante desde la copia guardada (también sin internet) y se actualiza en segundo plano.
 // Nunca guarda datos de entrenamiento: las peticiones al Apps Script y a Google van siempre a la red.
-var VERSION = 'rte-e5479302bd';
+var VERSION = 'rte-11a5b3c64e';
 var CARCASA = ['./', 'index.html', 'styles.css', 'app.js', 'm-menu.js', 'm-timer.js', 'm-comp.js', 'm-apr.js', 'm-rend.js', 'm-nutri.js', 'm-pend.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js', 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'];
+var VISTO = {};   // m-*.js → última revalidación (memoria del service worker)
 var AJENOS = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
 
 self.addEventListener('install', function (e) {
@@ -27,6 +28,13 @@ self.addEventListener('fetch', function (e) {
   // Copia guardada al instante; en paralelo se pide la nueva y se guarda para la próxima vez.
   e.respondWith(caches.open(VERSION).then(function (c) {
     return c.match(clave, { ignoreSearch: propio }).then(function (guardada) {
+      // v0.46 · los módulos m-*.js ya están guardados desde la instalación: al abrir un menú se sirven al instante y NO se vuelven a pedir cada vez
+      //   (sin esto cada apertura lanzaba una petición «no-cache» que competía con el Apps Script); se revalidan como mucho cada 10 min.
+      if (guardada && propio && /\/m-[a-z]+\.js$/.test(url.pathname)) {
+        var ahora = Date.now();
+        if (VISTO[url.pathname] && ahora - VISTO[url.pathname] < 600000) return guardada;
+        VISTO[url.pathname] = ahora;
+      }
       var red = fetch(propio ? new Request(req, { cache: 'no-cache' }) : req).then(function (r) {
         if (r && (r.ok || r.type === 'opaque')) c.put(clave, r.clone());
         return r;
