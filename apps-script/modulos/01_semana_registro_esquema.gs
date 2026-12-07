@@ -82,7 +82,7 @@ function migrarTestsAEventos_() {
 /** Un solo disparador hace las tres fases en orden y deja el resultado en APP · CONFIG (clave «ultimo_domingo»). */
 function domingoNoche() { return conSalud_('domingoNoche', domingoNoche_sin_); }
 function domingoNoche_sin_() {
-  var fases = [['warm-up lunes', function () { asegurarWarmupLunes_(sumarDias(lunesDe_(hoyIso_()), 7)); }], ['cierre', cierreSemanal], ['carrera', function () { ajusteCarrera_(); }], ['aprendizaje', function () { aprendizajeSemanal(); }], ['backup', backupSemanal], ['archivo', archivarSiToca_]], estado = [];
+  var fases = [['warm-up lunes', function () { asegurarWarmupLunes_(sumarDias(lunesDe_(hoyIso_()), 7)); }], ['cierre', cierreSemanal], ['carrera', function () { ajusteCarrera_(); }], ['aprendizaje', function () { aprendizajeSemanal(); }], ['backup', backupSemanal], ['archivo', archivarSiToca_], ['uso', usoSemanal]], estado = [];
   fases.forEach(function (f) {
     try { f[1](); estado.push(f[0] + ' OK ' + Utilities.formatDate(new Date(), CONFIG.ZONA, 'HH:mm')); }
     catch (e) { estado.push(f[0] + ' FALLO (' + String(e && e.message || e).slice(0, 120) + ')'); }

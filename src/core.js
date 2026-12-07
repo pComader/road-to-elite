@@ -17,6 +17,7 @@
   var $app = document.getElementById('app');
   var $scrim = document.getElementById('scrim');
 
+  var UL = { q: [], tok: '', env: false, vista: '', vt: 0, t: 0 };   // v0.48 · telemetría de uso (rte.uso): cola en memoria, copia en localStorage solo al enviar/ocultar
   var S = { user: null, email: null, data: null, dia: 0, cargando: false, ultimaCarga: 0, aviso: '', config: null, focos: {}, revSrv: '', objetivo: null };
 
   // ---------- utilidades ----------
@@ -265,15 +266,16 @@
   function api(cuerpo, reintento) {
     var u = auth.currentUser;
     if (!u) return Promise.reject(new Error('sin_sesion'));
+    if (!reintento) ulAccion(cuerpo.action);
     if (cuerpo.action !== 'uso') usoVolcar();      // v0.35 · el uso contado viaja agrupado con la siguiente llamada
-    var mostrar = !reintento && !/^(semana|inicio|marcas|videos|eventos|plantillas|wods|metas|cobertura|analisis|carrera_lista|chequeos|descuentos|webs)$/.test(cuerpo.action);
+    var mostrar = !reintento && !/^(semana|inicio|marcas|videos|eventos|plantillas|wods|metas|cobertura|analisis|carrera_lista|chequeos|descuentos|webs|uso_log)$/.test(cuerpo.action);
     if (mostrar) barraCarga(1);
     var fin = function (x) { if (mostrar) barraCarga(-1); return x; }, mal = function (e) { if (mostrar) barraCarga(-1); throw e; };
     return apiSin(cuerpo, reintento, u).then(fin, mal);
   }
   function apiSin(cuerpo, reintento, u) {
     return u.getIdToken(!!reintento).then(function (tok) {
-      cuerpo.idToken = tok;
+      cuerpo.idToken = tok; UL.tok = tok;
       return fetch(CFG.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo) });
     }).then(function (r) {
       return r.text().then(function (t) {
@@ -914,7 +916,7 @@
     pintarBarra();
     var abiertos = [].map.call(document.querySelectorAll('#app details'), function (x) { return x.open; });
     var claveP = (S.vista || 'semana') + '|' + (d && d.semana) + '|' + S.dia;
-    if (d && S._vistaUso !== (S.vista || 'semana')) { S._vistaUso = S.vista || 'semana'; usoContar('vista:' + String(S._vistaUso).toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40)); }   // v0.41 · DNPM261204
+    if (d && S._vistaUso !== (S.vista || 'semana')) { S._vistaUso = S.vista || 'semana'; ulVista(S._vistaUso); usoContar('vista:' + String(S._vistaUso).toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40)); }   // v0.41 · DNPM261204
     var mismoDia = S._pintado === claveP && !S._abrir;
     S._pintado = claveP;
     setTimeout(function () {
@@ -1137,6 +1139,7 @@
   /** Va a la semana de ese lunes. v0.46 · stale-while-revalidate: pinta al instante lo guardado (memoria › IndexedDB) y solo pide al servidor si ya no está fresco
    *  (con «version»: si no ha cambiado nada, respuesta mínima y no se repinta). Sin copia: «Cargando…» y red, como antes. */
   function irSemana(l) {
+    rteUso('accion:semana_nav');
     S.objetivo = l;
     var r = csMem(l) || semanaLocal(l);
     if (r) return mostrarRec(r);
@@ -2514,6 +2517,7 @@
       var t = new Date(), hm = pad2(t.getHours()) + ':' + pad2(t.getMinutes()), u = leer('rte-uso') || {}, k = hoyLocal() + '|' + clave, x = u[k] || { n: 0, p: hm };
       x.n++; x.u = hm; u[k] = x; guardar('rte-uso', u);
     } catch (e) {}
+    rteUso(clave);   // v0.48 · el mismo hecho entra en el registro nuevo (APP · USO)
   }
   var USO_T = 0;
   /** Pasa lo contado a la cola (persistente, con «op» único) y la vacía. Sin forzar, como mucho una vez por minuto (se llama desde cada api()). */
@@ -2531,6 +2535,70 @@
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') usoVolcar(true); });
   window.addEventListener('pagehide', function () { usoVolcar(true); });
+
+  // ---------- v0.48 · rte.uso(evento, detalle): qué usa Pablo de la app (APP · USO, hoja oculta) ----------
+  //   Nunca bloquea: rteUso solo empuja a un array. Cada 60 s (y al ocultar la página) el lote pasa a localStorage y se envía en segundo plano
+  //   (action «uso_log», sin barra de carga). Si falla o no hay red, el lote se queda guardado y se reenvía; el servidor deduplica por «op».
+  //   Detalle: solo letras minúsculas, cifras y _.:=,+- (60 caracteres): nunca texto libre del usuario.
+  var UL_ACC = /^(registrar|registrar_dia|registro_borrar|cambio|cambio_resolver|no_hacer|cancelar|reactivar|fusionar|desfusionar|cambiar_estimulo|intercambiar|intercambiar_sesion|estimulos_cambio|pend_marcar|pend_estado|pend_propuesta|pend_programar|pendiente|pendiente_editar|pendientes_banco|cargar_fabrik|extras_previa|generar_extras|feedback_extra|bloque|bloque_editar|bloque_quitar|bloque_borrar|plantilla|semana_manual|molestia|sueno|pct_bloque|marca|wod|metcon_generar|reest_proponer|reest_aplicar|evento|dia_aprobar|nutri_marcar|nutri_aprobar|chequeo|carrera|meta|meta_ajuste|refuerzo|nota_bloque|pedir_claude|plan_aprobar|semana_dobles|regla_activa|enviar_resumen|backup_ahora)$/;
+  function ulSan(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9_.:+-]/g, '').slice(0, 24); }
+  function rteUso(ev, det) {
+    try {
+      ev = String(ev || '').toLowerCase();
+      if (!/^[a-z0-9_]{2,12}:[a-z0-9_.-]{1,40}$/.test(ev)) return;
+      var d = '';
+      if (det && typeof det === 'object') d = Object.keys(det).slice(0, 4).map(function (k) { return ulSan(k) + '=' + ulSan(det[k]); }).join(',');
+      else if (det != null) d = ulSan(det);
+      UL.q.push({ t: Date.now(), e: ev, d: d.slice(0, 60) });
+      if (UL.q.length > 400) UL.q.splice(0, UL.q.length - 400);
+    } catch (e) {}
+  }
+  function ulAccion(a) { if (UL_ACC.test(String(a || ''))) rteUso('accion:' + a); }
+  /** Tiempo en vista: cada cambio de vista cierra la anterior con los segundos que estuvo visible (≥ 2 s). */
+  function ulTiempo() {
+    if (UL.vista && UL.vt) { var s = Math.round((Date.now() - UL.vt) / 1000); if (s >= 2) rteUso('tiempo:' + UL.vista, { s: Math.min(s, 3600) }); }
+    UL.vt = 0;
+  }
+  function ulVista(v) {
+    v = String(v || 'semana').toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40);
+    if (v === UL.vista) return;
+    ulTiempo(); UL.vista = v; UL.vt = document.visibilityState === 'hidden' ? 0 : Date.now();
+  }
+  /** Pasa lo acumulado a localStorage (lote con «op» propio) y lo envía en segundo plano. oculto = la página se va: sendBeacon/keepalive, sin esperar. */
+  function ulEnviar(oculto) {
+    try {
+      var u = auth.currentUser, lotes = leer('rte-usolog') || [];
+      if (UL.q.length) { lotes.push({ op: uid(), ev: UL.q.splice(0, 200) }); lotes = lotes.slice(-20); guardar('rte-usolog', lotes); }
+      if (!lotes.length || !u || navigator.onLine === false) return;
+      if (oculto) {   // al ocultar no hay tiempo de pedir token: se usa el último y el lote sigue guardado hasta que un envío normal lo confirme (el servidor ignora repetidos)
+        if (!UL.tok) return;
+        lotes.slice(0, 3).forEach(function (l) {
+          var cuerpo = JSON.stringify({ action: 'uso_log', op: l.op, v: String(WEB_VERSION).replace(/\s+/g, ''), ev: l.ev, idToken: UL.tok });
+          try { if (!(navigator.sendBeacon && navigator.sendBeacon(CFG.apiUrl, new Blob([cuerpo], { type: 'text/plain;charset=utf-8' })))) fetch(CFG.apiUrl, { method: 'POST', body: cuerpo, keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' } }).catch(function () {}); } catch (e) {}
+        });
+        return;
+      }
+      if (UL.env) return;
+      UL.env = true;
+      var l0 = lotes[0];
+      apiSin({ action: 'uso_log', op: l0.op, v: String(WEB_VERSION).replace(/\s+/g, ''), ev: l0.ev }, false, u).then(function (r) {
+        UL.env = false;
+        if (r && r.ok) { var g = (leer('rte-usolog') || []).filter(function (x) { return x.op !== l0.op; }); guardar('rte-usolog', g); if (g.length) setTimeout(function () { ulEnviar(false); }, 1500); }
+      }, function () { UL.env = false; });
+    } catch (e) { UL.env = false; }
+  }
+  setInterval(function () { ulTiempo(); if (UL.vista && document.visibilityState !== 'hidden') UL.vt = Date.now(); ulEnviar(false); }, 60000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { ulTiempo(); ulEnviar(true); } else if (UL.vista) UL.vt = Date.now();
+  });
+  window.addEventListener('pagehide', function () { ulTiempo(); ulEnviar(true); });
+  /** Botones que son solo interfaz (no llaman al servidor): un único oyente en captura, sin tocar los manejadores existentes. */
+  var UL_UI = [['.day-btn', 'ui:dia'], ['.vid,[data-v].vid-row', 'ui:video'], ['[data-hecho]', 'ui:hecho'], ['[data-todo-hecho]', 'ui:todo_hecho'], ['[data-tm]', 'ui:timer'], ['[data-compartir]', 'ui:compartir'], ['[data-ver-pend]', 'ui:banco_abrir'],
+    ['[data-fb-guardar],[data-fbr],[data-fbrpe],[data-rpe-rap]', 'ui:feedback']];
+  document.addEventListener('click', function (e) {
+    try { var t = e.target; if (!t || !t.closest) return; for (var i = 0; i < UL_UI.length; i++) if (t.closest(UL_UI[i][0])) { rteUso(UL_UI[i][1]); return; } } catch (x) {}
+  }, true);
+  window.rte = window.rte || {}; window.rte.uso = rteUso;
 
   /** Botón de herramientas: calculadora lb/kg, timer libre y % de RM. */
   function abrirHerramientas() {
