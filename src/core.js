@@ -17,11 +17,19 @@
   var $app = document.getElementById('app');
   var $scrim = document.getElementById('scrim');
 
-  var S = { user: null, email: null, data: null, dia: 0, cargando: false, ultimaCarga: 0, aviso: '', config: null };
+  var S = { user: null, email: null, data: null, dia: 0, cargando: false, ultimaCarga: 0, aviso: '', config: null, focos: {}, revSrv: '', objetivo: null };
 
   // ---------- utilidades ----------
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function norm(s) { return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  // v0.46 · norm() se llama miles de veces por pintado (kilos, vídeos, P1–P4…): memo acotado (los textos del plan se repiten entre días y renders)
+  var NORM_M = Object.create(null), NORM_N = 0;
+  function norm(s) {
+    s = String(s || '');
+    if (s.length > 400) return s.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    var r = NORM_M[s];
+    if (r === undefined) { if (++NORM_N > 8000) { NORM_M = Object.create(null); NORM_N = 1; } r = NORM_M[s] = s.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+    return r;
+  }
   function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function leer(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function fechaCorta(iso) { var p = iso.split('-'); return Number(p[2]) + ' ' + MESES[Number(p[1]) - 1]; }
@@ -46,7 +54,12 @@
 
   // ---------- vídeos ----------
   var reVideos = null, listaVideos = [];
+  var VID_CLAVE = null;
   function prepararVideos(videos) {
+    // v0.46 · la lista de vídeos casi nunca cambia: no se recompila la expresión gigante en cada carga de semana
+    var n = videos ? videos.length : 0, clave = n + '|' + (n ? String(videos[0] && videos[0].nombre) + '|' + String(videos[n - 1] && videos[n - 1].nombre) : '');
+    if (videos && videos === listaVideos && clave === VID_CLAVE && (reVideos || !videos.length)) return;
+    VID_CLAVE = clave;
     listaVideos = videos || [];
     var pats = [];
     listaVideos.forEach(function (v, i) {
@@ -86,7 +99,14 @@
   var ES_LEV = [[/ARRANCADA DE POTENCIA|ARRANCADA POWER/g, 'POWER SNATCH'], [/CARGADA DE POTENCIA|CARGADA POWER/g, 'POWER CLEAN'], [/ARRANCADA/g, 'SNATCH'], [/CARGADA/g, 'CLEAN'],
     [/ENVION (PARTIDO|EN TIJERA)|JERK PARTIDO/g, 'SPLIT JERK'], [/ENVION/g, 'JERK'], [/SENTADILLA TRASERA/g, 'BACK SQUAT'], [/SENTADILLA (FRONTAL|DELANTERA)/g, 'FRONT SQUAT'],
     [/SENTADILLA (POR )?ENCIMA DE LA CABEZA|SENTADILLA OVERHEAD/g, 'OVERHEAD SQUAT'], [/PESO MUERTO/g, 'DEADLIFT'], [/PRESS (DE )?BANCA/g, 'BENCH PRESS'], [/MANCUERNAS?/g, 'DB'], [/PESAS RUSAS?|KETTLEBELLS?/g, 'KB']];
-  function enIngles(t) { var n = norm(t); ES_LEV.forEach(function (x) { n = n.replace(x[0], x[1]); }); return n; }
+  var ING_M = Object.create(null), ING_N = 0;
+  function enIngles(t) {
+    var k = String(t || ''), r = k.length <= 400 ? ING_M[k] : undefined;
+    if (r !== undefined) return r;
+    var n = norm(t); ES_LEV.forEach(function (x) { n = n.replace(x[0], x[1]); });
+    if (k.length <= 400) { if (++ING_N > 6000) { ING_M = Object.create(null); ING_N = 1; } ING_M[k] = n; }
+    return n;
+  }
   function levantamiento(texto) {
     var n = enIngles(texto);
     for (var i = 0; i < RE_LEV.length; i++) if (RE_LEV[i][0].test(n)) return RE_LEV[i][1];
@@ -316,7 +336,7 @@
     S.user.marcas = rm;
     if (S.data) S.data.misMarcas = S.misMarcas;
     S.pctIA = {}; S.pctIAPedido = {};   // los % de la IA dependen de las marcas: se recalculan
-    try { var c = leer('rte-cache'); if (c && filas) { c.marcas = filas; guardar('rte-cache', c); } } catch (e) {}
+    if (filas) guardarCacheDif();   // v0.46 · diferido (antes: leer + escribir toda la copia local en cada lista de marcas)
   }
   /** Más reciente primero: fechada antes que sin fecha › fecha › fila (sin fila = en cola = la última). */
   function ordenMarcas(a, b) {
@@ -478,32 +498,139 @@
   }
   /** Aplica la respuesta del servidor (acciones que devuelven la semana) sin perder el día abierto. */
   // v0.31.2 · verDatos cuenta las semanas aplicadas desde respuestas de cambios: ver cargar()
-  function aplicarSemana(sem) { if (!sem) return; S.verDatos = (S.verDatos || 0) + 1; var dia = S.dia; S.cobertura = null; S.cicloCar = null; S.data = construirDatos(sem); S.dia = dia; guardar('rte-cache', { config: S.config, semana: sem, marcas: S.marcasFilas || null }); guardarSemanaLocal(sem); }
+  function aplicarSemana(sem) {
+    if (!sem) return;
+    S.verDatos = (S.verDatos || 0) + 1; var dia = S.dia; S.cobertura = null; S.cicloCar = null;
+    CS.t = Date.now(); csGuardar(sem);                 // v0.46 · la caché de la semana se actualiza con lo que devuelve el servidor
+    S.data = construirDatos(clonar(sem)); S.dia = dia; guardarCacheDif();
+  }
 
   // ---------- sin conexión: copia de cada semana en el móvil y cola de lo que guardas ----------
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function hoyLocal() { var t = new Date(); return t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); }
   function lunesIso(iso) { var dow = new Date(iso + 'T12:00:00Z').getUTCDay(); return sumarDias(iso, -((dow + 6) % 7)); }
-  function guardarSemanaLocal(sem) {
-    if (!sem || !sem.lunes) return;
-    guardar('rte-sem-' + sem.lunes, { t: Date.now(), sem: sem });
-    var idx = [sem.lunes].concat((leer('rte-semidx') || []).filter(function (l) { return l !== sem.lunes; }));
-    idx.slice(6).forEach(function (l) { try { localStorage.removeItem('rte-sem-' + l); } catch (e) {} });
-    guardar('rte-semidx', idx.slice(0, 6));
+  // =====================================================================
+  //  v0.46 · CACHÉ POR SEMANA (memoria + IndexedDB, clave = lunes ISO). Antes: cada cambio de semana esperaba al Apps Script (2–3 s) y pintaba varias veces.
+  //  Ahora se pinta al instante lo guardado y, si ya no está «fresco», se revalida en segundo plano (con «version»: si no cambió nada, el servidor
+  //  contesta {sinCambios:true} y no se repinta). Registro: { lunes, t, rev, hoyServ, sem, foco, ciclo, sucio, tam }.
+  //  Se limpia solo: semanas de hace > 3 o de > 2 por delante, y tope de tamaño (por semana y total).
+  // =====================================================================
+  var CS_TTL_ACTUAL = 10 * 60e3, CS_TTL_OTRAS = 30 * 60e3, CS_ATRAS = 3, CS_ADELANTE = 2, CS_MAX_TOTAL = 6e6, CS_MAX_UNO = 2e6;
+  var CS = { mem: {}, db: null, dbP: null, esc: {}, t: 0, lim: 0 };
+  function clonar(o) { try { if (typeof structuredClone === 'function') return structuredClone(o); } catch (e) {} return JSON.parse(JSON.stringify(o)); }
+  function enReposo(f, ms) { if (window.requestIdleCallback) requestIdleCallback(f, { timeout: ms || 3000 }); else setTimeout(f, 200); }
+  function noteRev(r) { r = String(r || ''); if (r && (!S.revSrv || (+r || 0) > (+S.revSrv || 0))) S.revSrv = r; }
+  function csAbrir() {
+    if (CS.dbP) return CS.dbP;
+    CS.dbP = new Promise(function (res) {
+      try {
+        if (!window.indexedDB) return res(null);
+        var rq = indexedDB.open('rte-semanas', 1);
+        rq.onupgradeneeded = function () { try { rq.result.createObjectStore('sem', { keyPath: 'lunes' }); } catch (e) {} };
+        rq.onsuccess = function () { CS.db = rq.result; CS.db.onclose = function () { CS.db = null; CS.dbP = null; }; res(CS.db); };
+        rq.onerror = rq.onblocked = function () { res(null); };
+      } catch (e) { res(null); }
+    });
+    return CS.dbP;
   }
-  function semanaLocal(lunes) { var c = leer('rte-sem-' + lunes); return c && c.sem ? c : null; }
+  /** Una transacción sobre el almacén: f(store) devuelve la petición; resuelve con su resultado (o null si IndexedDB no está o falla → solo memoria). */
+  function csTx(modo, f) {
+    return csAbrir().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (res) {
+        try { var tx = db.transaction('sem', modo), rq = f(tx.objectStore('sem')); tx.oncomplete = function () { res(rq && rq.result !== undefined ? rq.result : true); }; tx.onerror = tx.onabort = function () { res(null); }; }
+        catch (e) { res(null); }
+      });
+    }).catch(function () { return null; });
+  }
+  function csMem(lunes) { return CS.mem[lunes] || null; }
+  function csLeer(lunes) {
+    if (CS.mem[lunes]) return Promise.resolve(CS.mem[lunes]);
+    return csTx('readonly', function (st) { return st.get(lunes); }).then(function (r) {
+      if (r && r !== true && r.sem) { if (!CS.mem[lunes]) CS.mem[lunes] = r; return CS.mem[lunes]; }
+      return null;
+    });
+  }
+  /** ¿Se puede pintar sin pedir nada? Semana actual 10 min, el resto 30; nunca si hay cambios propios sin confirmar o si la revisión del servidor ya es otra. */
+  function csFresca(r) {
+    if (!r || r.sucio) return false;
+    var ttl = r.lunes === lunesIso(hoyLocal()) ? CS_TTL_ACTUAL : CS_TTL_OTRAS;
+    return Date.now() - r.t < ttl && r.t >= CS.t && (!S.revSrv || !r.rev || r.rev === S.revSrv);
+  }
+  /** Guarda la semana tal como la manda el servidor (sin tocar: quien la pinta usa una copia). */
+  function csGuardar(sem) {
+    if (!sem || !sem.lunes) return null;
+    var rev = String(sem._rev || ''), ant = CS.mem[sem.lunes];
+    var r = { lunes: sem.lunes, t: Date.now(), rev: rev, hoyServ: sem.hoy || '', sem: sem, sucio: false, ciclo: (sem.fabrik && sem.fabrik.ciclo) || null,
+      foco: ant && ant.foco && ant.foco.rev === rev ? ant.foco : null };
+    CS.mem[sem.lunes] = r; noteRev(rev); csPersistir(sem.lunes);
+    return r;
+  }
+  function csPersistir(lunes) {
+    if (CS.esc[lunes]) return;
+    CS.esc[lunes] = setTimeout(function () {
+      delete CS.esc[lunes];
+      enReposo(function () {
+        var r = CS.mem[lunes]; if (!r) return;
+        var txt = ''; try { txt = JSON.stringify(r.sem); } catch (e) { return; }
+        r.tam = txt.length + (r.foco ? JSON.stringify(r.foco).length : 0);
+        if (r.tam > CS_MAX_UNO) return;                                    // tope por semana: no se guarda (se pide siempre)
+        csTx('readwrite', function (st) { return st.put(r); }).then(function () { csLimpiar(); });
+        if (lunes === lunesIso(hoyLocal())) guardarSeguro('rte-sem-' + lunes, { t: r.t, rev: r.rev, hoyServ: r.hoyServ, sem: r.sem, foco: r.foco || null });   // copia síncrona SOLO de la semana actual: arranque instantáneo
+      });
+    }, 600);
+  }
+  /** Limpieza automática: fuera de [-3, +2] semanas, y si el total pasa del tope se borran las más lejanas a la actual. Como mucho cada 5 min. */
+  function csLimpiar(forzar) {
+    if (!forzar && Date.now() - CS.lim < 300000) return;
+    CS.lim = Date.now();
+    var h = lunesIso(hoyLocal()), min = sumarDias(h, -7 * CS_ATRAS), max = sumarDias(h, 7 * CS_ADELANTE);
+    Object.keys(CS.mem).forEach(function (l) { if (l < min || l > max) delete CS.mem[l]; });
+    try { Object.keys(localStorage).forEach(function (k) { if (/^rte-sem-\d/.test(k) && k !== 'rte-sem-' + h) localStorage.removeItem(k); }); localStorage.removeItem('rte-semidx'); } catch (e) {}
+    csTx('readonly', function (st) { return st.getAll(); }).then(function (todos) {
+      if (!Array.isArray(todos)) return;
+      var fuera = todos.filter(function (r) { return r.lunes < min || r.lunes > max; }).map(function (r) { return r.lunes; });
+      var dentro = todos.filter(function (r) { return fuera.indexOf(r.lunes) < 0; }).sort(function (a, b) { return Math.abs(Date.parse(b.lunes) - Date.parse(h)) - Math.abs(Date.parse(a.lunes) - Date.parse(h)); });
+      var total = dentro.reduce(function (a, r) { return a + (r.tam || 0); }, 0);
+      while (total > CS_MAX_TOTAL && dentro.length > 1) { var x = dentro.shift(); total -= x.tam || 0; fuera.push(x.lunes); delete CS.mem[x.lunes]; }
+      if (fuera.length) csTx('readwrite', function (st) { fuera.forEach(function (l) { st.delete(l); }); return null; });
+    });
+  }
+  /** Lo pintado de forma optimista (registro, carrera, chequeo…) pasa a la caché de la semana abierta; queda «sucia» hasta que el servidor confirme y se revalide. */
+  var CS_CAMPOS = ['registro', 'carrera', 'chequeos', 'notasBloque', 'pendientes', 'sueno', 'feedbackAyer', 'avisosVistos'];
+  function csSincronizar() {
+    var d = S.data, r = d && CS.mem[d.semana]; if (!r) return;
+    CS_CAMPOS.forEach(function (k) { if (d[k] !== undefined) r.sem[k] = d[k]; });
+    r.sucio = true; CS.t = Date.now(); csPersistir(d.semana);
+  }
+  /** Copia de arranque en localStorage (config + marcas); la semana actual va aparte (rte-sem-<lunes>). Diferido: nunca en medio de un pintado. */
+  var CACHE_T = 0;
+  function guardarCacheDif() {
+    if (CACHE_T) return;
+    CACHE_T = setTimeout(function () { CACHE_T = 0; var c0 = leer('rte-cache') || {}; guardar('rte-cache', { config: S.config || c0.config || null, marcas: S.marcasFilas || c0.marcas || null }); }, 400);
+  }
+  /** Semana guardada de forma síncrona en localStorage (solo la actual): para pintar en el arranque antes de que Firebase confirme quién eres. */
+  function semanaLocal(lunes) {
+    var c = leer('rte-sem-' + lunes); if (!c || !c.sem) return null;
+    if (!CS.mem[lunes]) CS.mem[lunes] = { lunes: lunes, t: c.t || 0, rev: String(c.rev || c.sem._rev || ''), hoyServ: c.hoyServ || c.sem.hoy || '', sem: c.sem, sucio: false, foco: c.foco || null, ciclo: null };
+    return CS.mem[lunes];
+  }
   function conHoyLocal(sem) { var h = hoyLocal(); if (!sem.hoy || h > sem.hoy) sem.hoy = h; return sem; }
   function horaCorta(t) { var d = new Date(t); return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
   /** Pinta una semana guardada (sin conexión o mientras llega la versión nueva). */
-  function pintarCopia(lunes, aviso) {
-    var c = semanaLocal(lunes);
-    if (!c) return false;
-    var dia = S.data && S.data.semana === lunes ? S.dia : null;
-    S.data = construirDatos(conHoyLocal(c.sem));
+  function pintarRec(r, aviso) {
+    var dia = S.data && S.data.semana === r.lunes ? S.dia : null;
+    S.data = construirDatos(conHoyLocal(clonar(r.sem)));
     S.dia = dia == null ? diaInicial() : dia;
-    S.aviso = aviso ? aviso + ' · copia del ' + horaCorta(c.t) : '';
+    S.aviso = aviso ? aviso + ' · copia del ' + horaCorta(r.t) : '';
+    focoDeRec(r);
     render();
-    return true;
+  }
+  /** Copia guardada de esa semana (memoria › IndexedDB › localStorage) → pintarRec; si no hay, false. */
+  function pintarCopia(lunes, aviso) {
+    var r = csMem(lunes) || semanaLocal(lunes);
+    if (r) { pintarRec(r, aviso); return Promise.resolve(true); }
+    return csLeer(lunes).then(function (r2) { if (!r2) return false; pintarRec(r2, aviso); return true; });
   }
   function esFalloRed(e) { return !navigator.onLine || /Failed to fetch|NetworkError|Load failed|network|internet/i.test(String(e && e.message || e)); }
   /** Guardar con red si hay; sin red, a la cola (se envía sola al volver la conexión). */
@@ -511,8 +638,8 @@
   /** Guarda en el navegador; si la memoria está llena, borra copias de semanas antiguas y lo reintenta. */
   function guardarSeguro(k, v) {
     try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) {}
-    var actual = lunesIso(hoyLocal()), sig = sumarDias(actual, 7);
-    (leer('rte-semidx') || []).forEach(function (l) { if (l !== actual && l !== sig) { try { localStorage.removeItem('rte-sem-' + l); } catch (x) {} } });
+    var actual = lunesIso(hoyLocal());
+    try { Object.keys(localStorage).forEach(function (k) { if (/^rte-sem-\d/.test(k) && k !== 'rte-sem-' + actual) localStorage.removeItem(k); }); } catch (x) {}
     try { localStorage.removeItem('rte-videos'); localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
   }
   /**
@@ -541,6 +668,7 @@
   var ERR_DATOS = /^(registro_incompleto|hecho_no_valido|rpe_no_valido|falta_fecha|faltan_datos|marca_|fecha_no_valida|resultado_)/;
   function guardarFondo(cuerpos, alOk, revertir) {
     cuerpos = [].concat(cuerpos); cuerpos.forEach(function (c) { if (!c.op) c.op = uid(); });
+    csSincronizar();   // v0.46 · lo que ya está pintado (optimista) entra en la caché de la semana
     var res = [];
     function uno(c, intento) {
       return apiGuardar(c).then(ok).catch(function (e) {
@@ -552,7 +680,7 @@
     }
     var pend = cuerpos.slice();
     return cuerpos.reduce(function (p, c) { return p.then(function () { return uno(c, 0).then(function (r) { res.push(r); pend.shift(); }); }); }, Promise.resolve())
-      .then(function () { if (alOk) try { alOk(res); } catch (e) {} return true; })
+      .then(function () { if (alOk) try { alOk(res); } catch (e) {} csSincronizar(); return true; })
       .catch(function (e) {
         var m = String(e && e.message || e);
         if (ERR_DATOS.test(m)) { if (revertir) try { revertir(); } catch (x) {} toast(mensajeError(m)); return false; }
@@ -615,10 +743,36 @@
     });
   }
   window.addEventListener('online', function () { vaciarCola(); if (S.email) cargar(S.data && S.data.semana); });
-  function precargarSiguiente(lunes) {
-    var sig = sumarDias(lunes, 7), c = semanaLocal(sig);
-    if (c && Date.now() - c.t < 6 * 36e5) return;
-    api({ action: 'semana', semana: sig }).then(function (r) { if (r.ok) guardarSemanaLocal(r.semana); }).catch(function () {});
+  /** v0.46 · en reposo y de una en una: la semana siguiente y la anterior (y su foco), para que «‹ ›» sea instantáneo. Nunca compite con lo que haces. */
+  var PRE = { id: 0, n: 0 };
+  function precargarVecinas() {
+    var d = S.data; if (!d || !d.semana) return;
+    var id = ++PRE.id, centro = d.semana, sig = sumarDias(centro, 7), ant = sumarDias(centro, -7);
+    var libre = function () { return id === PRE.id && S.data && S.data.semana === centro && navigator.onLine && auth.currentUser && !(navigator.connection && navigator.connection.saveData); };
+    var semanaDe = function (l) {
+      return csLeer(l).then(function (r) {
+        if (csFresca(r)) return;
+        var cuerpo = { action: 'semana', semana: l };
+        if (r && !r.sucio && r.rev && r.hoyServ) { cuerpo.version = r.rev; cuerpo.hoy = r.hoyServ; }
+        return api(cuerpo).then(function (res) {
+          if (!res || !res.ok) return;
+          if (res.sinCambios) { noteRev(res.rev); if (r && CS.mem[l] === r) { r.t = Date.now(); csPersistir(l); } }
+          else if (res.semana && res.semana.lunes === l && !(CS.mem[l] && CS.mem[l].sucio)) csGuardar(res.semana);
+        });
+      });
+    };
+    var focoDe = function (l) {
+      var r = CS.mem[l]; if (!r || (r.foco && r.foco.rev === r.rev && Date.now() - r.foco.t < CS_TTL_ACTUAL)) return Promise.resolve();
+      return apiSin({ action: 'foco', lunes: l }, false, auth.currentUser).then(ok).then(function (x) {
+        var c = CS.mem[l]; if (c && c.rev === r.rev) { c.foco = { d: x.foco, rev: c.rev, t: Date.now() }; csPersistir(l); }
+      });
+    };
+    var pasos = [function () { return semanaDe(sig); }, function () { return semanaDe(ant); }, function () { return focoDe(sig); }, function () { return focoDe(ant); }];
+    (function sig2(i, intentos) {
+      if (i >= pasos.length || !libre()) return;
+      if (S.cargando || CARGAS > 0 || document.visibilityState !== 'visible') { if (intentos < 8) setTimeout(function () { sig2(i, intentos + 1); }, 2500); return; }
+      enReposo(function () { if (!libre()) return; pasos[i]().catch(function () {}).then(function () { sig2(i + 1, 0); }); }, 4000);
+    })(0, 0);
   }
   /** Borra del navegador todo lo de la app (al cerrar sesión). Solo se queda el tema elegido. */
   function salir() { borrarLocal(); auth.signOut(); }
@@ -637,11 +791,27 @@
     p.then(fin, fin);
     return p;
   }
+  /** v0.46 · cuando una carga confirma que no hay nada nuevo y no se repinta, lo que el pintado pedía al servidor sin sesión todavía (avisos, foco, % de la IA) se pide ahora. */
+  function refrescoSinPintar() {
+    var d = S.data; if (!d || S.vista) return;
+    try { if (!S._evObj || !Array.isArray(S._gabi)) avisosArriba(d); } catch (e) {}
+    radarMontar(d); S._pctPrec = null; pctPrecalentar(d);
+  }
+  function quitarAviso() { var e = document.querySelector('#app .stale'); if (e) e.remove(); }
+  /** v0.46 · los vídeos se releen cuando el servidor los ha leído de la Base de datos Vídeos (martes 06:00, tras la copia de la app de Gabi). */
+  function revisarVideos(vv) {
+    if (!S.videos || !S.videos.length || (vv && leer('rte-videos-ver') !== vv)) api({ action: 'videos' }).then(function (r) { if (r.ok) { S.videos = r.videos; guardar('rte-videos', r.videos); guardar('rte-videos-ver', vv); prepararVideos(S.videos); if (!S.vista) render(); } });
+  }
   function cargarSin(semana) {
     S.cargando = true;
-    var primera = !S.config, ver0 = S.verDatos || 0;
+    var primera = !S.config, ver0 = S.verDatos || 0, cuerpo = { action: primera ? 'arranque' : 'semana', semana: semana || null };
     if (primera) usoContar('app:abrir');   // v0.41 · DNPM261204: cada apertura cuenta, aunque no se toque el menú
-    return api({ action: primera ? 'arranque' : 'semana', semana: semana || null }).then(function (res) {
+    // v0.46 · con copia guardada se manda su revisión y el «hoy» del servidor: si siguen vigentes, la respuesta es mínima ({sinCambios:true})
+    var rec = csMem(semana || lunesIso(hoyLocal()));
+    if (rec && !rec.sucio && rec.rev && rec.hoyServ && (semana || lunesIso(rec.hoyServ) === rec.lunes) && (!primera || Array.isArray(S.marcasFilas))) {
+      cuerpo.version = rec.rev; cuerpo.hoy = rec.hoyServ; if (primera) cuerpo.conMarcas = true;
+    }
+    return api(cuerpo).then(function (res) {
       // v0.41 · servidor anterior sin «arranque»: se pide «inicio» como siempre
       if (primera && res && !res.ok && res.error === 'accion_desconocida') return api({ action: 'inicio', semana: semana || null });
       return res;
@@ -649,8 +819,18 @@
       S.cargando = false;
       // v0.41 · el arranque trae también los avisos de Gabi y las marcas: no hacen falta otras dos llamadas
       if (res && res.ok && res.gabi && Array.isArray(res.gabi.avisos)) S._gabi = res.gabi.avisos;
+      // v0.46 · nada ha cambiado desde la copia: se da por fresca y no se repinta
+      if (res && res.ok && res.sinCambios) {
+        noteRev(res.rev); if (res.config) S.config = res.config;
+        if ((S.verDatos || 0) !== ver0) return;
+        if (rec && CS.mem[rec.lunes] === rec) { rec.t = Date.now(); csPersistir(rec.lunes); }
+        if (S.aviso) { S.aviso = ''; quitarAviso(); }
+        vaciarCola(); refrescoSinPintar(); precargarVecinas();
+        if (rec) revisarVideos((rec.sem && rec.sem.videosVer) || '');
+        return;
+      }
       var marcasYa = !!(res && res.ok && Array.isArray(res.marcas));
-      if (marcasYa) { if (res.pctBloque) prepararPctBloque(res.pctBloque); if (JSON.stringify(res.marcas) !== JSON.stringify(S.marcasFilas)) prepararMarcas(res.marcas); }
+      if (marcasYa) { if (res.pctBloque) prepararPctBloque(res.pctBloque); if (JSON.stringify(res.marcas) !== JSON.stringify(S.marcasFilas)) prepararMarcas(res.marcas); S._marcasRev = String(res.semana && res.semana._rev || ''); S._marcasT = Date.now(); }
       // v0.31.2 · lo último manda: si mientras llegaba esta recarga se aplicó la respuesta de un cambio (no hacer, volver a programar, mover…),
       //   esta copia es anterior a ese cambio y no debe pisarlo: se pide otra vez.
       if (res.ok && (S.verDatos || 0) !== ver0 && S.data && (!semana || semana === S.data.semana)) { if (res.config) S.config = res.config; S.cargando = true; return cargar(semana); }
@@ -660,23 +840,36 @@
         return render();
       }
       if (res.config) S.config = res.config;
+      var sem = res.semana, rev = String(sem._rev || '');
+      csGuardar(sem);                                                       // v0.46 · la copia de esa semana se renueva siempre (aunque no se pinte)
+      // v0.46 · si mientras tanto has ido a otra semana, esta solo se guarda
+      if (S.objetivo && S.objetivo !== sem.lunes) { vaciarCola(); return; }
       var antes = S.data && S.data.semana;
-      S.data = construirDatos(res.semana); S.ultimaCarga = Date.now(); S.aviso = '';
-      prepararVideos(S.videos);
-      if (antes !== S.data.semana || !semana) S.dia = diaInicial();
-      guardar('rte-cache', { config: S.config, semana: res.semana, marcas: S.marcasFilas || null });
-      guardarSemanaLocal(res.semana);
-      render();
+      var igual = !!(S.data && antes === sem.lunes && rev && S.data.rev === rev && !(sem.hoy > S.data.hoy));   // misma revisión: no hay nada nuevo que pintar (y no se pisa lo pintado de forma optimista)
+      if (!igual) {
+        S.data = construirDatos(clonar(sem)); S.ultimaCarga = Date.now(); S.aviso = '';
+        prepararVideos(S.videos);
+        if (antes !== S.data.semana || !semana) S.dia = diaInicial();
+        focoDeRec(CS.mem[sem.lunes]);
+        guardarCacheDif();
+        render();
+      } else { if (S.aviso) { S.aviso = ''; quitarAviso(); } refrescoSinPintar(); }
+      S.ultimaCarga = Date.now();
       vaciarCola();
-      if (!semana || semana === lunesIso(res.semana.hoy)) precargarSiguiente(res.semana.lunes);
-      // v0.36 · las marcas se releen SIEMPRE (antes solo si no había copia local: las de otro dispositivo, de la app de Gabi o del Sheet no llegaban nunca)
-      if (!marcasYa) api({ action: 'marcas' }).then(function (r) { if (r.ok) { if (r.pctBloque) prepararPctBloque(r.pctBloque); if (JSON.stringify(r.marcas) !== JSON.stringify(S.marcasFilas)) prepararMarcas(r.marcas); render(); } });
-      // v0.21.1 · los vídeos se releen cuando el servidor los ha leído de la Base de datos Vídeos (martes 06:00, tras la copia de la app de Gabi)
-      var vv = res.semana.videosVer || '';
-      if (!S.videos || !S.videos.length || (vv && leer('rte-videos-ver') !== vv)) api({ action: 'videos' }).then(function (r) { if (r.ok) { S.videos = r.videos; guardar('rte-videos', r.videos); guardar('rte-videos-ver', vv); prepararVideos(S.videos); render(); } });
+      precargarVecinas();
+      // v0.36 · las marcas se releen (las de otro dispositivo, de la app de Gabi o del Sheet), pero ya no en cada cambio de semana: solo si la revisión cambió y hace > 2 min
+      if (!marcasYa && (!Array.isArray(S.marcasFilas) || (S._marcasRev !== rev && Date.now() - (S._marcasT || 0) > 120000))) {
+        S._marcasRev = rev; S._marcasT = Date.now();
+        api({ action: 'marcas' }).then(function (r) { if (r.ok) { if (r.pctBloque) prepararPctBloque(r.pctBloque); if (JSON.stringify(r.marcas) !== JSON.stringify(S.marcasFilas)) { prepararMarcas(r.marcas); guardarCacheDif(); render(); } } });
+      }
+      revisarVideos(sem.videosVer || '');
     }).catch(function (e) {
       S.cargando = false;
-      if (esFalloRed(e) && pintarCopia(semana || lunesIso(hoyLocal()), 'Sin conexión')) return;
+      var l0 = semana || lunesIso(hoyLocal());
+      if (esFalloRed(e)) {
+        if (S.data && S.data.semana === l0) { var rr = csMem(l0); S.aviso = 'Sin conexión' + (rr ? ' · copia del ' + horaCorta(rr.t) : ''); render(); return; }
+        return pintarCopia(l0, 'Sin conexión').then(function (hay) { if (!hay) { S.aviso = 'No se pudo cargar: el dispositivo no tiene internet'; render(); } });
+      }
       var det = e && e.message ? e.message : String(e);
       if (!navigator.onLine) det = 'el dispositivo no tiene internet';
       else if (/Failed to fetch|NetworkError|Load failed/i.test(det)) det = 'el servidor no respondió o bloqueó la petición';
@@ -726,7 +919,7 @@
       $app.innerHTML = '<div class="splash"><div class="logo-e">E</div><div class="' + (fallo ? 'err' : 'hint') + '">' + esc(S.aviso || 'Cargando la semana…') + '</div>' +
         (fallo ? '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn-ghost" id="reint" type="button">Reintentar</button><button class="btn-ghost" id="salir2" type="button">Cerrar sesión</button></div>' : '') + '</div>';
       if (fallo) {
-        document.getElementById('reint').onclick = function () { S.aviso = ''; render(); cargar(); };
+        document.getElementById('reint').onclick = function () { S.aviso = ''; S.objetivo = null; render(); cargar(); };
         document.getElementById('salir2').onclick = function () { salir(); };
       }
       return;
@@ -750,28 +943,81 @@
     radarPrepara(d);
     $app.innerHTML = cabecera(d) + bannerInstalar() + aviso + ciclo(d) + radarHtml(d) + semana(d) + '<main class="day" id="day">' + dia(d, d.dias[S.dia]) + '</main>' +
       (S.aviso ? '<div class="stale">' + esc(S.aviso) + '</div>' : '');
+    S._semPintada = d.semana; S._verPintada = S.verDatos || 0;
     enlazarCabecera();
     radarMontar(d);
+    pctPrecalentar(d);
+  }
+  /** v0.46 · CAMBIO DE DÍA LOCAL: solo se repinta la zona del día (+ el día marcado y el botón «Hoy»). Cabecera, ciclo, radar y barra de días no se tocan
+   *  ni se recalculan (antes render() reconstruía toda la app, y el radar volvía a pedir el foco al servidor pasado 1 min). Sin llamadas al servidor.
+   *  mismo = true: es el mismo día (p. ej. llegó el % de la IA): se conservan los desplegables abiertos. */
+  function repintarDia(mismo) {
+    var d = S.data, el = document.getElementById('day');
+    if (!d || S.vista || !el || S._semPintada !== d.semana || S._verPintada !== (S.verDatos || 0) || !d.dias[S.dia]) return render();
+    var abiertos = mismo ? [].map.call(el.querySelectorAll('details'), function (x) { return x.open; }) : null;
+    TM.reg = [];
+    el.innerHTML = dia(d, d.dias[S.dia]);
+    if (abiertos) [].forEach.call(el.querySelectorAll('details'), function (x, i) { if (abiertos[i]) x.open = true; });
+    [].forEach.call(document.querySelectorAll('#app .day-btn'), function (b, i) { b.setAttribute('aria-pressed', String(i === S.dia)); });
+    var nav = document.querySelector('#app .weeknav'), hoyB = document.getElementById('ir-hoy'), hace = d.semana !== lunesIso(d.hoy) || d.dias[S.dia].iso !== d.hoy;
+    if (nav && hace && !hoyB) { hoyB = document.createElement('button'); hoyB.className = 'hoy-btn'; hoyB.id = 'ir-hoy'; hoyB.type = 'button'; hoyB.textContent = 'Hoy'; hoyB.onclick = irHoy; nav.appendChild(hoyB); }
+    else if (hoyB && !hace) hoyB.remove();
+    S._pintado = 'semana|' + d.semana + '|' + S.dia;
+  }
+  /** v0.46 · los % de la IA de los días próximos se piden de una vez (una sola llamada) cuando la app está en reposo, no uno a uno al cambiar de día. */
+  function pctPrecalentar(d) {
+    var clave = d.semana + '|' + (S.verDatos || 0);
+    if (S._pctPrec === clave || d.semana !== lunesIso(d.hoy) || !navigator.onLine) return;
+    S._pctPrec = clave;
+    var dias = d.dias.map(function (x, i) { return i; }).filter(function (i) { var x = d.dias[i]; return x.iso >= d.hoy && x.iso <= sumarDias(d.hoy, 7) && x.bloques.length; });
+    if (!dias.length) return;
+    var run = S._pctRun = {};   // un solo recorrido a la vez (el nuevo anula al anterior)
+    S._pctRetener = true;
+    (function sig() {
+      var i = dias.shift();
+      if (S._pctRun !== run) return;
+      if (i == null || !S.data || S.data.semana !== d.semana || S.vista) { S._pctRetener = false; programarPct(); return; }
+      enReposo(function () {
+        if (S._pctRun !== run) return;
+        var n = TM.reg.length;
+        try { if (S.data === d) dia(d, d.dias[i]); } catch (e) {}   // pintar el día (sin ponerlo en pantalla) deja en cola los % de la IA de sus bloques
+        TM.reg.length = n; sig();
+      }, 5000);
+    })();
   }
 
   // =====================================================================
   //  v0.44 · FOCO y RADAR de carencias (acción «foco» del servidor: una sola llamada para el radar de inicio y la tarjeta del Menú)
   // =====================================================================
-  /** Foco de la semana en pantalla: caché en memoria (se renueva si cambió la semana, el plan o pasó 1 min) + copia local para pintar sin red. */
+  /** Foco de la semana en pantalla. v0.46 · una entrada por semana (S.focos), vigente mientras no cambie la revisión de los datos ni los cambios propios
+   *  y pasen < 10 min (antes: una sola y solo 1 min → el radar volvía a pedirlo al servidor al cambiar de día o de semana). Se guarda también en la caché de la semana. */
+  var FOCO_TTL = 10 * 60e3;
+  function focoVigente(f, d) { return !!(f && d && f.lunes === d.semana && f.v === (S.verDatos || 0) && f.rev === d.rev && Date.now() - f.t < FOCO_TTL); }
   function focoCargar(forzar) {
     var d = S.data, u = auth.currentUser; if (!d || !u) return Promise.resolve(null);
-    var l = d.semana, f = S.foco;
-    if (!forzar && f && f.lunes === l && f.v === S.verDatos && Date.now() - f.t < 60000) return Promise.resolve(f.d);
+    var l = d.semana, f = S.focos[l];
+    if (!forzar && focoVigente(f, d)) { S.foco = f; return Promise.resolve(f.d); }
     if (S._focoP && S._focoP.l === l && S._focoP.v === S.verDatos) return S._focoP.p;
-    var v = S.verDatos, p = apiSin({ action: 'foco', lunes: l }, false, u).then(ok).then(function (r) {
-      S.foco = { lunes: l, v: v, t: Date.now(), d: r.foco }; guardar('rte-foco', { lunes: l, d: r.foco }); S._focoP = null; return r.foco;
+    var v = S.verDatos || 0, rev = d.rev, p = apiSin({ action: 'foco', lunes: l }, false, u).then(ok).then(function (r) {
+      var e = S.focos[l] = { lunes: l, v: v, rev: rev, t: Date.now(), d: r.foco };
+      if (S.data && S.data.semana === l) S.foco = e;
+      guardar('rte-foco', { lunes: l, d: r.foco }); S._focoP = null;
+      var rc = CS.mem[l]; if (rc && rc.rev === rev) { rc.foco = { d: r.foco, rev: rev, t: e.t }; csPersistir(l); }
+      return r.foco;
     }).catch(function (e) { S._focoP = null; throw e; });
     S._focoP = { l: l, v: v, p: p }; return p;
   }
-  /** Antes de pintar: si no hay foco de esta semana en memoria, usa la última copia local (se marca como vieja para que se renueve). */
+  /** Al pintar una semana desde su copia: el foco guardado con ella (si es de la misma revisión) se usa sin pedir nada. */
+  function focoDeRec(r) {
+    var d = S.data; if (!d || !r || !r.foco || r.foco.rev !== d.rev || focoVigente(S.focos[d.semana], d)) return;
+    S.focos[d.semana] = { lunes: d.semana, v: S.verDatos || 0, rev: d.rev, t: r.foco.t, d: r.foco.d };
+  }
+  /** Antes de pintar: si no hay foco de esta semana en memoria, usa el de la copia o, si no, la última copia local (se marca como vieja para que se renueve). */
   function radarPrepara(d) {
-    if (S.foco && S.foco.lunes === d.semana) return;
-    var c = leer('rte-foco'); if (c && c.lunes === d.semana && c.d) S.foco = { lunes: c.lunes, v: -1, t: 0, d: c.d };
+    var f = S.focos[d.semana];
+    if (!f) { focoDeRec(CS.mem[d.semana]); f = S.focos[d.semana]; }
+    if (!f) { var c = leer('rte-foco'); if (c && c.lunes === d.semana && c.d) f = S.focos[d.semana] = { lunes: c.lunes, v: -1, rev: '', t: 0, d: c.d }; }
+    S.foco = f || null;
   }
   var RD_NOMBRE = { SS: 'SS', S: 'S', A: 'A' };
   /** Parte la etiqueta en 2 líneas de ≤ n caracteres (si sobra, la corta con «…»). */
@@ -848,8 +1094,7 @@
   }
   /** Tras pintar la pantalla de inicio: pide el foco si está viejo y repinta solo el radar (sin tocar el resto). */
   function radarMontar(d) {
-    var f = S.foco;
-    if (navigator.onLine !== false && !(f && f.lunes === d.semana && f.v === S.verDatos && Date.now() - f.t < 60000)) focoCargar().then(radarPintar).catch(function () {});
+    if (navigator.onLine !== false && !focoVigente(S.focos[d.semana], d)) focoCargar().then(radarPintar).catch(function () {});
   }
   document.addEventListener('click', function (e) {
     var t = e.target, b;
@@ -879,15 +1124,32 @@
     return '<button class="mini-ring ciclo-btn" id="cob-mini" type="button" aria-label="Ciclo y carencias de la semana" title="Ciclo y carencias">' +
       '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" class="ring-bg"/><path d="M16 4a12 12 0 0 1 12 12" class="ring-fg"/><path d="M16 10v6l4 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>';
   }
-  /** Va a la semana de ese lunes: primero la copia local y luego el servidor. */
-  function irSemana(l) { if (!pintarCopia(l, navigator.onLine ? 'Actualizando…' : 'Sin conexión')) { S.aviso = 'Cargando…'; render(); } if (navigator.onLine) cargar(l); }
+  /** Va a la semana de ese lunes. v0.46 · stale-while-revalidate: pinta al instante lo guardado (memoria › IndexedDB) y solo pide al servidor si ya no está fresco
+   *  (con «version»: si no ha cambiado nada, respuesta mínima y no se repinta). Sin copia: «Cargando…» y red, como antes. */
+  function irSemana(l) {
+    S.objetivo = l;
+    var r = csMem(l) || semanaLocal(l);
+    if (r) return mostrarRec(r);
+    csLeer(l).then(function (r2) {
+      if (S.objetivo !== l) return;
+      if (r2) return mostrarRec(r2);
+      S.aviso = navigator.onLine ? 'Cargando…' : 'Sin conexión y sin copia de esa semana'; render();
+      if (navigator.onLine) cargar(l);
+    });
+  }
+  function mostrarRec(r) {
+    var en = navigator.onLine !== false, fresca = csFresca(r);
+    pintarRec(r, fresca ? '' : en ? 'Actualizando…' : 'Sin conexión');
+    if (fresca) precargarVecinas(); else if (en) cargar(r.lunes);
+  }
+  function irHoy() { var d = S.data; if (!d) return; var l = lunesIso(d.hoy); if (l === d.semana) { S.dia = diaInicial(); repintarDia(); window.scrollTo({ top: 0 }); } else irSemana(l); }
   function enlazarCabecera() {
     var d = S.data;
     var ir = irSemana;
     document.getElementById('prev').onclick = function () { ir(sumarDias(d.semana, -7)); };
     document.getElementById('next').onclick = function () { ir(sumarDias(d.semana, 7)); };
     var hoyB = document.getElementById('ir-hoy');
-    if (hoyB) hoyB.onclick = function () { var l = lunesIso(d.hoy); if (l === d.semana) { S.dia = diaInicial(); render(); window.scrollTo({ top: 0 }); } else ir(l); };
+    if (hoyB) hoyB.onclick = irHoy;
     var cb = document.getElementById('cola-btn'); if (cb) { cb.onclick = abrirCola; pintarPendientes(); }
     var mr = document.getElementById('cob-mini');
     if (mr) mr.onclick = function () { S.vista = 'ciclo'; S.cobTab = 'ciclo'; render(); window.scrollTo({ top: 0 }); };
@@ -1371,17 +1633,20 @@
     if (S.pctIAPedido[item.clave]) return;
     S.pctIAPedido[item.clave] = 1;
     (S._pctCola = S._pctCola || []).push(item);
-    if (S._pctT) return;
+    if (!S._pctRetener) programarPct();
+  }
+  function programarPct() {
+    if (S._pctT || !(S._pctCola || []).length) return;
     S._pctT = setTimeout(function () {
       var cola = S._pctCola || []; S._pctCola = []; S._pctT = null;
-      if (!cola.length || !navigator.onLine) { cola.forEach(function (i) { delete S.pctIAPedido[i.clave]; }); return; }
+      if (!cola.length || !navigator.onLine || !auth.currentUser) { cola.forEach(function (i) { delete S.pctIAPedido[i.clave]; }); S._pctPrec = null; return; }
       var c = S.data && S.data.ciclo, fase = c && c.fases && c.fases[c.actual] ? c.fases[c.actual].nombre : '';
       api({ action: 'pct_ia', bloques: cola, fase: fase }).then(function (r) {
         if (!r.ok) throw new Error(r.error);
         S.pctIA = S.pctIA || {};
         (r.propuestas || []).forEach(function (p) { S.pctIA[p.clave] = p; });
-        render();
-      }).catch(function () { cola.forEach(function (i) { delete S.pctIAPedido[i.clave]; }); });
+        if (!S.vista) repintarDia(true);   // v0.46 · solo el día (antes se reconstruía toda la app)
+      }).catch(function () { cola.forEach(function (i) { delete S.pctIAPedido[i.clave]; }); S._pctPrec = null; });
     }, 60);
   }
 
@@ -2212,7 +2477,7 @@
       if (k === 'semana') {
         if (S.vista) { S.vista = null; render(); window.scrollTo({ top: 0 }); return; }                 // venías de otra vista: vuelves a la semana
         var l = lunesIso(d.hoy);                                                                          // ya estabas en Semana: vuelve a hoy
-        if (l === d.semana) { S.dia = diaInicial(); render(); window.scrollTo({ top: 0 }); } else irSemana(l);
+        if (l === d.semana) { S.dia = diaInicial(); repintarDia(); window.scrollTo({ top: 0 }); } else irSemana(l);
       } else if (k === 'herr') abrirHerramientas();
       else if (k === 'menu') abrirAjustes();
       else if (k === 'nutri') { cerrarHoja(); S.vista = 'nutri'; render(); window.scrollTo({ top: 0 }); }
@@ -2711,7 +2976,11 @@
     cargarMod('timer').then(function () { tmAbrirEditor(i); }).catch(function (er) { toast(mensajeError(er.message)); });
   }, true);
   function precargarModulos() {
-    var ir = function () { cargarMod('menu').catch(function () {}); cargarMod('timer').catch(function () {}); };
+    // v0.46 · menú y timer se cargan; el resto de módulos solo se «tocan» para que el service worker los tenga guardados (se abren sin esperar a la red)
+    var ir = function () {
+      cargarMod('menu').catch(function () {}); cargarMod('timer').catch(function () {});
+      setTimeout(function () { ['comp', 'apr', 'rend', 'nutri', 'pend'].forEach(function (m) { if (MODS[m]) try { fetch(MODS[m] + '?v=' + encodeURIComponent(WEB_VERSION)).catch(function () {}); } catch (e) {} }); }, 4000);
+    };
     if (window.requestIdleCallback) requestIdleCallback(ir, { timeout: 3000 }); else setTimeout(ir, 1500);
   }
   if (leer('rte-tm-run')) cargarMod('timer').catch(function () {});   // había un timer en marcha: se recupera
@@ -2719,7 +2988,7 @@
   // ---------- eventos de la interfaz ----------
   document.addEventListener('click', function (e) {
     var t = e.target, b;
-    if ((b = t.closest('.day-btn'))) { S.dia = +b.dataset.dia; render(); window.scrollTo({ top: 0 }); return; }
+    if ((b = t.closest('.day-btn'))) { S.dia = +b.dataset.dia; repintarDia(); window.scrollTo({ top: 0 }); return; }   // v0.46 · cambio de día 100 % local
     if ((b = t.closest('.vid'))) { e.preventDefault(); abrirVideo(+b.dataset.v); return; }
     if ((b = t.closest('[data-v]')) && b.classList.contains('vid-row')) { abrirVideo(+b.dataset.v); return; }
     if ((b = t.closest('[data-reg]'))) { abrirRegistro(JSON.parse(b.dataset.reg)); return; }
@@ -2945,7 +3214,7 @@
   function revisarVersion() {
     if (!S.email || S.cargando || !S.data || !S.data.rev || Date.now() - ultimaVersion < 20000 || document.visibilityState !== 'visible') return;
     ultimaVersion = Date.now();
-    api({ action: 'version' }).then(function (r) { if (r && r.ok && r.rev && S.data && r.rev !== S.data.rev && !S.cargando) cargar(S.data.semana); }).catch(function () {});
+    api({ action: 'version' }).then(function (r) { if (r && r.ok && r.rev) { noteRev(r.rev); if (S.data && r.rev !== S.data.rev && !S.cargando) cargar(S.data.semana); } }).catch(function () {});
   }
   ['pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, alVolver, { passive: true, capture: true }); });
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { alVolver(); revisarVersion(); } });
@@ -2955,12 +3224,13 @@
   // Arranque instantáneo: si había sesión, se pinta la copia de esta semana mientras Firebase confirma quién eres.
   (function () {
     var ult = leer('rte-ultima'), c = leer('rte-cache');
-    if (!ult || Date.now() - ult > CFG.diasSesion * 864e5 || !c || !c.semana) return;
-    var l = lunesIso(hoyLocal()), loc = semanaLocal(l);
+    if (!ult || Date.now() - ult > CFG.diasSesion * 864e5 || !c) return;
+    var l = lunesIso(hoyLocal()), loc = semanaLocal(l);   // v0.46 · la semana actual va en rte-sem-<lunes>; rte-cache.semana solo en copias de versiones anteriores
     var sem = loc ? loc.sem : c.semana;
+    if (!sem) return;
     S.user = { nombre: 'Pablo', email: CFG.emailPermitido, marcas: {} };
     if (c.marcas) { S.marcasFilas = c.marcas; prepararMarcas(c.marcas); }
-    S.config = c.config; S.data = construirDatos(conHoyLocal(sem)); S.dia = diaInicial(); S.aviso = navigator.onLine ? 'Actualizando…' : 'Sin conexión' + (loc ? ' · copia del ' + horaCorta(loc.t) : '');
+    S.config = c.config; S.data = construirDatos(conHoyLocal(clonar(sem))); S.dia = diaInicial(); S.aviso = navigator.onLine ? 'Actualizando…' : 'Sin conexión' + (loc ? ' · copia del ' + horaCorta(loc.t) : ''); focoDeRec(loc);
     S.videos = leer('rte-videos') || []; prepararVideos(S.videos);
     S.pintadoAntes = true;
     render();
@@ -2977,15 +3247,19 @@
     S.videos = leer('rte-videos') || [];
     prepararVideos(S.videos);
     var c = leer('rte-cache');
-    if (S.data && S.pintadoAntes) { if (c && c.marcas) { S.marcasFilas = c.marcas; prepararMarcas(c.marcas); } render(); S.config = null; }
-    else if (c && c.semana) {
-      S.config = c.config; S.data = construirDatos(c.semana); S.dia = diaInicial(); S.aviso = 'Actualizando…';
-      if (c.marcas) { S.marcasFilas = c.marcas; prepararMarcas(c.marcas); }
-      render();
-      S.config = null;   // fuerza «inicio» para refrescar también la configuración
-    } else render();
+    if (S.data && S.pintadoAntes) { S.config = null; }   // v0.46 · ya está pintado desde la copia: no se vuelve a pintar (antes: segundo pintado idéntico); null fuerza «arranque» para refrescar la configuración
+    else {
+      var sem0 = (csMem(lunesIso(hoyLocal())) || semanaLocal(lunesIso(hoyLocal())) || {}).sem || (c && c.semana);
+      if (c && sem0) {
+        S.config = c.config; S.data = construirDatos(conHoyLocal(clonar(sem0))); S.dia = diaInicial(); S.aviso = 'Actualizando…';
+        if (c.marcas) { S.marcasFilas = c.marcas; prepararMarcas(c.marcas); }
+        render();
+        S.config = null;   // fuerza «inicio» para refrescar también la configuración
+      } else render();
+    }
     cargar();
     precargarModulos();
+    enReposo(function () { csLimpiar(true); [7, -7].forEach(function (n) { csLeer(sumarDias(lunesIso(hoyLocal()), n)); }); }, 6000);   // v0.46 · limpieza automática y las semanas vecinas ya en memoria
   });
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});

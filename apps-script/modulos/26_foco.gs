@@ -50,6 +50,15 @@ function focoNum_(v) { return String(Math.round(v * 10) / 10).replace('.', ',');
  * Foco de la semana: { lunes, ss: {prog, hecho}, tiers: [{ tier, titulo, items: [...] }], sinAtacar: {S: [...], A: [...]}, pendientes: [...] }.
  * item = { tier, carencia, hoy, o27, o28, atacada, pct, hecho, semaforo, dias: [...], como: [...], ciclo }.
  */
+/** v0.46 · el foco (dosis, ciclos, radar) tarda lo suyo en el Sheet: caché por semana + día + revisión (≤9 min; cualquier cambio sube la revisión). */
+function focoCacheado_(lunes) {
+  lunes = lunesDe_(lunes || hoyIso_());
+  var c = CacheService.getScriptCache(), k = 'foco|' + lunes + '|' + hoyIso_() + '|' + revDatos_();
+  try { var v = c.get(k); if (v) return JSON.parse(v); } catch (e) {}
+  var r = focoSemana_(lunes);
+  try { var j = JSON.stringify(r); if (j.length < 90000) c.put(k, j, 540); } catch (e2) {}
+  return r;
+}
 function focoSemana_(lunes) {
   lunes = lunesDe_(lunes || hoyIso_());
   return conMemo_(function () {

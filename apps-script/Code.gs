@@ -65,7 +65,7 @@ function doPost(e) {
     if (op && cacheOp.get(op)) return json_({ ok: true, repetida: true });
     // v0.31.2 · la caché de la semana se invalida ANTES y después de escribir: una lectura en paralelo no puede guardar lo de antes con la revisión de después
     if (!esSoloLectura_(a)) try { invalidarSemana_(); } catch (eI0) {}
-    var res; try { res = accion_(a, body, user); } finally { if (!esSoloLectura_(a)) { try { bancoOrdenarSiToca_(); } catch (eB) {} try { invalidarSemana_(); } catch (eI) {} } }
+    var res; try { res = a === 'foco' ? { ok: true, foco: focoCacheado_(body.lunes) } : accion_(a, body, user); } finally { if (!esSoloLectura_(a)) { try { bancoOrdenarSiToca_(); } catch (eB) {} try { invalidarSemana_(); } catch (eI) {} } }   // v0.46 · el foco sale de la caché por revisión (solo por la API: las escrituras suben la revisión)
     try { if (res && res.semana && typeof res.semana === 'object') res.semana._rev = revDatos_(); } catch (eR) {}   // v0.44 · la app compara su revisión al volver a primer plano
     if (op && res && res.ok) cacheOp.put(op, '1', 21600);
     var ms = Date.now() - t0;
@@ -83,11 +83,11 @@ function accion_(a, body, user) {
   {
     switch (a) {
       case 'inicio':     return json_({ ok: true, email: user.email, config: leerConfig_(), semana: semanaCacheada_(body.semana) });
-      case 'semana':     return json_({ ok: true, semana: semanaCacheada_(body.semana) });
+      case 'semana':     var scS = sinCambios_(body); if (scS) return json_(scS); return json_({ ok: true, semana: semanaCacheada_(body.semana) });   // v0.46 · «version»+«hoy» del cliente = vigentes → {sinCambios:true} (respuesta mínima)
       case 'arranque':   return json_(arranque_(body, user));   // v0.41 · DNPM261201: una sola llamada al abrir (config + semana + avisos de Gabi + marcas)
       case 'registrar':  var rgo = guardarRegistro_(body.registro || {}); try { gabiTrasRegistro_(rgo); } catch (eG) { Logger.log('Sync Gabi · registro: ' + eG); } return json_({ ok: true, registro: rgo });
       case 'registro_borrar': borrarRegistro_(body.registro || {}); return json_({ ok: true });
-      case 'marcas':     var mkL = listar_(HOJAS.MARCAS); return json_({ ok: true, marcas: mkL, vigentes: marcasVigentes_(mkL), pctBloque: listaPctBloque_() });   // v0.36 · RM vigente = el más reciente
+      case 'marcas':     var mkL = marcasCacheadas_(); return json_({ ok: true, marcas: mkL.marcas, vigentes: mkL.vigentes, pctBloque: mkL.pctBloque });   // v0.36 · RM vigente = el más reciente · v0.46 · con caché por revisión
       case 'pct_bloque': return json_({ ok: true, pctBloque: guardarPctBloque_({ clave: body.clave, fecha: body.fecha, bloque: body.bloque, movimiento: String(body.movimiento || '') }) });
       case 'pct_ia':     return json_({ ok: true, propuestas: pctIaApi_(body) });
       case 'pct_decision': return json_({ ok: true, pctBloque: pctDecisionApi_(body) });
@@ -235,10 +235,30 @@ function accion_(a, body, user) {
 
 /** v0.41 · DNPM261201: todo lo que la app necesita al abrir, en una llamada. Cada parte opcional falla sola sin tumbar el arranque. */
 function arranque_(body, user) {
+  // v0.46 · si el cliente ya tiene la semana vigente (version + hoy) y sus marcas: solo config + avisos de Gabi (sin semana ni marcas)
+  var sc = sinCambios_(body);
+  if (sc && body.conMarcas) { sc.email = user.email; sc.config = leerConfig_(); try { sc.gabi = avisosGabiApi_(); } catch (e0) { Logger.log('arranque · avisos Gabi: ' + e0); } return sc; }
   var res = { ok: true, email: user.email, config: leerConfig_(), semana: semanaCacheada_(body.semana) };
   try { res.gabi = avisosGabiApi_(); } catch (e) { Logger.log('arranque · avisos Gabi: ' + e); }
-  try { var mk = listar_(HOJAS.MARCAS); res.marcas = mk; res.vigentes = marcasVigentes_(mk); res.pctBloque = listaPctBloque_(); } catch (e2) { Logger.log('arranque · marcas: ' + e2); }
+  try { var mk = marcasCacheadas_(); res.marcas = mk.marcas; res.vigentes = mk.vigentes; res.pctBloque = mk.pctBloque; } catch (e2) { Logger.log('arranque · marcas: ' + e2); }
   return res;
+}
+/** v0.46 · el cliente guarda cada semana en su móvil con la revisión (rev_datos) y el «hoy» del servidor con que se montó.
+ *  Si al revalidar manda las dos y siguen siendo las vigentes, no hay nada que mandar: {sinCambios:true, rev}. */
+function sinCambios_(body) {
+  if (!body || !body.version || !body.hoy) return null;
+  if (body.semana && !isoOk_(body.semana)) return null;
+  var rev = revDatos_();
+  if (String(body.version) !== String(rev) || String(body.hoy) !== hoyIso_()) return null;
+  return { ok: true, sinCambios: true, rev: String(rev), hoy: hoyIso_() };
+}
+/** v0.46 · lista de marcas (+ vigentes + % por bloque) con caché por revisión: ≤9 min, y cualquier escritura (API, Sheet) cambia la revisión. */
+function marcasCacheadas_() {
+  var c = CacheService.getScriptCache(), k = 'mk|' + revDatos_();
+  try { var v = c.get(k); if (v) return JSON.parse(v); } catch (e) {}
+  var mk = listar_(HOJAS.MARCAS), r = { marcas: mk, vigentes: marcasVigentes_(mk), pctBloque: listaPctBloque_() };
+  try { var j = JSON.stringify(r); if (j.length < 90000) c.put(k, j, 540); } catch (e2) {}
+  return r;
 }
 
 function json_(o) {
@@ -14178,6 +14198,15 @@ function focoNum_(v) { return String(Math.round(v * 10) / 10).replace('.', ',');
  * Foco de la semana: { lunes, ss: {prog, hecho}, tiers: [{ tier, titulo, items: [...] }], sinAtacar: {S: [...], A: [...]}, pendientes: [...] }.
  * item = { tier, carencia, hoy, o27, o28, atacada, pct, hecho, semaforo, dias: [...], como: [...], ciclo }.
  */
+/** v0.46 · el foco (dosis, ciclos, radar) tarda lo suyo en el Sheet: caché por semana + día + revisión (≤9 min; cualquier cambio sube la revisión). */
+function focoCacheado_(lunes) {
+  lunes = lunesDe_(lunes || hoyIso_());
+  var c = CacheService.getScriptCache(), k = 'foco|' + lunes + '|' + hoyIso_() + '|' + revDatos_();
+  try { var v = c.get(k); if (v) return JSON.parse(v); } catch (e) {}
+  var r = focoSemana_(lunes);
+  try { var j = JSON.stringify(r); if (j.length < 90000) c.put(k, j, 540); } catch (e2) {}
+  return r;
+}
 function focoSemana_(lunes) {
   lunes = lunesDe_(lunes || hoyIso_());
   return conMemo_(function () {
