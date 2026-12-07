@@ -948,7 +948,7 @@
     TM.reg = [];
     var aviso = avisosArriba(d);
     radarPrepara(d);
-    $app.innerHTML = cabecera(d) + bannerInstalar() + aviso + ciclo(d) + radarHtml(d) + semana(d) + '<main class="day" id="day">' + dia(d, d.dias[S.dia]) + '</main>' +
+    $app.innerHTML = cabecera(d) + bannerInstalar() + aviso + ciclo(d) + radarHtml(d) + infSlot(d) + semana(d) + '<main class="day" id="day">' + dia(d, d.dias[S.dia]) + '</main>' +
       (S.aviso ? '<div class="stale">' + esc(S.aviso) + '</div>' : '');
     S._semPintada = d.semana; S._verPintada = S.verDatos || 0;
     enlazarCabecera();
@@ -1093,6 +1093,9 @@
     var F = S.foco && S.foco.lunes === d.semana ? S.foco.d : null, c = radarCuerpo(F);
     return '<section class="radar-card" id="radar-card" aria-label="Radar de carencias de la semana"' + (c ? '' : ' hidden') + '>' + c + '</section>';
   }
+  /** v0.48 · tarjeta plegable «SS / S de la semana»: se rellena al abrirla (m-rend.js › infCargar, acción «informe_semana»). */
+  function infSlot(d) { return '<details class="inf-card" id="inf-card" data-lunes="' + esc(d.semana) + '"><summary>SS / S de la semana</summary><div class="inf-body hint">Cargando…</div></details>'; }
+  document.addEventListener('toggle', function (e) { var t = e.target; if (t && t.id === 'inf-card' && t.open) infCargar(t); }, true);
   function radarPintar() {
     var d = S.data, el = document.getElementById('radar-card'); if (!d || !el || S.vista) return;
     var F = S.foco && S.foco.lunes === d.semana ? S.foco.d : null, c = radarCuerpo(F);
@@ -2972,7 +2975,7 @@
     abrirChequeo = perezoso('menu', 'abrirChequeo'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirNuevoBloque = perezoso('menu', 'abrirNuevoBloque'), abrirEditarPendiente = perezoso('menu', 'abrirEditarPendiente'), guardarComoPlantilla = perezoso('menu', 'guardarComoPlantilla'),
     renderHoja = perezoso('menu', 'renderHoja'), renderExtras = perezoso('menu', 'renderExtras'), renderReest = perezoso('menu', 'renderReest'), renderCompetis = perezoso('comp', 'renderCompetis'), abrirFichaCompeti = perezoso('comp', 'abrirFichaCompeti'), abrirPlanCompeti = perezoso('comp', 'abrirPlanCompeti'), renderAprendizaje = perezoso('apr', 'renderAprendizaje'), renderOperacion = perezoso('menu', 'renderOperacion'), abrirMaterialNuevo = perezoso('menu', 'abrirMaterialNuevo'), abrirCompartir = perezoso('menu', 'abrirCompartir'), abrirPreviaExtras = perezoso('menu', 'abrirPreviaExtras'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirGuardarWod = perezoso('menu', 'abrirGuardarWod'), guardarRendimiento = perezoso('menu', 'guardarRendimiento'),
     renderPendientes = perezoso('pend', 'renderPendientes'), abrirBanco = perezoso('pend', 'abrirBanco'), abrirCambioEstimulo = perezoso('pend', 'abrirCambioEstimulo'),   // v0.44 · banco de pendientes y cambio de estímulo
-    renderRendimiento = perezoso('rend', 'renderRendimiento'), cargarSalud = perezoso('rend', 'cargarSalud'), renderResumenLunes = perezoso('rend', 'renderResumenLunes'), abrirSesion = perezoso('rend', 'abrirSesion'), abrirCalendario = perezoso('menu', 'abrirCalendario'), guardarFeedbackAyer = perezoso('rend', 'guardarFeedbackAyer');
+    renderRendimiento = perezoso('rend', 'renderRendimiento'), cargarSalud = perezoso('rend', 'cargarSalud'), renderResumenLunes = perezoso('rend', 'renderResumenLunes'), abrirSesion = perezoso('rend', 'abrirSesion'), abrirCalendario = perezoso('menu', 'abrirCalendario'), guardarFeedbackAyer = perezoso('rend', 'guardarFeedbackAyer'), infCargar = perezoso('rend', 'infCargar');
   // El botón ▶ de cada parte: si el timer aún no se ha descargado, se descarga y se abre su editor.
   document.addEventListener('click', function (e) {
     if (window.tmAbrirEditor) return;

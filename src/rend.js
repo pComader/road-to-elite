@@ -161,3 +161,26 @@
         (s.backup && (s.backup.fecha || s.backup.msg) ? '<div class="salud-i">' + (s.backup.ok ? '🟢' : '🔴') + ' <b>Copia de seguridad</b> <span class="hint">' + esc([s.backup.fecha, s.backup.kb != null ? s.backup.kb + ' KB' : '', s.backup.msg].filter(Boolean).join(' · ')) + '</span></div>' : '');
     }).catch(function () { el.innerHTML = '<div class="err">No se pudo cargar.</div>'; });
   }
+
+
+  // =====================================================================
+  //  v0.48 · «SS / S DE LA SEMANA»: tabla compacta (✅/⚠️/❌ + la línea del porqué). Acción «informe_semana».
+  // =====================================================================
+  function infCargar(el) {
+    var d = S.data, l = el && el.dataset.lunes, body = el && el.querySelector('.inf-body'); if (!body || !l) return;
+    S.inf = S.inf || {};
+    var c = S.inf[l], v = S.verDatos || 0, rev = d && d.rev;
+    if (c && c.rev === rev && c.v === v) { body.innerHTML = infTabla(c.i); return; }
+    api({ action: 'informe_semana', lunes: l }).then(ok).then(function (r) {
+      S.inf[l] = { rev: rev, v: v, i: r.informe };
+      var k = document.getElementById('inf-card'), b = k && k.querySelector('.inf-body');
+      if (b && k.dataset.lunes === l) b.innerHTML = infTabla(r.informe);
+    }).catch(function (e) { body.innerHTML = '<div class="err">' + esc(mensajeError(e && e.message)) + '</div>'; });
+  }
+  function infTabla(I) {
+    if (!I || !(I.filas || []).length) return '<div class="hint">Sin dosis SS ni ciclos S esta semana.</div>';
+    return '<div class="inf-res">% SS ' + esc(I.pctSS) + ' % del objetivo · ' + esc(I.fase && I.fase.txt) + ' · HSPU ' + esc(I.hspu) + '/' + esc(I.hspuTope) + ' · intensos ' + esc(I.intensos) + '/2</div>' +
+      '<table class="inf-t"><tbody>' + I.filas.map(function (r) {
+        return '<tr title="' + esc('Objetivo: ' + r.objetivo) + '"><td aria-label="' + esc(r.prog) + '">' + esc(r.icono) + '</td><td><b>' + esc(r.tier + ' · ' + r.est) + '</b><div class="hint">' + esc(r.vol) + '</div></td><td>' + esc(r.porque) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }

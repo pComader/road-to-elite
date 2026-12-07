@@ -108,6 +108,7 @@ function accion_(a, body, user) {
       case 'ciclo':      return json_({ ok: true, ciclo: cobertura_(body.lunes) });
       case 'dosis':      return json_({ ok: true, dosis: conMemo_(function () { return dosisVista_(body.lunes); }) });   // v0.39
       case 'foco':       return json_({ ok: true, foco: focoSemana_(body.lunes) });   // v0.41.2 · 1.ª opción del menú: carencias SS/S/A + objetivos 2027–2028 (26_foco.gs)
+      case 'informe_semana': var infS = conMemo_(function () { return infInforme_(body.lunes); }); if (body.pintar) infPintarSeguro_(infS.lunes); return json_({ ok: true, informe: infS });   // v0.48 · SS / S de la semana (35_informe_semana.gs)
       case 'dosis_revisar': var dsr = revisarDosisSemana_(body.lunes, { simular: !!body.simular }); if (!body.simular) { try { inicioTras_(lunesDe_(body.lunes || hoyIso_())); } catch (e) {} } return json_({ ok: true, revision: dsr });
       // --- v0.4: eventos, confirmación de semana, propuestas, pendientes ---
       case 'eventos':    return json_({ ok: true, eventos: listar_(HOJAS.EVENTOS) });

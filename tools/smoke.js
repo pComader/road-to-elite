@@ -85,6 +85,65 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
     } catch (e) { fallo('carrera · semanas lanzó: ' + e.message); }
   }
 
+  // 4c. v0.48 · dosis objetivo por fase, relleno hasta el objetivo e informe SS / S
+  if (cargado && esFn('infInforme_') && esFn('infRellenar_')) {
+    try {
+      vm.runInContext("listar_ = function (n) { return (this.__T && __T[n]) || []; }; hoyIso_ = function () { return '2026-12-09'; }; cicloExtras_ = function (l) { return { k: l === '2026-12-28' ? 4 : 2, modo: 'TÉCNICA' }; };", ctx);
+      const F = (id, iso, cod, min, extra) => Object.assign({ ID: id, FECHA: iso, TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: /^W0|^R0/.test(cod) ? 'CARRERA' : 'EXTRA', 'CÓDIGOS': cod, 'TÍTULO': 'B ' + cod, MIN: min, CONTENIDO: '' }, extra || {});
+      // 1 · % SS contra el objetivo (S2/4: Z2 110 × 1,1 = 121′, ergo 44′; HSPU calidad 2)
+      ctx.__p1 = [F('a', '2026-12-07', 'W02', 60), F('b', '2026-12-12', 'W01', 61), F('c', '2026-12-08', 'W03', 22), F('d', '2026-12-09', 'W04', 40), F('e', '2026-12-11', 'R01', 20),
+        F('f', '2026-12-08', 'W17', 20), F('g', '2026-12-10', 'W31', 15), F('h', '2026-12-07', 'W13', 12), F('i', '2026-12-09', 'FB05', 12), F('j', '2026-12-12', 'M49', 10)];
+      const R1 = vm.runInContext("(function(){ var c = dsCobertura_('2026-12-07', __p1, [], {}); var R = dsResumen_(c, null, '2026-12-07'); var z = c.filter(function (x) { return x.id === 'MOT-Z2'; })[0], e = c.filter(function (x) { return x.id === 'HSPU-EST'; })[0];" +
+        " var d = dsCobertura_('2026-12-28', [], [], {}).filter(function (x) { return x.id === 'MOT-Z2'; })[0]; return { ss: R.ss.prog, pil: R.ss.pilares.map(function (p) { return p.est + ':' + Math.round(p.prog * 100); }).join(' '), zObj: z.obj, zMin: z.min, eObj: e.obj, eP: e.pProg, dObj: d.obj, dMin: d.min }; })()", ctx);
+      chk(R1.zObj === 121 && R1.zMin === 90 && R1.eObj === 2 && R1.eP === 1, 'dosis objetivo: Z2 121′ en S2 (+10 %), suelo 90′ intacto; HSPU calidad objetivo 2 (mínimo 1 cumplido)', JSON.stringify(R1));
+      chk(Math.abs(R1.ss - (0.9 + 0.75 + 1) / 3) < 0.01, '% SS = media de Motor/HSPU/RMU contra el OBJETIVO (no contra el mínimo)', R1.pil + ' · ' + R1.ss);
+      chk(R1.dObj === 71.5 && R1.dMin === 71.5, 'S4 de descarga: Z2 −35 % (objetivo y suelo de la semana)', R1.dObj + ' / ' + R1.dMin);
+      // 2 · relleno: candado, Fabrik, ocultos y reestructura intocables; tope HSPU 70; máx. 2 intensos; S 2 exposiciones; A 3 microdosis
+      vm.runInContext(String.raw`
+        var __n = 0;
+        __poner = function (E, c, por, o) { o = o || {}; var ya = {}; E.nuevos.concat(E.plan).forEach(function (r) { if (codigosDe_(r['CÓDIGOS']).indexOf(c) >= 0) ya[celdaIso_(r.FECHA)] = 1; });
+          for (var k = 0; k < 7; k++) { var iso = sumarDias(E.lunes, k); if ((o.evitar || {})[iso] || ya[iso]) continue;
+            var cp = dsComp_(c, {}) || {}, x = { ID: 'n' + (++__n), FECHA: iso, TURNO: 'PM', ESTADO: 'BORRADOR', GENERADO: 'auto', ORIGEN: MB_CARRERA_.test(c) ? 'CARRERA' : 'EXTRA', 'CÓDIGOS': (cp.cods || [c]).join('|'), 'TÍTULO': o.titulo || 'DOSIS · ' + c, MIN: cp.min || 10, CONTENIDO: c === 'W17' ? '4 × 5 HSPU déficit' : cp.contenido || '', _ds: true };
+            E.nuevos.push(x); return { o: x, iso: iso, dentro: '' }; } return null; };
+        __ponerS = function (E, x, k, n, por, ev) { return __poner(E, codigosDe_(x.c)[0], por, { evitar: ev, titulo: 'CICLO S · ' + x.n + ' · S' + (k + 1) + ' · 2.ª exposición' }); };
+        __E = function (plan, nuevos) { return { lunes: '2026-12-07', plan: plan, nuevos: nuevos, log: [], sim: false, EXC: '', cat: {}, ctx: { dias: [] }, reg: [], poner: __poner, ponerS: __ponerS,
+          ciclos: [{ id: 'S-JERK', k: 0, n: 3, hecho: 'Plan · 07/12' }] }; };`, ctx);
+      const base = () => [
+        F('fab', '2026-12-08', 'FB02', 30, { ORIGEN: 'FABRIK', 'TÍTULO': 'B · STRENGTH', CONTENIDO: 'B · STRENGTH\n4X5 STRICT HSPU\nREST 2′' }),
+        F('cand', '2026-12-07', 'W02', 20, { GENERADO: 'manual 01/12/2026 (candado)' }), F('ocul', '2026-12-10', 'W17', 15, { ESTADO: 'OCULTO' }), F('reest', '2026-12-11', 'W03', 20, { REESTRUCTURA: 'rs1' })];
+      const nuevos = () => [F('N1', '2026-12-09', 'W02', 35, { ESTADO: 'BORRADOR', GENERADO: 'auto' }), F('N2', '2026-12-08', 'W04', 40, { ESTADO: 'BORRADOR' }), F('N3', '2026-12-11', 'R01', 20, { ESTADO: 'BORRADOR' }),
+        F('N4', '2026-12-10', 'W31', 15, { ESTADO: 'BORRADOR', CONTENIDO: 'HSPU kipping 3 × 10' }), F('N5', '2026-12-07', 'W23', 12, { ESTADO: 'BORRADOR', 'TÍTULO': 'CICLO S · Jerk · S1' })];
+      ctx.__plan = base(); ctx.__nv = nuevos(); const antes = JSON.stringify(ctx.__plan);
+      const R2 = vm.runInContext('(function(){ var E = __E(__plan, __nv), R = infRellenar_(E, null); delete R.cob; return { R: R, nv: E.nuevos.map(function (o) { return { id: o.ID, c: o["CÓDIGOS"], iso: o.FECHA, min: o.MIN, t: o["TÍTULO"], inf: o._inf }; }) }; })()', ctx);
+      const nv = R2.nv, porId = Object.fromEntries(nv.map(x => [x.id, x]));
+      chk(JSON.stringify(ctx.__plan) === antes, 'relleno: no toca Fabrik, candado, OCULTO ni filas de REESTRUCTURA');
+      chk(porId.N1.min === 46 && nv.some(x => x.c === 'W01' && x.inf === 'SS') && !nv.some(x => x.c === 'W02' && x.inf === 'SS') && nv.some(x => x.c === 'W03' && x.inf === 'SS') && R2.R.items['MOT-Z2'].e === 'sí',
+        'relleno: larga primero, alarga la Z2 del generador (no la del candado) hasta el objetivo y añade ergo hasta el objetivo', JSON.stringify(nv.filter(x => /^W0/.test(x.c))));
+      chk(Object.keys(R2.R.items).filter(k => /^(MOT|HSPU|RMU)-/.test(k)).every(k => R2.R.items[k].e === 'sí' || R2.R.items[k].m), 'relleno: cada SS queda cubierto o con su motivo', JSON.stringify(R2.R.items));
+      chk(!nv.some(x => x.c === 'W17') && /Fabrik/.test((R2.R.items['HSPU-EST'] || {}).m), 'relleno: Fabrik manda (HSPU estricto en la fuerza de Gabi → no se apila)', JSON.stringify(R2.R.items['HSPU-EST']));
+      chk(R2.R.intensos <= 2 && !nv.some(x => /^(W04|R01)$/.test(x.c) && x.inf), 'relleno: máx. 2 intensos añadidos', 'intensos ' + R2.R.intensos);
+      const s2 = nv.filter(x => /2\.ª exposición/.test(x.t));
+      chk(s2.length === 1 && Math.abs(Date.parse(s2[0].iso) - Date.parse('2026-12-07')) >= 2 * 864e5, 'relleno: ciclo S con 2.ª exposición a ≥48 h de la primera', JSON.stringify(s2));
+      chk(nv.filter(x => x.inf === 'A').length >= 1 && (R2.R.items.A || {}).e !== undefined, 'relleno: microdosis A al final de sesión', JSON.stringify(R2.R.items.A));
+      // tope 70: sin HSPU en Fabrik y 60 HSPU EXTRA ya programadas → no cabe el bloque estricto (21)
+      ctx.__plan = base().filter(x => x.ID !== 'fab'); ctx.__nv = nuevos(); ctx.__nv[3].CONTENIDO = 'HSPU kipping 4 × 15';
+      const R3 = vm.runInContext('(function(){ var E = __E(__plan, __nv), R = infRellenar_(E, null); delete R.cob; return { R: R, w17: E.nuevos.filter(function (o) { return /W17/.test(o["CÓDIGOS"]); }).length, plan: E.plan.concat(E.nuevos) }; })()', ctx);
+      chk(R3.w17 === 0 && R3.R.hspu <= 70 && /tope HSPU 70/.test((R3.R.items['HSPU-EST'] || {}).m), 'relleno: respeta el tope de HSPU EXTRA 70', JSON.stringify(R3.R.items['HSPU-EST']) + ' hspu ' + R3.R.hspu);
+      // 3 · informe: una fila por SS y por ciclo S abierto, una línea por celda, motivo y cuándo si no está programado
+      ctx.__ip = R3.plan; ctx.__im = Object.fromEntries(Object.entries(R3.R.items).map(([k, x]) => [k, [x.e, x.m, x.c, x.como]]));
+      ctx.__ic = [{ ESTADO: 'Activa', 'CÓDIGO': 'S-JERK', INICIO: '2026-12-07', SEMANAS: '3', 'SE COMPLETA': '2026-12-27', S1: 'Plan · 07/12' }];
+      const I = vm.runInContext("infInforme_('2026-12-09', { plan: __ip, reg: [], ciclos: __ic, motivos: __im })", ctx);
+      const hs = I.filas.find(x => x.id === 'HSPU-EST'), sj = I.filas.find(x => x.id === 'S-JERK');
+      chk(I.filas.filter(x => x.tier === 'SS').length === 10 && sj && sj.prog === 'sí', 'informe: 10 filas SS + el ciclo S abierto (2 exposiciones = sí)', I.filas.map(x => x.id + ':' + x.prog).join(' '));
+      chk(hs && hs.prog !== 'sí' && /tope HSPU 70 → semana del 14\/12/.test(hs.porque), 'informe: si no está programado da motivo y cuándo entra', hs && hs.porque);
+      chk(I.filas.every(x => ['est', 'prog', 'vol', 'porque', 'objetivo'].every(k => x[k] && !/\n/.test(x[k]))), 'informe: una línea por celda');
+      const I2 = vm.runInContext("infInforme_('2026-12-28', { plan: [], reg: [], ciclos: [], motivos: {} })", ctx);
+      chk(I2.filas.every(x => x.prog === 'no' && /descarga \(S4\) → vuelve el lun 04\/01/.test(x.porque)), 'informe: sin plan en S4 el motivo es la descarga y cuándo vuelve', I2.filas[0] && I2.filas[0].porque);
+      const T = vm.runInContext('infFilasHoja_(infInforme_("2026-12-09", { plan: __ip, reg: [], ciclos: __ic, motivos: __im }))', ctx);
+      chk(T.W === 5 && T.filas.every(r => r.length === 5) && T.filas[2].join('|') === 'Estímulo|Programado|Volumen · intensidad|Por qué esa dosis|Objetivo', 'informe: pestaña APP · INFORME SEMANA con 5 columnas');
+    } catch (e) { fallo('v0.48 · dosis objetivo / relleno / informe lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
+  }
+
   // 5. Front: sintaxis y funciones
   const srcs = fs.readdirSync(path.join(R, 'src')).filter(f => f.endsWith('.js'));
   const textos = {};
