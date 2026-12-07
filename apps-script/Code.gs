@@ -12960,6 +12960,8 @@ function fbOpDia_(OP, e, iso) {
   if (n >= 4 && e.op.every(si)) return 'ok';
   return n >= 2 && si('ejercicio_ligero') ? 'sust' : 'no';
 }
+/** v0.49 · pistols pasaron a S: FB13 no se abre como progresión de fuerza base mientras S-PISTOL esté activo en MOTOR · DOSIS. */
+function fbSManda_(e) { try { return !!e && e.c === 'FB13' && dsCatalogo_().some(function (D) { return D.id === 'S-PISTOL'; }); } catch (x) { return false; } }
 function fbOpSemana_(OP, e, lunes) {
   var vals = [0, 1, 2, 3, 4, 5].map(function (k) { return fbOpDia_(OP, e, sumarDias(lunes, k)); });
   return vals.indexOf('ok') >= 0 ? 'ok' : vals.indexOf('sust') >= 0 ? 'sust' : 'no';
@@ -13131,6 +13133,11 @@ function fuerzaBaseSemana_(E) {
     return 'Plan · ' + isoAFecha(h.iso).slice(0, 5) + ' · ID ' + o.ID;
   };
   // 6.1 · las que siguen activas
+  activas = activas.filter(function (a) {   // v0.49 · pistols son S (Pablo 07/12): mientras S-PISTOL esté en el catálogo, FB13 no sigue; una sola fuente, el ciclo S
+    if (!fbSManda_(a.e)) return true;
+    if (!E.sim) escribir.push({ fila: a.row._fila, o: { ESTADO: 'Cancelada', MOTIVO: (String(a.row.MOTIVO || '') + ' · S manda: los pistols los lleva el ciclo S-PISTOL').replace(/^ · /, ''), ACTUALIZADO: ahora_() } });
+    E.log.push('Fuerza base · ' + a.e.n + ': S manda (ciclo S-PISTOL)'); return false;
+  });
   activas.forEach(function (a) {
     var e = a.e, st = fbOpSemana_(E.OP, e, lunes);
     a.base = parseFloat(String(a.row['RM BASE (kg)']).replace(',', '.')) || 0; a.ciclo = parseInt(a.row.CICLO, 10) || 1;
@@ -13149,6 +13156,7 @@ function fuerzaBaseSemana_(E) {
   var cand = diag.filter(function (x) { return x.sinTocar && !activas.some(function (a) { return a.e.c === x.codigo; }); }).sort(function (a, b) { return a.prio - b.prio; });
   cand.forEach(function (x) {
     if (hueco <= 0) return; var e = FB_POR_[x.codigo]; if (patrones.indexOf(e.p) >= 0) return;
+    if (fbSManda_(e)) { E.log.push('Fuerza base · ' + e.n + ': S manda (ciclo S-PISTOL)'); return; }
     var st = fbOpSemana_(E.OP, e, lunes);
     if (st === 'no') { E.log.push('Fuerza base · ' + e.n + ': bloqueado esta semana por el modo operación'); return; }
     var desde = x.ultima ? 'sin tocar desde el ' + isoAFecha(x.ultima).slice(0, 5) + ' («' + x.titulo + '», hace ' + x.dias + ' días)' : 'sin tocar en los últimos ' + FB_MIRA_ + ' días (no aparece en APP · PLAN)';

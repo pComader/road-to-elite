@@ -169,6 +169,23 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       ctx.__ic2 = [{ ESTADO: 'Activa', 'CÓDIGO': 'S-C2B', INICIO: '2026-12-07', SEMANAS: '3', 'SE COMPLETA': '2026-12-27', S1: 'Plan · 07/12' }];
       const I3 = J("infInforme_('2026-12-09', { plan: [], reg: [], ciclos: __ic2, motivos: {} }).filas.filter(function (x) { return x.tier === 'S'; }).map(function (x) { return x.id; })");
       chk(I3.indexOf('S-C2B') >= 0, 'v0.49: el informe SS/S lista el ciclo S-C2B abierto', JSON.stringify(I3));
+      // S manda: mientras S-PISTOL esté en el catálogo, FB13 no se abre ni sigue como progresión de fuerza base (una sola fuente)
+      chk(J("[fbSManda_(FB_POR_.FB13), fbSManda_(FB_POR_.FB14)]").join() === 'true,false', 'v0.49: fbSManda_ solo para FB13 (la búlgara FB14 sigue en fuerza base)');
+      const SM = J(`(function () {
+        var g = { d: fbDiagnostico_, f: fbFabrikSemana_, fl: fbFilas_, a: fbActivas_, ac: fbActiva_, af: actualizarFila_, h: ahora_ }, esc = [];
+        try {
+          fbActiva_ = function () { return true; }; fbFabrikSemana_ = function () { return {}; }; fbFilas_ = function () { return []; }; ahora_ = function () { return 'x'; };
+          fbDiagnostico_ = function () { return [{ codigo: 'FB13', sinTocar: true, prio: 14, ultima: '', dias: 20, titulo: '' }]; };
+          fbActivas_ = function () { return []; };
+          var E1 = { lunes: '2026-12-07', plan: [], nuevos: [], log: [], sim: true, EXC: '', OP: {}, ctx: { dias: [] } }, o1 = fuerzaBaseSemana_(E1);
+          fbActivas_ = function () { return [{ row: { _fila: 7, MOTIVO: 'Detección' }, e: FB_POR_.FB13, k: 0, n: 3 }]; };
+          actualizarFila_ = function (h, f, o) { esc.push(o); };
+          var E2 = { lunes: '2026-12-07', plan: [], nuevos: [], log: [], sim: false, EXC: '', OP: {}, ctx: { dias: [] } }, o2 = fuerzaBaseSemana_(E2);
+          return { nuevas: o1.nuevas.length, log1: E1.log.join(' | '), activas: o2.activas.length, esc: esc };
+        } finally { fbDiagnostico_ = g.d; fbFabrikSemana_ = g.f; fbFilas_ = g.fl; fbActivas_ = g.a; fbActiva_ = g.ac; actualizarFila_ = g.af; ahora_ = g.h; }
+      })()`);
+      chk(SM.nuevas === 0 && /FB13|Pistols/.test(SM.log1) && /S manda/.test(SM.log1), 'v0.49: FB13 no se abre como progresión de fuerza base mientras S-PISTOL esté activo («S manda»)', JSON.stringify(SM));
+      chk(SM.activas === 0 && SM.esc.length === 1 && SM.esc[0].ESTADO === 'Cancelada' && /S manda/.test(SM.esc[0].MOTIVO), 'v0.49: una FB13 abierta se cierra con «S manda» en MOTOR · FUERZA BASE', JSON.stringify(SM.esc));
     } catch (e) { fallo('v0.49 · C2B / pistol a S lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
   }
   // 4b2. v0.48.1 · tope de extras por sesión (Pablo 07/12: 25–40′ con transiciones, Motor aparte)
