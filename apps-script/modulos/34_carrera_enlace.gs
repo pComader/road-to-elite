@@ -80,7 +80,7 @@ function carDatosTxt_(r) {
 function carSensTxt_(r) {
   var t = [r.RPE ? 'RPE ' + r.RPE : '', r.PIERNAS ? 'piernas ' + String(r.PIERNAS).toLowerCase() : '', r['RESPIRACIÓN'] ? 'respiración ' + String(r['RESPIRACIÓN']).toLowerCase() : '', r.MARGEN ? 'margen: ' + String(r.MARGEN).toLowerCase() : '',
     r.SENSACIONES ? String(r.SENSACIONES).slice(0, 160) : ''].filter(Boolean).join(' · ');
-  return t || 'Sin feedback: apúntalo en el bloque (RPE, piernas, respiración y si podías más) para que la semana siguiente se ajuste';
+  return t || 'Sin feedback: apúntalo en el bloque (' + escalaTxt_('rpe') + ', piernas, respiración y si podías más) para que la semana siguiente se ajuste';
 }
 /**
  * Escribe en la pestaña «carrera» (E MIS DATOS · F SENSACIONES · G Siguiente revisión) lo registrado en APP · CARRERA y las sesiones de carrera
@@ -138,5 +138,151 @@ var analizarCarreraV044_ = analizarCarrera_;
 analizarCarrera_ = function () {
   var res = analizarCarreraV044_();
   try { var v = carreraVolcarPlan_(); if (res) res.volcado = { celdas: v.celdas, sesiones: v.sesiones, reparadas: v.reparadas }; } catch (e) { Logger.log('Carrera → pestaña carrera: ' + e); }
+  try { pintarCarreraSemanas_(); } catch (e) { Logger.log('Carrera · semanas: ' + e); }   // v0.47
   return res;
 };
+
+// ===================== v0.47 · PESTAÑA «carrera · semanas»: objetivo de la semana, PROGRAMADO vs HECHO (Pablo, 07/12/2026) =====================
+/*
+ * Queja: «muchos datos pero no representan los estímulos reales hechos ni los programados; información sin organización ni objetivo».
+ * Nueva pestaña (se regenera entera, no toca «carrera» ni APP · CARRERA, donde sigue todo el histórico): para cada semana del mes en curso,
+ * las cinco sesiones objetivo de carrera/ergo/Z6–Z8, lo PROGRAMADO (APP · PLAN, estado PROGRAMADO), lo HECHO (registro, APP · CARRERA o
+ * «hecho por defecto» de 32_hecho_implicito.gs), un estado ✅/⚠️/❌ y el feedback. Debajo, el recuento del mes por zona frente a su meta.
+ * Seis columnas, sin columnas vacías.
+ */
+var CAR_SEM_HOJA_ = 'carrera · semanas';
+/** Sesiones objetivo de una semana de carrera (reglas del plan): clave → { n, etq, zona, txt, min:[mín,máx], codigos }. */
+var CAR_OBJ_ = [
+  { k: 'corta', etq: 'Z2 corta', zona: 'Z2', txt: '1 · 30–40′', min: [30, 40], cods: ['W02'] },
+  { k: 'larga', etq: 'Z2 larga', zona: 'Z2', txt: '1 · más de 50′', min: [51, 999], cods: ['W01'] },
+  { k: 'calidad', etq: 'Calidad Z4/Z5', zona: 'Z4/Z5', txt: '1 sesión', min: null, cods: ['W04', 'R02', 'R03'] },
+  { k: 'erg', etq: 'Ergómetro Z2', zona: 'Z2 erg', txt: '1 · 20–40′', min: [20, 40], cods: ['W03'] },
+  { k: 'z68', etq: 'Z6–Z8', zona: 'Z6–Z8', txt: '1 sesión', min: null, cods: ['R01', 'R04', 'V01'] }
+];
+/** Clase objetivo de un bloque del plan ('' si no es carrera, ergo ni Z6–Z8). */
+function carClaseSem_(p) {
+  var cs = codigosDe_(p && p['CÓDIGOS']), o = norm(p && p.ORIGEN).trim(), t = norm((p && (p['TÍTULO'] || p.BLOQUE)) || '');
+  for (var i = 0; i < CAR_OBJ_.length; i++) if (CAR_OBJ_[i].cods.some(function (c) { return cs.indexOf(c) >= 0; })) return CAR_OBJ_[i].k;
+  if (/Z6/.test(o)) return 'z68';
+  if (o === 'CARRERA') {
+    var c = carClaveSesion_(p['TÍTULO'] || p.BLOQUE || '');
+    if (c === 'potencia' || c === 'sprint') return 'z68';
+    if (c === 'calidad' || c === 'larga' || c === 'corta' || c === 'erg') return c;
+    if (c === 'rec') return '';
+    return (parseFloat(p.MIN) || 0) >= 50 ? 'larga' : 'corta';
+  }
+  return '';
+}
+function carCorto_(t) { t = String(t || '').replace(/^EXTRA\s*·\s*/i, '').trim(); return t.length > 34 ? t.slice(0, 33) + '…' : t; }
+function carFeedbackTxt_(g, c) {
+  var t = [];
+  var rpe = (c && c.RPE) || (g && g.RPE); if (rpe) t.push('RPE ' + rpe);
+  if (c && c.PIERNAS) t.push('piernas ' + String(c.PIERNAS).toLowerCase());
+  if (c && c['RESPIRACIÓN']) t.push('respiración ' + String(c['RESPIRACIÓN']).toLowerCase());
+  if (c && c.MARGEN) t.push('margen: ' + String(c.MARGEN).toLowerCase());
+  var tx = (c && c.SENSACIONES) || (g && (g.FEEDBACK || g.NOTAS)); if (tx) t.push(String(tx).slice(0, 80));
+  return t.join(' · ');
+}
+/**
+ * Datos de la pestaña (puro: no lee ni escribe el Sheet). p = { hoy, plan, reg, car (APP · CARRERA enriquecida), metas (APP · METAS), banco, desde, hasta, mes, etiqueta }.
+ * Devuelve { etiqueta, semanas: [{ lunes, filas: [{ clave, etq, objetivo, prog, hecho, estado, fb }] }], mes: [{ etq, objetivo, origen, prog, hecho, estado }] }.
+ */
+function carSemanasDatos_(p) {
+  var H = hiMapa_(p.reg || [], { banco: p.banco || {}, hoy: p.hoy }), regPor = {}, carPor = {};
+  (p.reg || []).forEach(function (x) { if (x.ID_PLAN) regPor[x.ID_PLAN] = x; });
+  (p.car || []).forEach(function (x) { if (x.ID_PLAN) carPor[x.ID_PLAN] = x; });
+  var vivos = (p.plan || []).filter(function (r) { return String(r.ESTADO || '').trim().toUpperCase() === 'PROGRAMADO' && carClaseSem_(r); });
+  var semanas = [], total = {}, nSem = 0;
+  CAR_OBJ_.forEach(function (o) { total[o.k] = { prog: 0, hecho: 0 }; });
+  for (var l = p.desde; l <= p.hasta; l = sumarDias(l, 7)) {
+    var fin = sumarDias(l, 6), esPasada = fin < p.hoy, filas = []; nSem++;
+    CAR_OBJ_.forEach(function (o) {
+      var its = vivos.filter(function (r) { var d = celdaIso_(r.FECHA); return d >= l && d <= fin && carClaseSem_(r) === o.k; }).sort(function (a, b) { return celdaIso_(a.FECHA) < celdaIso_(b.FECHA) ? -1 : 1; });
+      var prog = [], hecho = [], fb = [], nH = 0, fuera = false;
+      its.forEach(function (r) {
+        var d = celdaIso_(r.FECHA), v = hiValor_(r, H), min = parseFloat(r.MIN) || 0, car = carPor[r.ID], real = H.mr[r.ID] || (car && Math.round(segundos_(car.TIEMPO) / 60)) || 0;
+        prog.push(ccDia_(d) + ' · ' + carCorto_(r['TÍTULO'] || r.BLOQUE) + (min ? ' · ' + min + '′' : ''));
+        if (v > 0) {
+          nH += v; var m = real || min;
+          hecho.push(ccDia_(d) + ' · ' + (m ? m + '′' : '') + (H.ex[r.ID] ? (v < 1 ? ' parcial' : '') : ' (por defecto)'));
+          if (o.min && m && (m < o.min[0] || m > o.min[1])) fuera = true;
+        }
+        var f = carFeedbackTxt_(regPor[r.ID], car); if (f) fb.push(f);
+      });
+      // carreras de Garmin/Strava sin bloque en el plan: cuentan como hecho de su clase
+      (p.car || []).forEach(function (c) {
+        var d = celdaIso_(c.FECHA); if (!d || d < l || d > fin || (c.ID_PLAN && vivos.some(function (r) { return r.ID === c.ID_PLAN; }))) return;
+        if (carClaveRun_(c) !== o.k && !(o.k === 'z68' && carClaveRun_(c) === 'potencia')) return;
+        var mm = Math.round(segundos_(c.TIEMPO) / 60); nH += 1; hecho.push(ccDia_(d) + ' · ' + (mm ? mm + '′ ' : '') + 'carrera registrada'); var f2 = carFeedbackTxt_(null, c); if (f2) fb.push(f2);
+      });
+      var estado = nH >= 1 ? (fuera ? '⚠️ minutos fuera de rango' : '✅') : its.length ? (esPasada ? '❌ sin hacer' : '⚠️ por hacer') : (esPasada ? '❌ sin programar' : '⚠️ sin programar');
+      total[o.k].prog += its.length; total[o.k].hecho += nH;
+      filas.push({ clave: o.k, etq: o.etq, objetivo: o.txt, prog: prog.join('\n') || '—', hecho: hecho.join('\n') || '—', estado: estado, fb: fb.join('\n') || (nH >= 1 ? 'sin feedback' : '—') });
+    });
+    semanas.push({ lunes: l, filas: filas });
+  }
+  var mes = CAR_OBJ_.map(function (o) {
+    var meta = null; try { (p.metas || []).forEach(function (m) { if (m['ÁMBITO'] === 'Mes' && m.ACTIVA !== 'No' && codigosDe_(m['CÓDIGOS']).some(function (c) { return o.cods.indexOf(c) >= 0; })) meta = (meta || 0) + metaDe_(m, p.mes); }); } catch (e) {}
+    var obj = meta != null && meta > 0 ? meta : nSem, origen = meta != null && meta > 0 ? 'APP · METAS' : 'regla semanal × ' + nSem;
+    var t = total[o.k], est = t.hecho >= obj ? '✅' : (t.prog >= obj ? '⚠️ por hacer' : '⚠️ falta programar');
+    return { etq: o.etq, objetivo: obj, origen: origen, prog: t.prog, hecho: Math.round(t.hecho * 10) / 10, estado: est };
+  });
+  return { etiqueta: p.etiqueta || '', semanas: semanas, mes: mes };
+}
+/** Texto fijo de escalas para cabeceras y notas de las pestañas de carrera (misma redacción que la app). */
+var ESCALA_FB_ = 'RPE (1 = muy fácil · 10 = máximo esfuerzo) · Piernas (frescas → muy cargadas) · Respiración (cómoda → al límite) · ¿Podías más? (de «sí, más» a «me pasé») · Sensaciones (1 = muy malas · 10 = excelentes) · Rodilla (0 = sin dolor · 10 = dolor máximo)';
+function escalaTxt_(k) {
+  var E = { rpe: 'RPE (1 = muy fácil · 10 = máximo esfuerzo)', piernas: 'Piernas (frescas → muy cargadas)', respiracion: 'Respiración (cómoda → al límite)', margen: '¿Podías más? (de «sí, más» a «me pasé»)',
+    sensaciones: 'Sensaciones (1 = muy malas · 10 = excelentes)', rodilla: 'Rodilla (0 = sin dolor · 10 = dolor máximo)', cansancio: 'Cansancio (1 = fresco · 10 = reventado)', agujetas: 'Agujetas (1 = ninguna · 10 = muchísimas)' };
+  return E[k] || '';
+}
+/** Notas de celda en las cabeceras de APP · CARRERA y APP · REGISTRO: qué es el extremo bajo y el alto de cada escala. */
+function carreraNotasEscala_() {
+  var ss = miLibro_(), claves = { RPE: 'rpe', SENSACIONES: 'sensaciones', PIERNAS: 'piernas', 'RESPIRACIÓN': 'respiracion', MARGEN: 'margen' };
+  [HOJAS.CARRERA, HOJAS.REGISTRO].forEach(function (n) {
+    var sh = ss.getSheetByName(n); if (!sh || sh.getLastColumn() < 1) return;
+    sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].forEach(function (h, j) { var k = claves[String(h).trim()]; if (k) sh.getRange(1, j + 1).setNote(escalaTxt_(k)); });
+  });
+}
+/** Filas de la hoja (6 columnas) y tipos de fila para el formato. */
+function carSemanasFilas_(D, hoy) {
+  var W = 6, filas = [], tipos = {}, f = function (r, t) { r = r.slice(0, W); while (r.length < W) r.push(''); filas.push(r); if (t) tipos[filas.length] = t; };
+  f(['CARRERA · OBJETIVO vs HECHO · ' + D.etiqueta, '', '', '', '', 'Actualizado ' + ahora_()], 'titulo');
+  f(['Cada semana: 1 Z2 corta (30–40′) · 1 Z2 larga (>50′) · 1 calidad Z4/Z5 · 1 ergómetro Z2 (20–40′) · 1 Z6–Z8. PROGRAMADO = APP · PLAN; HECHO = registrado o «por defecto» (pasó el día sin marcar). ✅ cumplido · ⚠️ por hacer / por programar · ❌ pasó sin hacerse.'], 'nota');
+  f(['Feedback: ' + ESCALA_FB_], 'nota');
+  f(['']);
+  f(['MES · ' + D.etiqueta, '', '', '', '', ''], 'seccion');
+  f(['Estímulo', 'Objetivo del mes', 'Programado', 'Hecho', 'Estado', 'De dónde sale el objetivo'], 'cab');
+  D.mes.forEach(function (m) { f([m.etq, m.objetivo, m.prog, m.hecho, m.estado, m.origen]); });
+  D.semanas.forEach(function (s) {
+    f(['']);
+    f(['SEMANA ' + isoAFecha(s.lunes).slice(0, 5) + '–' + isoAFecha(sumarDias(s.lunes, 6)).slice(0, 5) + (s.lunes === lunesDe_(hoy) ? ' · ESTA SEMANA' : ''), '', '', '', '', ''], 'seccion');
+    f(['Estímulo', 'Objetivo', 'PROGRAMADO (día · título · min)', 'HECHO (día · min)', 'Estado', 'Feedback (RPE 1 = muy fácil · 10 = máximo)'], 'cab');
+    s.filas.forEach(function (r) { f([r.etq, r.objetivo, r.prog, r.hecho, r.estado, r.fb]); });
+  });
+  return { filas: filas, tipos: tipos, W: W };
+}
+/** Escribe la pestaña «carrera · semanas» (se regenera entera; sin tocar «carrera» ni APP · CARRERA). Devuelve el nº de filas. */
+function pintarCarreraSemanas_() {
+  var hoy = hoyIso_(), per = periodoMes_(hoy), ss = miLibro_(), sh = ss.getSheetByName(CAR_SEM_HOJA_);
+  var plan = listar_(HOJAS.PLAN), reg = listar_(HOJAS.REGISTRO), car = carreraEnriquecer_(listar_(HOJAS.CARRERA), plan, reg), metas = [];
+  try { metas = listar_(HOJAS.METAS); } catch (e) {}
+  var D = carSemanasDatos_({ hoy: hoy, plan: plan, reg: reg, car: car, metas: metas, banco: hiBanco_(), desde: per.desde, hasta: per.hasta, mes: per.mes, etiqueta: per.etiqueta });
+  var R = carSemanasFilas_(D, hoy);
+  if (!sh) { var idx = 0, base = ss.getSheetByName('carrera'); try { if (base) idx = base.getIndex(); } catch (e) {} sh = ss.insertSheet(CAR_SEM_HOJA_, idx); }
+  try { sh.getDataRange().breakApart(); } catch (e) {}
+  sh.clear(); sh.setConditionalFormatRules([]);
+  if (sh.getMaxRows() < R.filas.length + 5) sh.insertRowsAfter(sh.getMaxRows(), R.filas.length + 5 - sh.getMaxRows());
+  if (sh.getMaxColumns() < R.W) sh.insertColumnsAfter(sh.getMaxColumns(), R.W - sh.getMaxColumns());
+  sh.getRange(1, 1, R.filas.length, R.W).setValues(R.filas.map(function (r) { return r.map(celdaSegura_); }));
+  var col = { titulo: ['#121212', '#ffffff', 'bold'], seccion: ['#ff7a1a', '#ffffff', 'bold'], cab: ['#2b2b2b', '#ffffff', 'bold'], nota: ['#f4f5f7', '#444444', 'normal'] };
+  var bg = [], fc = [], fw = [];
+  for (var i = 1; i <= R.filas.length; i++) { var k = col[R.tipos[i]] || ['#ffffff', '#000000', 'normal']; bg.push(new Array(R.W).fill(k[0])); fc.push(new Array(R.W).fill(k[1])); fw.push(new Array(R.W).fill(k[2])); }
+  sh.getRange(1, 1, R.filas.length, R.W).setBackgrounds(bg).setFontColors(fc).setFontWeights(fw).setVerticalAlignment('top').setWrap(true);
+  Object.keys(R.tipos).forEach(function (n) { if (R.tipos[n] === 'nota') sh.getRange(+n, 1, 1, R.W).merge().setWrap(true); });
+  sh.getRange(1, 1).setFontSize(14);
+  [150, 120, 260, 190, 130, 280].forEach(function (w, j) { sh.setColumnWidth(j + 1, w); });
+  sh.setFrozenRows(1); sh.setTabColor('#ff7a1a');
+  try { carreraNotasEscala_(); } catch (e) { Logger.log('Notas de escala: ' + e); }
+  return R.filas.length;
+}

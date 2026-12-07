@@ -1,7 +1,7 @@
 // Road To Elite · service worker.
 // La app se abre al instante desde la copia guardada (también sin internet) y se actualiza en segundo plano.
 // Nunca guarda datos de entrenamiento: las peticiones al Apps Script y a Google van siempre a la red.
-var VERSION = 'rte-11a5b3c64e';
+var VERSION = 'rte-bfab0f2ed9';
 var CARCASA = ['./', 'index.html', 'styles.css', 'app.js', 'm-menu.js', 'm-timer.js', 'm-comp.js', 'm-apr.js', 'm-rend.js', 'm-nutri.js', 'm-pend.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js', 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js'];
 var VISTO = {};   // m-*.js → última revalidación (memoria del service worker)

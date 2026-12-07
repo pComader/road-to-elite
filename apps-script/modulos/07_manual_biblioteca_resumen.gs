@@ -137,7 +137,7 @@ function ajusteCarrera_(lunesRef) {
   // calidad (Z4 / Z5 / test)
   var cal = car.filter(function (r) { return /Z4|Z5|Test/i.test(r.TIPO); });
   if (cal.length) {
-    if (cal.some(sinFb)) aj.calidad = 'falta tu feedback de la calidad anterior: repito la dosis (no progreso a ciegas). Apunta RPE, piernas, respiración y si podías más.';
+    if (cal.some(sinFb)) aj.calidad = 'falta tu feedback de la calidad anterior: repito la dosis (no progreso a ciegas). Apunta RPE (1 = muy fácil · 10 = máximo), piernas (frescas → cargadas), respiración (cómoda → al límite) y si podías más.';
     else if (cal.some(exceso)) aj.calidad = 'la última calidad fue demasiado (parciales sin cumplir, RPE ≥9 o «me pasé»): misma sesión con 1 repetición menos y el ritmo en el extremo lento del rango. Cumplir todas las repeticiones vale más que una rápida.';
     else if (cal.every(margen)) { var rc = racha(/Z4|Z5|Test/i);
       aj.calidad = rc >= 2 ? 'tres semanas con margen: esta toca CONSOLIDAR (misma dosis y ritmo) para asimilar antes de volver a subir.' :
@@ -897,7 +897,7 @@ function pintarResumen_(an) {
     fila(['CARRERA · CONCLUSIONES', '', '', '', '', '', '', '', '', '', ''], 'seccion');
     (A.conclusiones || []).forEach(function (t) { fila(['· ' + t]); });
     fila(['Carreras con contexto (tus sensaciones del día y lo de las 48 h anteriores)'], 'sub');
-    fila(['Fecha', 'Sesión', 'Tipo', 'km', 'Ritmo', 'FC media', 'Eficiencia', 'Cansancio', 'Agujetas', 'Zonas cargadas', '48 h antes'], 'cab');
+    fila(['Fecha', 'Sesión', 'Tipo', 'km', 'Ritmo', 'FC media', 'Eficiencia', 'Cansancio (1 = fresco · 10 = reventado)', 'Agujetas (1 = ninguna · 10 = muchísimas)', 'Zonas cargadas', '48 h antes'], 'cab');
     (A.contexto || []).forEach(function (x) { fila([isoAFecha(x.fecha), x.sesion, x.tipo, x.km, x.ritmo, x.fc || '', x.efic || '', x.cansancio, x.agujetas, x.zonas, x.antes]); });
     fila(['Por semana'], 'sub');
     fila(['Semana', 'km', 'min totales', 'min Z2', 'sesiones', 'calidad', 'Z6–Z8', 'ritmo Z2', 'FC Z2', 'eficiencia Z2'], 'cab');

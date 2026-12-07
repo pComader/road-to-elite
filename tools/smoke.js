@@ -69,6 +69,22 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
     .forEach(c => chk(casos.includes(c), "flujo en el router: '" + c + "'"));
   if (casos.includes('arranque')) ok("flujo en el router: 'arranque'");
 
+  // 4b. v0.47 · pestaña «carrera · semanas»: PROGRAMADO vs HECHO (incluido el hecho por defecto) y escalas con extremos
+  if (cargado && esFn('carSemanasDatos_')) {
+    try {
+      ctx.__p = { hoy: '2026-12-09', desde: '2026-12-07', hasta: '2026-12-13', mes: 12, etiqueta: 'diciembre 2026', banco: {}, metas: [], car: [], reg: [{ ID_PLAN: 'B', HECHO: 'Sí', RPE: '6', MIN_REAL: '38' }],
+        plan: [{ ID: 'A', FECHA: '2026-12-07', ESTADO: 'PROGRAMADO', ORIGEN: 'EXTRA', 'CÓDIGOS': 'W01', 'TÍTULO': 'Z2 larga', MIN: 60 }, { ID: 'B', FECHA: '2026-12-08', ESTADO: 'PROGRAMADO', ORIGEN: 'EXTRA', 'CÓDIGOS': 'W02', 'TÍTULO': 'Z2 corta', MIN: 35 },
+          { ID: 'C', FECHA: '2026-12-11', ESTADO: 'PROGRAMADO', ORIGEN: 'EXTRA', 'CÓDIGOS': 'W04', 'TÍTULO': 'Calidad', MIN: 40 }, { ID: 'D', FECHA: '2026-12-08', ESTADO: 'OCULTO', ORIGEN: 'EXTRA', 'CÓDIGOS': 'W03', 'TÍTULO': 'Erg', MIN: 25 }] };
+      const D = vm.runInContext('carSemanasDatos_(__p)', ctx), f = Object.fromEntries(D.semanas[0].filas.map(x => [x.clave, x]));
+      chk(f.larga.estado === '✅' && /por defecto/.test(f.larga.hecho), 'carrera · semanas: bloque pasado sin marcar cuenta como hecho por defecto', JSON.stringify(f.larga));
+      chk(f.corta.estado === '✅' && /RPE 6/.test(f.corta.fb) && /38/.test(f.corta.hecho), 'carrera · semanas: registro con RPE y minutos reales');
+      chk(/por hacer/.test(f.calidad.estado) && /sin programar/.test(f.erg.estado), 'carrera · semanas: futuro = por hacer; OCULTO no cuenta como programado', f.calidad.estado + ' | ' + f.erg.estado);
+      const filas = vm.runInContext('carSemanasFilas_(__d, "2026-12-09")', Object.assign(ctx, { __d: D })).filas;
+      chk(filas.every(r => r.length === 6) && filas.some(r => /1 = muy fácil · 10 = máximo/.test(r.join(' '))), 'carrera · semanas: 6 columnas y escala de RPE con sus extremos');
+      chk(['rpe', 'piernas', 'respiracion', 'margen', 'sensaciones', 'rodilla'].every(k => /(\d = |→|de «)/.test(vm.runInContext('escalaTxt_("' + k + '")', ctx))), 'escalaTxt_ da los dos extremos de cada escala');
+    } catch (e) { fallo('carrera · semanas lanzó: ' + e.message); }
+  }
+
   // 5. Front: sintaxis y funciones
   const srcs = fs.readdirSync(path.join(R, 'src')).filter(f => f.endsWith('.js'));
   const textos = {};

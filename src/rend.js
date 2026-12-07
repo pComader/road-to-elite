@@ -28,7 +28,7 @@
       var fin = st.k >= lista.length, b = lista[st.k] || {};
       var cuerpo = fin ? '<h2>¿Cómo ha ido la sesión?</h2><div class="hint">Se guarda en cada bloque del día que no tenga registro.</div>' +
           '<div class="seg" role="group" id="ses-res">' + ['Completado', 'A medias', 'No salió'].map(function (r, j) { return '<button type="button" data-sr="' + r + '" aria-pressed="' + (j === 0) + '">' + r + '</button>'; }).join('') + '</div>' +
-          '<label>RPE</label><div class="chips" id="ses-rpe">' + [5, 6, 7, 8, 9, 10].map(function (k) { return '<button type="button" class="rpe-chip" style="--c:' + rpeColor(String(k)) + '" data-srp="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
+          '<label>' + escalaTxt('rpe') + '</label><div class="chips" id="ses-rpe">' + [5, 6, 7, 8, 9, 10].map(function (k) { return '<button type="button" class="rpe-chip" style="--c:' + rpeColor(String(k)) + '" data-srp="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
           '<textarea class="inp" id="ses-not" rows="3" placeholder="Cargas, parciales, sensaciones (opcional)"></textarea>' +
           '<button class="btn btn-primary" type="button" id="ses-ok">Guardar y salir</button>'
         : '<div class="ses-n">' + (st.k + 1) + ' / ' + lista.length + (b.turno === 'AM' ? ' · ☀️ mañana' : '') + '</div><h2>' + esc((b.n ? b.n + ' · ' : '') + b.titulo) + '</h2>' +

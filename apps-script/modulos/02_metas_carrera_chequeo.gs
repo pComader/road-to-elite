@@ -420,7 +420,7 @@ function revisarAvisos_sin_() {
     // v0.26 · sin chequeo diario; lo que sí importa: el feedback de cada carrera (ajusta las de la semana siguiente)
     if (hora >= 20) { var corrHoy = filasActivasDia_(hoy).filter(function (r) { return esCarreraFila_(r) && /^(PROGRAMADO)$/.test(r.ESTADO); });
       var conFb = {}; listar_(HOJAS.CARRERA).forEach(function (r) { if (celdaIso_(r.FECHA) === hoy) conFb[r.ID_PLAN || '_'] = 1; });
-      if (corrHoy.some(function (r) { return !conFb[r.ID]; })) avisar('fbcarrera_' + hoy, 'Tu feedback de la carrera', '20 segundos: RPE, piernas, respiración y si podías más. Con eso ajusto las de la semana que viene.'); }
+      if (corrHoy.some(function (r) { return !conFb[r.ID]; })) avisar('fbcarrera_' + hoy, 'Tu feedback de la carrera', '20 segundos: RPE (1 = muy fácil · 10 = máximo), piernas (frescas → cargadas), respiración (cómoda → al límite) y si podías más. Con eso ajusto las de la semana que viene.'); }
   });
   Object.keys(hecho).forEach(function (k) { if (hecho[k] < sumarDias(hoy, -21)) delete hecho[k]; });
   PROPS.setProperty('AVISOS_HECHOS', JSON.stringify(hecho));

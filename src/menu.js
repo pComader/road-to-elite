@@ -666,8 +666,8 @@
     var corre = hoy && hoy.bloques.some(function (b) { return norm(b.origen) === 'CARRERA' || /\b(W01|W02|W04)\b/.test(b.codigos || ''); });
     abrirHoja('<div class="row"><h2>¿Cómo llegas hoy? · ' + fechaCorta(iso) + '</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
       '<form id="chf" class="avf">' +
-      '<label>Cansancio general · 1 fresco · 10 reventado' + lblRef('CANSANCIO (1-10)') + '</label>' + chipsEscala('ch-ca', 1, 10, c['CANSANCIO (1-10)']) +
-      '<label>Agujetas / cuerpo trabajado de sesiones previas · 1 nada · 10 mucho' + lblRef('AGUJETAS (1-10)') + '</label>' + chipsEscala('ch-ag', 1, 10, c['AGUJETAS (1-10)']) +
+      '<label>Cansancio general ' + escalaTxt('cansancio', false) + lblRef('CANSANCIO (1-10)') + '</label>' + chipsEscala('ch-ca', 1, 10, c['CANSANCIO (1-10)']) +
+      '<label>Agujetas / cuerpo trabajado de sesiones previas ' + escalaTxt('agujetas', false) + lblRef('AGUJETAS (1-10)') + '</label>' + chipsEscala('ch-ag', 1, 10, c['AGUJETAS (1-10)']) +
       '<label>Zonas más cargadas' + lblRef('ZONAS CARGADAS') + '</label><div class="zonas" id="ch-z">' + ZONAS.map(function (z) {
         return '<button type="button" class="zona' + (zonas.indexOf(z) >= 0 ? ' on' : '') + '" data-z="' + esc(z) + '" aria-pressed="' + (zonas.indexOf(z) >= 0) + '">' + esc(z) + '</button>'; }).join('') + '</div>' +
       '<label>Sueño' + lblRef('SUEÑO') + '</label><div class="seg" role="group" id="ch-su">' + ['Bien', 'Regular', 'Mal'].map(function (v) { return '<button type="button" data-su="' + v + '" aria-pressed="' + (c['SUEÑO'] === v) + '">' + v + '</button>'; }).join('') + '</div>' +
@@ -1180,7 +1180,7 @@
         '<label for="nb-co">Contenido (como en la pizarra)</label><textarea id="nb-co" rows="4"></textarea>' +
         '<div class="three"><div><label for="nb-mi">Min</label><input id="nb-mi" inputmode="numeric"></div><div><label for="nb-ca">Cantidad</label><input id="nb-ca" inputmode="numeric" placeholder="saltos…"></div>' +
         '<div><label for="nb-cd">Códigos</label><input id="nb-cd" maxlength="60" placeholder="W10"></div></div>' +
-        '<label for="nb-in">Intensidad</label><input id="nb-in" maxlength="40" placeholder="RPE 6–7">' +
+        '<label for="nb-in">Intensidad</label><input id="nb-in" maxlength="40" placeholder="RPE 6–7 (1 = fácil · 10 = máximo)">' +
         '<label for="nb-pq">Por qué va aquí</label><textarea id="nb-pq" rows="2"></textarea>' +
         '<div class="hint">Entra en BORRADOR: cuenta en la cobertura como borrador hasta que apruebes el plan.</div>' +
         '<div id="nb-avis"></div><button class="btn btn-primary" type="submit" id="nb-ok">Añadir</button></form>');
@@ -1735,8 +1735,8 @@
     html += '<form id="opr" class="avf"><h3 class="sec-t">Registro de hoy</h3><div class="part-lbl">Síntomas</div><div class="zonas">' + sin.map(function (x) { return '<button type="button" class="zona" data-sin="' + x[0] + '" aria-pressed="false">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<input type="text" id="or-ns" placeholder="Nota de síntomas (opcional)">' +
       '<label for="or-ac">Actividad</label><input type="text" id="or-ac" placeholder="Paseo 20′, bici suave, aislados…">' +
-      '<div class="two"><div><label for="or-mi">Minutos</label><input id="or-mi" inputmode="numeric"></div><div><label for="or-rp">RPE</label><input id="or-rp" inputmode="numeric"></div></div>' +
-      '<div class="two"><div><label for="or-fa">Fatiga 1–10</label><input id="or-fa" inputmode="numeric"></div><div><label for="or-ag">Agujetas 1–10</label><input id="or-ag" inputmode="numeric"></div></div>' +
+      '<div class="two"><div><label for="or-mi">Minutos</label><input id="or-mi" inputmode="numeric"></div><div><label for="or-rp">' + escalaTxt('rpe') + '</label><input id="or-rp" inputmode="numeric"></div></div>' +
+      '<div class="two"><div><label for="or-fa">' + escalaTxt('fatiga') + '</label><input id="or-fa" inputmode="numeric"></div><div><label for="or-ag">' + escalaTxt('agujetas') + '</label><input id="or-ag" inputmode="numeric"></div></div>' +
       '<label for="or-zo">Zonas cargadas</label><input type="text" id="or-zo">' +
       '<label>¿Cómo respondiste a lo de ayer?</label>' + segHtml('or-re', [['Bien', 'Bien'], ['Regular', 'Regular'], ['Mal', 'Mal']], '') +
       '<label>Decisión</label>' + segHtml('or-de', [['Mantener', 'Mantener'], ['Avanzar', 'Avanzar'], ['Reducir', 'Reducir'], ['Consultar', 'Consultar']], '') +

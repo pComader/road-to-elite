@@ -36,6 +36,13 @@
   function diaMes(iso) { return Number(iso.slice(8)); }
 
   function rpeNum(r) { if (!r) return null; if (/z\s*2/i.test(r)) return 4; var m = String(r).match(/\d+/g); return m ? Math.max.apply(null, m.map(Number)) : null; }
+  /** v0.47 · Escalas de feedback: siempre se dice qué es el extremo bajo y cuál el alto (el usuario no sabía si 1 era lo máximo). */
+  var ESCALA_TXT = {
+    rpe: ['RPE', '1 = muy fácil · 10 = máximo esfuerzo'], piernas: ['Piernas', 'frescas → muy cargadas'], respiracion: ['Respiración', 'cómoda → al límite'],
+    margen: ['¿Podías más?', 'de «sí, más» a «me pasé»'], sensaciones: ['Sensaciones', '1 = muy malas · 10 = excelentes'], rodilla: ['Rodilla', '0 = sin dolor · 10 = dolor máximo'],
+    cansancio: ['Cansancio', '1 = fresco · 10 = reventado'], agujetas: ['Agujetas', '1 = ninguna · 10 = muchísimas'], fatiga: ['Fatiga', '1 = ninguna · 10 = reventado']
+  };
+  function escalaTxt(k, conNombre) { var e = ESCALA_TXT[k]; if (!e) return ''; return (conNombre === false ? '' : e[0] + ' ') + '(' + e[1] + ')'; }
   function rpeColor(r) { var n = rpeNum(r); if (n == null) return 'var(--muted)'; return n >= 8 ? 'var(--rpe-high)' : n >= 7 ? 'var(--rpe-mid)' : 'var(--rpe-low)'; }
 
   /** Texto en mayúsculas con saltos de línea manuales → párrafos legibles en minúscula. */
@@ -1434,7 +1441,7 @@
     abrirHoja('<div class="row"><h2>Cerrar ' + esc(NOMBRE_DIA[x.nombre] || '') + ' ' + esc(diaMes(iso)) + '</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
       '<div class="hint">Todo va marcado como hecho. Quita solo lo que <b>no</b> hiciste.</div><div class="pr-list">' +
       bl.map(function (b) { return '<label class="pr-row"><input type="checkbox" checked data-cd-id="' + esc(idPlanDe(x, b)) + '"> <span>' + esc(b.titulo || b.bloque || 'Bloque') + '</span></label>'; }).join('') + '</div>' +
-      '<div class="part-lbl">RPE de la sesión (opcional)</div><div class="chips" role="group" aria-label="RPE del 1 al 10">' + chips + '</div>' +
+      '<div class="part-lbl">' + escalaTxt('rpe').replace('RPE ', 'RPE de la sesión ') + ' · opcional</div><div class="chips" role="group" aria-label="RPE del 1 al 10">' + chips + '</div>' +
       '<button class="btn btn-primary" type="button" id="cd-ok">Cerrar día</button>');
     var rpe = '';
     $scrim.querySelectorAll('[data-cd-rpe]').forEach(function (c) {
@@ -1470,7 +1477,7 @@
         '<div class="seg" role="group" aria-label="Resultado">' + ['Completado', 'A medias', 'No salió'].map(function (r) {
           return '<button type="button" data-fbr="' + esc(e.id) + '|' + r + '" aria-pressed="' + (v.res === r) + '">' + r + '</button>'; }).join('') + '</div>' +
         '<div class="chips fb-rpe" role="group" aria-label="RPE (opcional)">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (k) {
-          return '<button type="button" class="rpe-chip' + (String(k) === String(v.rpe) ? ' on' : '') + '" style="--c:' + rpeColor(String(k)) + '" data-fbrpe="' + esc(e.id) + '|' + k + '">' + k + '</button>'; }).join('') + '</div>' +
+          return '<button type="button" class="rpe-chip' + (String(k) === String(v.rpe) ? ' on' : '') + '" style="--c:' + rpeColor(String(k)) + '" data-fbrpe="' + esc(e.id) + '|' + k + '">' + k + '</button>'; }).join('') + '</div><div class="hint">' + escalaTxt('rpe', false) + '</div>' +
         '<textarea class="inp" rows="2" data-fbtxt="' + esc(e.id) + '" placeholder="Qué pasó y por qué (opcional)">' + esc(v.txt || '') + '</textarea></div>';
     }).join('') + '<button class="btn btn-primary" type="button" data-fb-guardar>Guardar</button></section>';
   }
@@ -1877,7 +1884,7 @@
       chips += '</div>';
       rate = '<details class="rate-d"><summary>Valora el bloque<span class="vb-sum">' + (rpe ? '<span class="vb-v" style="--c:' + rpeColor(rpe) + '">RPE ' + esc(rpe) + '</span>' : '') +
         (dat && r.HECHO !== 'No' ? '<span class="vb-r">' + esc(dat.length > 34 ? dat.slice(0, 33) + '…' : dat) + '</span>' : '') + '</span></summary>' +
-        '<div class="exp-body" data-rpe-blq="' + dato + '"><div class="hint">1 muy fácil · 10 esfuerzo máximo</div>' + chips +
+        '<div class="exp-body" data-rpe-blq="' + dato + '"><div class="hint">' + escalaTxt('rpe', false).slice(1, -1) + '</div>' + chips +
         (run ? '' : '<div class="vb-acc"><button type="button" class="btn-ghost" data-resultado="' + dato + '">' + (tieneRes ? 'Cambiar mi resultado' : '＋ Apuntar mi resultado') + '</button></div>') + '</div></details>';
     }
     return '<div class="reg-fila" data-fila="' + esc(x.iso + '|' + id) + '">' + fila + rate + '</div>';
@@ -1892,11 +1899,11 @@
     chipsR += '</div>';
     abrirHoja('<div class="row"><h2>Registrar</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
       '<div class="hint">' + esc(ref.bloque) + ' · ' + fechaCorta(ref.iso) + '</div>' +
-      '<form id="regf" class="avf">' + chipsH + '<label>RPE · 1 muy fácil · 10 máximo</label>' + chipsR +
+      '<form id="regf" class="avf">' + chipsH + '<label>' + escalaTxt('rpe') + '</label>' + chipsR +
       '<div class="two"><div><label for="rg-min">Minutos reales</label><input id="rg-min" inputmode="numeric" value="' + esc(r.MIN_REAL || '') + '"></div><div></div></div>' +
       '<label for="rg-dat">Parciales / vatios / tiempos / resultado</label><textarea id="rg-dat" rows="2" placeholder="Ej. 1:52 · 1:54 · 1:55 · 1050-980 W · 12:10">' + esc(r['DATOS (parciales/vatios)'] || '') + '</textarea>' +
       '<label for="rg-car">Cargas usadas</label><input id="rg-car" value="' + esc(r.CARGAS || '') + '">' +
-      '<label for="rg-mol">Molestias</label><input id="rg-mol" value="' + esc(r.MOLESTIAS || '') + '">' +
+      '<label for="rg-mol">Molestias · ' + escalaTxt('rodilla') + ' si es la rodilla</label><input id="rg-mol" value="' + esc(r.MOLESTIAS || '') + '">' +
       '<label for="rg-not">Notas</label><textarea id="rg-not" rows="2">' + esc(r.NOTAS || '') + '</textarea>' +
       (ref.run || carreraDe(ref.iso, ref.id) ? htmlCamposCarrera(carreraDe(ref.iso, ref.id) || {}, !!ref.run, ref.tipo) : '') +
       '<details class="run-f"><summary>🏆 Nueva marca en este bloque</summary><div class="exp-body">' +
@@ -1967,9 +1974,9 @@
     var cum = c['PARCIALES CUMPLIDOS'] || '';
     var fbg = function (k, l, v) { return '<div class="seg" role="group" data-fbg="' + k + '">' + l.map(function (x) { return '<button type="button" data-fb="' + esc(x) + '" aria-pressed="' + (x === v) + '">' + esc(x) + '</button>'; }).join('') + '</div>'; };
     return '<div class="run-fb"><div class="part-lbl">Tu feedback · ajusta las carreras de la semana que viene</div>' +
-      '<label>Piernas</label>' + fbg('PIERNAS', ['Frescas', 'Normales', 'Cargadas'], c.PIERNAS || '') +
-      '<label>Respiración</label>' + fbg('RESPIRACIÓN', ['Cómoda', 'Justa', 'Ahogado'], c['RESPIRACIÓN'] || '') +
-      '<label>¿Podías más?</label>' + fbg('MARGEN', ['Sí, más ritmo', 'Sí, más volumen', 'Justo', 'Me pasé'], c.MARGEN || '') + '</div>' +
+      '<label>' + escalaTxt('piernas') + '</label>' + fbg('PIERNAS', ['Frescas', 'Normales', 'Cargadas'], c.PIERNAS || '') +
+      '<label>' + escalaTxt('respiracion') + '</label>' + fbg('RESPIRACIÓN', ['Cómoda', 'Justa', 'Ahogado'], c['RESPIRACIÓN'] || '') +
+      '<label>' + escalaTxt('margen') + '</label>' + fbg('MARGEN', ['Sí, más ritmo', 'Sí, más volumen', 'Justo', 'Me pasé'], c.MARGEN || '') + '</div>' +
       '<details class="run-f"' + (abierto ? ' open' : '') + '><summary>🏃 Datos de carrera (Garmin)</summary><div class="exp-body">' +
       '<div class="two"><div><label for="ca-t">Tipo</label>' + sel('ca-t', c.TIPO || tipoDef || '', TIPOS_CARRERA) + '</div>' +
       '<div><label for="ca-km">Distancia (km)</label><input id="ca-km" inputmode="decimal" value="' + esc(c['DISTANCIA (km)'] || '') + '" placeholder="8,2"></div></div>' +
@@ -1987,7 +1994,7 @@
       '<div><label for="ca-tem">Temp. (°C)</label><input id="ca-tem" inputmode="numeric" value="' + esc(c['TEMPERATURA (°C)'] || '') + '"></div></div>' +
       '<div class="two"><div><label for="ca-su">Superficie</label>' + sel('ca-su', c.SUPERFICIE || '', ['Asfalto', 'Pista', 'Tierra', 'Cinta', 'Mixta']) + '</div>' +
       '<div><label for="ca-hum">Humedad (%)</label><input id="ca-hum" inputmode="numeric" value="' + esc(c['HUMEDAD (%)'] || '') + '"></div></div>' +
-      '<label for="ca-sen">Sensaciones</label><input id="ca-sen" maxlength="300" value="' + esc(c.SENSACIONES || '') + '" placeholder="Piernas, respiración, pulso…">' +
+      '<label for="ca-sen">' + escalaTxt('sensaciones') + ' · o texto libre</label><input id="ca-sen" maxlength="300" value="' + esc(c.SENSACIONES || '') + '" placeholder="Ej. 7 · piernas ligeras, pulso estable">' +
       '</div></details>';
   }
   function enlazarCamposCarrera() {
@@ -2018,7 +2025,7 @@
     abrirHoja('<div class="row"><h2>Registrar carrera</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
       '<form id="caf" class="avf"><div class="two"><div><label for="ca-f">Fecha</label><input id="ca-f" type="date" value="' + esc(ref.iso) + '"></div>' +
       '<div><label for="ca-n">Sesión</label><input id="ca-n" maxlength="120" value="' + esc(c['SESIÓN'] || ref.bloque || '') + '" placeholder="Z2 suave"></div></div>' +
-      htmlCamposCarrera(c, true, '') + '<label>RPE</label><input id="ca-rpe" inputmode="numeric" value="' + esc(c.RPE || '') + '">' +
+      htmlCamposCarrera(c, true, '') + '<label for="ca-rpe">' + escalaTxt('rpe') + '</label><input id="ca-rpe" inputmode="numeric" value="' + esc(c.RPE || '') + '">' +
       '<button class="btn btn-primary" type="submit" id="ca-ok">Guardar</button></form>');
     enlazarCamposCarrera();
     document.getElementById('caf').onsubmit = function (ev) {
