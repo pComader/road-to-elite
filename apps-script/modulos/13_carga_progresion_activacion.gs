@@ -364,7 +364,7 @@ var FAMILIAS_ = {
   'Estabilidad OH': ['M44', 'M58', 'M13', 'M14', 'M50', 'M51', 'M56', 'M67'],   // v0.31.2 · + FS y OH con gomas (carga inestable)
   'Core': ['M08', 'M60', 'M62', 'M46'],
   'Empuje vertical': ['W17', 'W15', 'W16', 'W32', 'W33', 'OP1', 'M53', 'M56'],   // v0.31 · deathnote A1
-  'Unilateral': ['M45', 'M61', 'M19', 'M20', 'M28', 'M65'],   // v0.31 · A5 pierna accesoria (+ hip thrust y Nordic)
+  'Unilateral': ['M45', 'M61', 'M20', 'M28', 'M65'],   // v0.31 · A5 pierna accesoria (+ hip thrust y Nordic) · v0.49: M19 (pistols) pasa a S
   'Cadena posterior': ['M47', 'M28'],
   'Comba': ['M33', 'M35', 'M32'],
   'Haltero técnico': ['M10', 'M11']

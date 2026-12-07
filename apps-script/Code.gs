@@ -8359,7 +8359,7 @@ var FAMILIAS_ = {
   'Estabilidad OH': ['M44', 'M58', 'M13', 'M14', 'M50', 'M51', 'M56', 'M67'],   // v0.31.2 · + FS y OH con gomas (carga inestable)
   'Core': ['M08', 'M60', 'M62', 'M46'],
   'Empuje vertical': ['W17', 'W15', 'W16', 'W32', 'W33', 'OP1', 'M53', 'M56'],   // v0.31 · deathnote A1
-  'Unilateral': ['M45', 'M61', 'M19', 'M20', 'M28', 'M65'],   // v0.31 · A5 pierna accesoria (+ hip thrust y Nordic)
+  'Unilateral': ['M45', 'M61', 'M20', 'M28', 'M65'],   // v0.31 · A5 pierna accesoria (+ hip thrust y Nordic) · v0.49: M19 (pistols) pasa a S
   'Cadena posterior': ['M47', 'M28'],
   'Comba': ['M33', 'M35', 'M32'],
   'Haltero técnico': ['M10', 'M11']
@@ -13251,11 +13251,15 @@ var DOSIS_BASE_ = [
     intens: 'Carga al hombro con control, alternando hombros (no al fallo; lumbar por respuesta a 24–48 h).', fab: 'Sí si Fabrik trae sandbag o slamball.', fuente: 'BIBLIA §4.6.' },
   { id: 'S-CUERDA', tier: 'S', est: 'Cuerda', comp: 'Cuerda', per: 'Semana', ud: 'exposición', min: 1, opt: 1, tope: 2, umb: 0, medida: 'presente', re: 'ROPE CLIMB|LEGLESS', enMetcon: 1, cods: 'M36|M37', acc: 'M59',
     intens: 'J-hook primero; legless nunca agotado; antes de la clase.', fab: 'Sí si Fabrik trae cuerda o legless.', fuente: 'BIBLIA §4.7.' },
+  { id: 'S-C2B', tier: 'S', est: 'C2B', comp: 'C2B (chest to bar)', per: 'Semana', ud: 'exposición', min: 1, opt: 2, tope: 3, obj: 2, umb: 0, medida: 'presente', re: 'CHEST TO BAR|\\bC2B\\b', enMetcon: 1, cods: 'M01', acc: 'M01',
+    intens: 'Estricto + kipping técnico en fresco, o C2B en fatiga (EMOM/series tras erg) con tandas fijas; se corta si el kip se rompe.', fab: 'Sí si Fabrik trae C2B; dentro de un metcon cuenta como fatiga.', fuente: 'Decisión de Pablo 07/12/2026 (C2B pasa a S); BIBLIA §4 (skill de tirón en fatiga).' },
+  { id: 'S-PISTOL', tier: 'S', est: 'Pistol squat', comp: 'Pistol squat', per: 'Semana', ud: 'exposición', min: 1, opt: 2, tope: 3, obj: 2, umb: 0, medida: 'presente', re: 'PISTOL', enMetcon: 0.5, cods: 'M19|FB13', acc: 'M19',
+    intens: '4 × 5+5 por pierna con bajada controlada; a cajón mientras moleste la rodilla o la cintilla (dolor >3/10 corta).', fab: 'Sí si Fabrik trae pistols; dentro de un metcon cuenta a medias.', fuente: 'Decisión de Pablo 07/12/2026 (pistol pasa de A a S); BIBLIA §5 (búlgara y pistols no se sustituyen).' },
   // A (BIBLIA §5): microdosis y accesorios
   { id: 'A-AGARRE', tier: 'A', est: 'Agarre', comp: 'Agarre', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 3, medida: 'presente', re: 'FARMER|PLATE PINCH|DEAD HANG|TOWEL HANG', enMetcon: 0, cods: 'M59', intens: 'Farmer o pinza al final de la sesión.', fab: 'Rara vez (el agarre de C2B o RMU no cuenta).', fuente: 'BIBLIA §5.' },
   { id: 'A-OH1', tier: 'A', est: 'OH 1 DB', comp: 'OH una mancuerna', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 2, medida: 'presente', re: 'SINGLE[- ]ARM (DB )?OVERHEAD|SINGLE ARM OH|WAITER', enMetcon: 0.5, cods: 'M58', intens: 'Calidad, sin fallo, ambos brazos.', fab: 'Sí si trae OH a una mano.', fuente: 'BIBLIA §5.' },
   { id: 'A-OH2', tier: 'A', est: 'OH 2 DB', comp: 'OH dos mancuernas', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 2, medida: 'presente', re: 'DUAL DB OVERHEAD SQUAT|DOUBLE DB OHS|2 DB OHS', enMetcon: 0.5, cods: 'M44', intens: 'Pausa abajo 2″, carga moderada.', fab: 'Sí si trae OHS con 2 DB.', fuente: 'BIBLIA §5.' },
-  { id: 'A-UNI', tier: 'A', est: 'Unilateral', comp: 'Pierna unilateral', per: 'Semana', ud: 'exposición', min: 1, opt: 1, tope: 2, medida: 'presente', re: 'BULGAR|SPLIT SQUAT|PISTOL|FRONT RACK (WALKING |REVERSE )?LUNGE', enMetcon: 0.5, cods: 'M45|M61|M13|M14|M19|M20|FB13|FB14', intens: '3×6–8 por pierna, RIR 2 (pistols a cajón mientras moleste la cintilla).', fab: 'Sí si trae búlgara, pistols o zancada de fuerza.', fuente: 'BIBLIA §5 (búlgara y pistols no se sustituyen).' },
+  { id: 'A-UNI', tier: 'A', est: 'Unilateral', comp: 'Pierna unilateral', per: 'Semana', ud: 'exposición', min: 1, opt: 1, tope: 2, medida: 'presente', re: 'BULGAR|SPLIT SQUAT|FRONT RACK (WALKING |REVERSE )?LUNGE', enMetcon: 0.5, cods: 'M45|M61|M13|M14|M20|FB14', intens: '3×6–8 por pierna, RIR 2.', fab: 'Sí si trae búlgara o zancada de fuerza.', fuente: 'BIBLIA §5 (los pistols pasaron a S el 07/12/2026: ver S-PISTOL).' },
   { id: 'A-TRINEO', tier: 'A', est: 'Trineo / yugo', comp: 'Trineo y carries', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 2, medida: 'presente', re: 'SLED|TRINEO|YOKE|YUGO|CARRY', enMetcon: 1, cods: 'M38|M64', intens: 'Técnica y economía (HYROX).', fab: 'Sí si trae trineo o carries pesados.', fuente: 'BIBLIA §5.' },
   { id: 'A-TRIPLES', tier: 'A', est: 'Triples / crossovers', comp: 'Triples y crossovers', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 2, medida: 'presente', re: 'TRIPLE UNDER|CROSSOVER|CROSS OVER', enMetcon: 0.5, cods: 'M35|M32', intens: 'Descansado; pierden prioridad si estorban al DU.', fab: 'Sí si trae triples o crossovers.', fuente: 'BIBLIA §5.' },
   { id: 'A-CORE', tier: 'A', est: 'Core', comp: 'Core específico', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 3, medida: 'presente', re: 'PALLOF|DEAD BUG|DRAGON FLAG|COPENHAG|MILKO|HOLLOW HOLD', enMetcon: 0, cods: 'M08|M62|M46|M60|FB16', intens: 'Según lo que falle (rack, OH, extensión lumbar).', fab: 'Sí si trae core de control (no GHD en metcon).', fuente: 'BIBLIA §5.' },
@@ -13276,7 +13280,7 @@ var DS_FATIGA_ = /^(W31|M49|M48|M01|C0\d|M54|M55)$/, DS_FINAL_ = /^(M59|M69)$/;
 var DS_ACC_MAX_ = 3, DS_OBJETIVOS_ = {   // objetivos 2027 (RX consolidado) y 2028 (Elite) · BIBLIA §1 y entrada 29/11; la marca actual sale de APP · MARCAS
   'S-JERK': { mov: 'SPLIT JERK', o27: 125, o28: 135 }, 'S-SNATCH': { mov: 'SNATCH', o27: 110, o28: 118 },
   'S-PINO': { cfg: 'hsw_metros_fatiga', o27: 40, o28: 60 }, 'S-DUWB': { cfg: 'test_duwb_seg', o27: 360, o28: 300, menor: true },
-  'S-SANDBAG': {}, 'S-CUERDA': {}
+  'S-SANDBAG': {}, 'S-CUERDA': {}, 'S-C2B': {}, 'S-PISTOL': {}
 };
 
 function dsActiva_() { var v = ''; try { v = String(leerConfig_().dosis_activa || '').trim(); } catch (e) {} return !/^(NO|FALSE|0|OFF)$/i.test(v); }
@@ -13644,7 +13648,13 @@ var CICLOS_S_ = [
     ciencia: 'Biología: lumbar por respuesta a 24–48 h; no juntar con DL o trineo pesados en 48 h (BIBLIA §4.3).' },
   { id: 'S-CUERDA', n: 'Cuerda', fam: 'tiron', c: 'M36|M37', min: 8, op: ['ejercicio_intenso'], anillas: true, var: 'legless completos sin agotarse', kpi: 'En WOD: 2 legless + 3 rope climbs con J-hook (2027) · 5 legless + 3 J-hook (2028)',
     s: ['J-hook 5 × 1 con bajada controlada + 3 negativas legless.', 'Legless 4 × 1 (2 completos + 2 hasta media cuerda) + 3 J-hook rápidos.', 'KPI: tras 12 cal, 2 legless + 3 J-hook seguidos sin agotarte (tiempo total).'],
-    ciencia: 'Técnica: J-hook primero; legless nunca agotado (BIBLIA §4.7).' }
+    ciencia: 'Técnica: J-hook primero; legless nunca agotado (BIBLIA §4.7).' },
+  { id: 'S-C2B', n: 'C2B', fam: 'tiron', c: 'M01', min: 11, op: ['ejercicio_intenso'], fat: true, var: 'reps sin romper', kpi: 'C2B UB (sin romper) máx. en fresco y tras 15 cal de bike/remo',
+    s: ['C2B estricto 5 × 3 (tempo controlado, sin kip) + kipping técnico EMOM 6′ × 3 UB.', 'EMOM 10′ × 5–6 C2B UB (kipping, tandas fijas) · corta si el kip se rompe.', '4 × (10 cal + 8 C2B UB) / 2′ en fatiga (KPI: C2B UB máx. fresco y tras 15 cal).'],
+    ciencia: 'Técnica: kip corto y cadera alta antes que volumen. Fisiología: resistencia de dorsal y agarre con pulsaciones altas (tandas fijas, una sola variable: reps sin romper). Biología: tendón de hombro y codo: no la víspera de BMU, RMU o tirón pesado.' },
+  { id: 'S-PISTOL', n: 'Pistol squat', fam: 'pierna', c: 'M19', min: 11, op: ['ejercicio_intenso'], pierna: true, var: 'asistencia/contrapeso', kpi: '10+10 sin contrapeso, en rango completo y sin molestia de rodilla',
+    s: ['Pistol a cajón 4 × 5+5 por pierna con bajada de 3″ (cajón a la altura que permita rango sin dolor).', 'Pistol con contrapeso ligero 4 × 5+5 por pierna (disco o KB al pecho; menos asistencia que la S1).', 'Pistol libre 3 × máx. de calidad por pierna, sin rebote (KPI: 10+10 sin contrapeso).'],
+    ciencia: 'Fisiología: fuerza excéntrica de cuádriceps y control de cadera y tobillo en rango completo. Una sola variable (asistencia o contrapeso) para medir el avance. Regla de rodilla/cintilla: a cajón mientras moleste; dolor >3/10 corta la serie. No la víspera de la calidad de carrera.' }
 ];
 var CS_POR_ = {}; CICLOS_S_.forEach(function (x) { CS_POR_[x.id] = x; });
 function csFilas_(sim) { try { if (sim && !motorLibro_().getSheetByName(HOJAS.CICLOS_S)) return []; hojaMotorUso_(HOJAS.CICLOS_S); return listarHoja_(HOJAS.CICLOS_S); } catch (e) { return []; } }
@@ -13920,6 +13930,22 @@ factorMeta_ = function (m, desde, ambito) {
 };
 
 // ---------- 8 · «configurar»: hojas, claves y archivo de las metas mensuales en el pool ----------
+/** v0.49 · C2B y pistol squat pasan a S (decisión de Pablo 07/12): una fila en APP · CARENCIAS por estímulo si la pestaña ya tiene filas y ninguna lo enlaza (sin duplicar). */
+var CARENCIAS_S49_ = [
+  { est: 'C2B', carencia: 'C2B · reps sin romper en fatiga', hoy: '', o27: 'C2B UB máx. en fresco y tras 15 cal (KPI del ciclo S)', o28: '', corto: 'C2B', re: /C2B|CHEST TO BAR/i },
+  { est: 'Pistol squat', carencia: 'Pistol squat · 10+10 sin contrapeso', hoy: 'A cajón mientras moleste la rodilla', o27: '10+10 pistols sin contrapeso y sin molestia', o28: '', corto: 'Pistol', re: /PISTOL/i }
+];
+function sembrarCarenciasS49_() {
+  focoHoja_(); var filas = listar_(HOJAS.CARENCIAS), n = 0;
+  if (!filas.length) return '';   // pestaña vacía: el foco ya deriva una fila por estímulo del catálogo
+  CARENCIAS_S49_.forEach(function (c) {
+    if (filas.some(function (r) { return String(r['ESTÍMULO'] || '').split('|').some(function (x) { return x.trim() === c.est; }) || c.re.test(String(r.CARENCIA || '')); })) return;
+    var o = { ORDEN: String(filas.length + 1 + n), TIER: 'S', CARENCIA: c.carencia, 'ESTÍMULO': c.est, MARCA: '', HOY: c.hoy, 'RX 2027': c.o27, 'ELITE 2028': c.o28, ACTIVA: 'Sí', CORTO: c.corto };
+    bloqueo_(function () { anadirFila_(HOJAS.CARENCIAS, o); }); n++;
+  });
+  return n ? n + ' carencias S nuevas en «' + HOJAS.CARENCIAS + '» (C2B / pistol)' : '';
+}
+
 function prepararDosis_() {
   var c = leerConfig_(), n = 0, msg = [];
   var def = function (k, v, nota) { if (c[k] === undefined) { ponerConfig_(k, v, nota); n++; } };
@@ -13937,6 +13963,7 @@ function prepararDosis_() {
     if (nuevas.length) bloqueo_(function () { nuevas.forEach(function (o) { anadirFila_(HOJAS.DOSIS, o); }); });
     msg.push(nuevas.length + ' dosis nuevas en «' + HOJAS.DOSIS + '»'); } catch (e) { msg.push('dosis: ' + e); }
   try { hojaMotorUso_(HOJAS.CICLOS_S); msg.push('pestaña «' + HOJAS.CICLOS_S + '» lista'); } catch (e) { msg.push('ciclos S: ' + e); }
+  try { var sN = sembrarCarenciasS49_(); if (sN) msg.push(sN); } catch (e) { msg.push('carencias C2B/pistol: ' + e); }
   try { msg.push(archivarMetasMes_() + ' metas mensuales archivadas en el pool'); } catch (e) { msg.push('archivo: ' + e); }
   try { msg.push(poolSincronizar_().length + ' filas nuevas en «' + HOJAS.POOL + '»'); } catch (e) {}
   return n + ' claves nuevas en APP · CONFIG · ' + msg.join(' · ');

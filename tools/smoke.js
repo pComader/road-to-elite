@@ -143,6 +143,34 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(T.W === 5 && T.filas.every(r => r.length === 5) && T.filas[2].join('|') === 'Estímulo|Programado|Volumen · intensidad|Por qué esa dosis|Objetivo', 'informe: pestaña APP · INFORME SEMANA con 5 columnas');
     } catch (e) { fallo('v0.48 · dosis objetivo / relleno / informe lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
   }
+  // 4c2. v0.49 · C2B y pistol squat pasan a S (Pablo 07/12): catálogo, ciclos, pistols fuera de A y detección por contenido de Fabrik
+  if (cargado && esFn('dsValorFila_')) {
+    try {
+      const J = e => JSON.parse(vm.runInContext('JSON.stringify(' + e + ')', ctx));
+      const cat = J("DOSIS_BASE_.filter(function (d) { return /^(S-C2B|S-PISTOL|A-UNI)$/.test(d.id); }).map(function (d) { return { id: d.id, tier: d.tier, per: d.per, min: d.min, opt: d.opt, tope: d.tope, re: d.re, cods: d.cods }; })");
+      const dC = cat.find(x => x.id === 'S-C2B'), dP = cat.find(x => x.id === 'S-PISTOL'), dU = cat.find(x => x.id === 'A-UNI');
+      chk(dC && dP && [dC, dP].every(d => d.tier === 'S' && d.per === 'Semana' && d.min === 1 && d.opt === 2 && d.tope >= 2), 'v0.49: S-C2B y S-PISTOL en el catálogo S (semana, 2 exposiciones, suelo 1)', JSON.stringify(cat));
+      const cs = J("CICLOS_S_.filter(function (x) { return /^(S-C2B|S-PISTOL)$/.test(x.id); }).map(function (x) { return { id: x.id, fam: x.fam, c: x.c, min: x.min, s: x.s.length, kpi: !!x.kpi, v: x['var'], t: x.s.join(' ') + ' ' + x.ciencia, op: x.op, por: CS_POR_[x.id] === x }; })");
+      const cC = cs.find(x => x.id === 'S-C2B'), cP = cs.find(x => x.id === 'S-PISTOL');
+      chk(cC && cP && cC.c === 'M01' && cP.c === 'M19' && cC.fam === 'tiron' && cs.every(x => x.s === 3 && x.kpi && x.por && x.min >= 10 && x.min <= 12 && x.op.length), 'v0.49: dos ciclos S de 3 semanas (C2B → M01 tirón, pistol → M19) con KPI, variable, permisos y CS_POR_', JSON.stringify(cs.map(x => [x.id, x.fam, x.c, x.min])));
+      chk(cC.v === 'reps sin romper' && cP.v === 'asistencia/contrapeso' && /3 × máx\. de calidad/.test(cP.t) && /10\+10 sin contrapeso/.test(vm.runInContext("CS_POR_['S-PISTOL'].kpi", ctx)) && />3\/10/.test(cP.t), 'v0.49: una variable por ciclo y regla de rodilla (>3/10 corta) en el ciclo del pistol');
+      chk(dU && !/PISTOL/.test(dU.re) && !/(^|\|)(M19|FB13)(\||$)/.test(dU.cods) && /FB14/.test(dU.cods) && dC.cods === 'M01' && /M19/.test(dP.cods), 'v0.49: pistols ya no están en A (A-UNI sin PISTOL, M19 ni FB13)', JSON.stringify(dU));
+      const v = (id, r) => { ctx.__r = r; return J("dsValorFila_(dsCatalogo_().filter(function (d) { return d.id === '" + id + "'; })[0], __r)"); };
+      const met = (txt, extra) => Object.assign({ ID: 'x', FECHA: '2026-12-08', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'FABRIK', 'CÓDIGOS': '', 'TÍTULO': 'C · METCON', MIN: 15, CONTENIDO: txt }, extra || {});
+      const mC = v('S-C2B', met('C · METCON\nAMRAP 12\n5 CHEST TO BAR\n10 CAL ROW')), sC = v('S-C2B', met('B · SKILL\n5 X 3 C2B ESTRICTOS', { 'TÍTULO': 'B · SKILL' })), nC = v('S-C2B', met('C · METCON\n10 PULL-UPS\n10 BURPEES'));
+      chk(mC.v === 1 && /metcon/.test(mC.nota) && sC.v === 1 && !/metcon/.test(sC.nota) && nC.v === 0, 'v0.49: «5 CHEST TO BAR» (y «C2B») en un metcon de Fabrik cuenta como fatiga C2B; pull-ups no', JSON.stringify([mC, sC, nC]));
+      const mP = v('S-PISTOL', met('C · METCON\n3 ROUNDS\n10 PISTOLS\n10 CAL')), uP = v('S-UNI'.replace('S-UNI', 'A-UNI'), met('C · METCON\n3 ROUNDS\n10 PISTOLS\n10 CAL')), eP = v('S-PISTOL', { ID: 'e', FECHA: '2026-12-09', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'EXTRA', 'CÓDIGOS': 'M19', 'TÍTULO': 'Pistols', MIN: 10, CONTENIDO: '' });
+      chk(mP.v === 0.5 && uP.v === 0 && eP.v === 1, 'v0.49: pistols de Fabrik cuentan a S-PISTOL (no a A-UNI) y el bloque propio M19 cuenta entero', JSON.stringify([mP, uP, eP]));
+      // vistas: cobertura (polígono / ciclo y carencias / informe) y carencias sembradas
+      const cob = J("dsCobertura_('2026-12-07', [], [], {}).filter(function (c) { return /^(S-C2B|S-PISTOL)$/.test(c.id); }).map(function (c) { return [c.id, c.tier, c.min]; })");
+      chk(cob.length === 2 && cob.every(c => c[1] === 'S' && c[2] === 1), 'v0.49: aparecen en la cobertura S (polígono, ciclo y carencias, informe)', JSON.stringify(cob));
+      const fo = J("focoCarencias_().filter(function (c) { return /C2B|Pistol/i.test(c.carencia); }).map(function (c) { return c.tier + ':' + c.carencia; })");
+      chk(fo.length === 2 && fo.every(x => /^S:/.test(x)), 'v0.49: APP · CARENCIAS (semilla por catálogo) trae C2B y Pistol squat como S', JSON.stringify(fo));
+      ctx.__ic2 = [{ ESTADO: 'Activa', 'CÓDIGO': 'S-C2B', INICIO: '2026-12-07', SEMANAS: '3', 'SE COMPLETA': '2026-12-27', S1: 'Plan · 07/12' }];
+      const I3 = J("infInforme_('2026-12-09', { plan: [], reg: [], ciclos: __ic2, motivos: {} }).filas.filter(function (x) { return x.tier === 'S'; }).map(function (x) { return x.id; })");
+      chk(I3.indexOf('S-C2B') >= 0, 'v0.49: el informe SS/S lista el ciclo S-C2B abierto', JSON.stringify(I3));
+    } catch (e) { fallo('v0.49 · C2B / pistol a S lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
+  }
   // 4b2. v0.48.1 · tope de extras por sesión (Pablo 07/12: 25–40′ con transiciones, Motor aparte)
   if (cargado && esFn('infSesMin_') && esFn('infDiasLlenos_')) {
     try {
