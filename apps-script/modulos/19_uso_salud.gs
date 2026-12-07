@@ -110,7 +110,7 @@ function usoMensual() {
 
 /** doPost: acciones que tardan más de 4 s → «SALUD · LENTOS» (acción · ms · fecha), como mucho 500 filas: se quitan las más antiguas. */
 function lentoGuardar_(accion, ms) {
-  if (!(ms > LENTOS_UMBRAL_MS_) || accion === 'uso') return;
+  if (!(ms > LENTOS_UMBRAL_MS_) || accion === 'uso' || accion === 'uso_log') return;
   bloqueo_(function () {
     var sh = hojaMotorUso_(HOJAS.LENTOS), cab = cabeceras_(sh), fila = Math.max(1, sh.getLastRow()) + 1;
     sh.getRange(fila, 1, 1, cab.length).setValues([filaDe_(cab, { 'ACCIÓN': String(accion || '?').slice(0, 60), MS: Math.round(ms), FECHA: ahora_() })]);

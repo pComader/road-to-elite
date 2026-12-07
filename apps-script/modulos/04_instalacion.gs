@@ -71,6 +71,9 @@ function configurarSin_() {
   reintentar_(function () { return ScriptApp.newTrigger('procesarDiferido').timeBased().everyMinutes(1).create(); }, 'disparador procesarDiferido');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoMensual') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('usoMensual').timeBased().onMonthDay(1).atHour(3).nearMinute(10).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
+  try { logc_('OK · v0.48 uso de la app: ' + prepararUsoApp_()); } catch (e) { logc_('AVISO · v0.48 uso de la app: ' + e); }
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoDiario') borrarDisp_(t); });
+  reintentar_(function () { return ScriptApp.newTrigger('usoDiario').timeBased().everyDays(1).atHour(4).nearMinute(45).inTimezone(CONFIG.ZONA).create(); }, 'disparador usoDiario');   // v0.48 · resumen de uso diario (el semanal va dentro de domingoNoche)
   logc_('OK · Estímulos sembrados: ' + sembrarEstimulos_() + ' (0 = ya estaban)');
   logc_('OK · Biblioteca Z6–Z8 y sesiones Q: ' + sembrarBiblioteca_() + ' sesiones nuevas (0 = ya estaban)');
   logc_('OK · Metas nuevas de competición (Z6–Z8 integrado, DU, front squat, burpees, hang snatch/clean): ' + sembrarMetasV12_());

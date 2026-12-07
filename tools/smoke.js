@@ -46,7 +46,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
   let cargado = false;
   try { vm.runInContext(code, ctx, { filename: 'Code.gs' }); cargado = true; ok('Code.gs se evalúa sin excepción'); } catch (e) { fallo('Code.gs no se evalúa: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ').trim()); }
   const esFn = n => { try { return vm.runInContext('typeof ' + n, ctx) === 'function'; } catch (e) { return false; } };
-  if (cargado) ['doPost', 'doGet', 'accion_', 'semanaCompleta_', 'semanaCacheada_', 'guardarRegistro_', 'registrarDia_', 'cargarFabrikSemana_', 'generarExtras_', 'noHacer_', 'usoRegistrar_']
+  if (cargado) ['doPost', 'doGet', 'accion_', 'semanaCompleta_', 'semanaCacheada_', 'guardarRegistro_', 'registrarDia_', 'cargarFabrikSemana_', 'generarExtras_', 'noHacer_', 'usoRegistrar_', 'usoLogRegistrar_', 'peticionAnadir_', 'usoDiario', 'usoSemanal', 'prepararUsoApp_']
     .forEach(n => chk(esFn(n), 'existe la función ' + n));
 
   // 3. Router
@@ -65,7 +65,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
   }
 
   // 4. Flujos clave en el router
-  ['inicio', 'semana', 'registrar', 'registrar_dia', 'cambio', 'no_hacer', 'intercambiar', 'cargar_fabrik', 'generar_extras', 'uso', 'deathnote_responder']
+  ['inicio', 'semana', 'registrar', 'registrar_dia', 'cambio', 'no_hacer', 'intercambiar', 'cargar_fabrik', 'generar_extras', 'uso', 'deathnote_responder', 'uso_log', 'peticion_anadir']
     .forEach(c => chk(casos.includes(c), "flujo en el router: '" + c + "'"));
   if (casos.includes('arranque')) ok("flujo en el router: 'arranque'");
 
@@ -85,11 +85,50 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
     } catch (e) { fallo('carrera · semanas lanzó: ' + e.message); }
   }
 
+  // 4c. v0.48 · telemetría de uso (36_uso.gs): resumen por función, veredictos, lote validado y suma de VECES en «PETICIONES A CLAUDE»
+  if (cargado && esFn('usoResumenCalc_') && esFn('peticionPlan_')) {
+    try {
+      ctx.__log = [{ f: '2026-12-06', e: 'vista:semana', d: '' }, { f: '2026-12-01', e: 'vista:semana', d: '' }, { f: '2026-12-02', e: 'vista:semana', d: '' }, { f: '2026-12-03', e: 'vista:semana', d: '' }, { f: '2026-12-04', e: 'vista:semana', d: '' },
+        { f: '2026-11-20', e: 'vista:nutri', d: '' }, { f: '2026-12-05', e: 'menu:marcas', d: '' }, { f: '2026-10-20', e: 'herr:rm', d: '' }, { f: '2026-12-06', e: 'tiempo:semana', d: 's=90' }, { f: '2026-12-06', e: 'app:abrir', d: '' }];
+      ctx.__cat = [['vista:semana', 'Semana', 'vista'], ['vista:nutri', 'Alimentación', 'vista'], ['menu:marcas', 'Marcas', 'menú'], ['herr:rm', '% RM', 'herramienta'], ['herr:calc', 'Calculadora', 'herramienta'], ['vista:rendimiento', 'Rendimiento', 'vista']];
+      const R1 = vm.runInContext('usoResumenCalc_(__log, "2026-12-07", __cat)', ctx), v = Object.fromEntries(R1.filas.map(x => [x.clave, x]));
+      const dir = x => JSON.parse(JSON.stringify(x));
+      chk(v['vista:semana'].u7 === 5 && v['vista:semana'].u30 === 5 && /🟢/.test(v['vista:semana'].veredicto), 'uso: 5 usos en 7 d → 🟢 se usa', JSON.stringify(dir(v['vista:semana'])));
+      chk(v['vista:nutri'].u7 === 0 && v['vista:nutri'].u30 === 1 && /🟠/.test(v['vista:nutri'].veredicto), 'uso: 1 uso en 30 d y 0 en 7 d → 🟠 poco');
+      chk(v['herr:rm'].u30 === 0 && /⚪/.test(v['herr:rm'].veredicto) && v['herr:calc'].u30 === 0 && /⚪/.test(v['herr:calc'].veredicto), 'uso: sin uso en 30 d (con datos de más de 30 d) → ⚪ candidata a quitar');
+      chk(v['vista:semana'].min === 1.5 && v['vista:semana'].ultima === '2026-12-06' && !v['app:abrir'], 'uso: minutos en vista (tiempo:) y última vez; app:abrir no cuenta como función');
+      chk(R1.filas[0].veredicto.indexOf('⚪') === 0, 'uso: el resumen ordena primero lo que no se usa');
+      const R2 = vm.runInContext('usoResumenCalc_([{ f: "2026-12-05", e: "vista:semana", d: "" }], "2026-12-07", __cat)', ctx);
+      chk(R2.filas.filter(x => x.clave === 'herr:calc')[0].veredicto.indexOf('⏳') === 0, 'uso: con menos de 30 días de registro no se declara «sin uso»');
+      // lote: valida eventos, recorta el detalle a [a-z0-9_.:=,+-] y descarta lo que no encaja
+      ctx.__lote = { v: 'web0.30', ev: [{ t: Date.now(), e: 'vista:semana', d: 's=12,Texto libre!' }, { t: Date.now(), e: 'MAL EVENTO', d: '' }, { t: 1, e: 'ui:hecho', d: '' }, { t: Date.now(), e: 'accion:registrar', d: 'x'.repeat(200) }] };
+      const L = dir(vm.runInContext('usoFilasLog_(__lote, Date.now(), function (ms) { return "F"; })', ctx));
+      chk(L.length === 3 && L[0][1] === 'vista:semana' && L[0][2] === 's=12,textolibre' && L[0][3] === 'web0.30' && L[2][2].length === 60, 'uso_log: valida eventos y limpia el detalle (sin texto libre)', JSON.stringify(L).slice(0, 160));
+      // PETICIONES A CLAUDE: repetir TIPO + resumen suma VECES; la siembra no suma
+      ctx.__pet = [['01/12/2026', 'Mover cuerda y RMU al jueves PM', 'mover bloque', '1', 'Sí', 'p', 'Propuesta'], ['', '', '', '', '', '', '']];
+      const P1 = dir(vm.runInContext('peticionPlan_(__pet, { peticion: "  mover CUERDA y rmu al jueves pm ", tipo: "mover bloque" }, "2026-12-07")', ctx));
+      chk(P1.accion === 'sumar' && P1.idx === 0 && P1.veces === 2, 'peticiones: misma petición y tipo → suma VECES (1 → 2)', JSON.stringify(P1));
+      const P2 = dir(vm.runInContext('peticionPlan_(__pet, { peticion: "Mover cuerda y RMU al jueves PM", tipo: "mover bloque", veces: 3 }, "2026-12-07")', ctx));
+      chk(P2.accion === 'sumar' && P2.veces === 4, 'peticiones: veces explícitas se suman (1 + 3 = 4)');
+      const P3 = dir(vm.runInContext('peticionPlan_(__pet, { peticion: "Mover cuerda y RMU al jueves PM", tipo: "vista" }, "2026-12-07")', ctx));
+      chk(P3.accion === 'nueva' && P3.fila[0] === '07/12/2026' && P3.fila[3] === 1 && P3.fila.length === 7, 'peticiones: mismo texto con otro TIPO es una petición nueva (7 columnas)', JSON.stringify(P3));
+      const P4 = dir(vm.runInContext('peticionPlan_(__pet, { peticion: "Mover cuerda y RMU al jueves PM", tipo: "mover bloque" }, "2026-12-07", { soloSiNo: true })', ctx));
+      chk(P4.accion === 'igual', 'peticiones: la siembra no suma VECES si ya existe');
+      let malo = ''; try { vm.runInContext('peticionPlan_(__pet, { peticion: "x", tipo: "inventado" }, "2026-12-07")', ctx); } catch (e) { malo = e.message; }
+      chk(/tipo_no_valido/.test(malo), 'peticiones: un TIPO fuera de la lista se rechaza');
+      // resumen semanal: top 5 sin uso + peticiones repetidas con su propuesta
+      ctx.__pet2 = [['', 'A', 'mover bloque', '3', 'Sí', 'Arrastrar bloque', 'Propuesta'], ['', 'B', 'vista', '1', 'Sí', 'x', 'Propuesta'], ['', 'C', 'bug', '2', 'Parcial', 'Caché', 'Hecho (v0.46)'], ['', 'D', 'regla', '2', '?', '', 'Pendiente']];
+      const W = dir(vm.runInContext('usoSemanaCalc_(__r1, __pet2)', Object.assign(ctx, { __r1: R1 })));
+      chk(/herr:rm|% RM/.test(W.sinUso) && /Calculadora/.test(W.sinUso), 'resumen semanal: lista las funciones sin uso', W.sinUso.slice(0, 120));
+      chk(/^1\. A \[mover bloque ×3/.test(W.repetidas) && /Arrastrar bloque/.test(W.repetidas) && /sin propuesta todavía/.test(W.repetidas) && !/ C /.test(W.repetidas) && !/ B /.test(W.repetidas), 'resumen semanal: peticiones repetidas por VECES con propuesta, sin las ya hechas ni las de 1 vez', W.repetidas.slice(0, 160));
+    } catch (e) { fallo('uso (36_uso.gs) lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n')[1]); }
+  }
+
   // 5. Front: sintaxis y funciones
   const srcs = fs.readdirSync(path.join(R, 'src')).filter(f => f.endsWith('.js'));
   const textos = {};
   srcs.forEach(f => { textos[f] = leer('src/' + f); try { new vm.Script(textos[f], { filename: f }); ok('src/' + f + ' compila'); } catch (e) { fallo('src/' + f + ' con error de sintaxis: ' + e.message); } });
-  ['api', 'cargar', 'vaciarCola', 'usoContar', 'usoVolcar'].forEach(n => chk(new RegExp('function\\s+' + n + '\\s*\\(').test(textos['core.js'] || ''), 'core.js define ' + n));
+  ['api', 'cargar', 'vaciarCola', 'usoContar', 'usoVolcar', 'rteUso', 'ulEnviar', 'ulVista'].forEach(n => chk(new RegExp('function\\s+' + n + '\\s*\\(').test(textos['core.js'] || ''), 'core.js define ' + n));
 
   // 6. Timer: detectarTimer (en core.js) es pura; se extrae su bloque y se ejecuta
   const core = textos['core.js'] || '', a = core.indexOf('var TM_TIEMPO'), b = core.indexOf('function tmResumen(');

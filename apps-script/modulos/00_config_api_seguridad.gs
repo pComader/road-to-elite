@@ -222,6 +222,8 @@ function accion_(a, body, user) {
       case 'aviso_visto': avisoVisto_(body.id); return json_({ ok: true, config: leerConfig_() });
       case 'evento_aprobar': var ea = listar_(HOJAS.EVENTOS).filter(function (r) { return r.ID === String(body.id); })[0]; if (!ea) throw new Error('no_encontrado');
                          actualizarFila_(HOJAS.EVENTOS, ea._fila, { ESTADO: body.aprobar ? 'Por decidir' : 'Ignorado' }); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
+      case 'uso_log':    return json_(usoLogRegistrar_(body));   // v0.48 · telemetría por lotes (36_uso.gs); no bloquea: ocupado → ok:false y la app reenvía
+      case 'peticion_anadir': return json_(peticionAnadir_({ peticion: body.peticion, tipo: body.tipo, fecha: body.fecha, veces: body.veces, automatizable: body.automatizable, propuesta: body.propuesta, estado: body.estado }));   // v0.48 · el director apunta una petición (suma VECES si se repite)
       case 'uso':        return json_(usoRegistrar_(body));   // v0.35 · registro de uso de la app (19_uso_salud.gs)
       case 'dia_aprobar': var dap = diaAprobar_(body.iso); return json_({ ok: true, aprobado: dap, semana: semanaCompleta_(body.ver || body.iso) });   // v0.35 · «Aprobar día»: recalcula SOLO la fila de INICIO de ese día y su nutrición
       case 'inicio_pintar': return json_({ ok: true, inicio: pintarInicio_(body.lunes, { forzar: true }) });   // v0.35 · Claude lo llama al programar la semana
