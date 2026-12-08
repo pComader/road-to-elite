@@ -624,7 +624,7 @@ var MICROBLOQUES_ = [
     { dia: 1, turno: 'PM', pos: 'antes', etiqueta: 'estricto', fijo: ['W10', 'W33', 'W32', 'W17', 'W15', 'OP1'], rot: [['M53'], ['M55'], ['M53'], ['M55']], max: 20 },
     { dia: 6, turno: 'PM', pos: 'propia', etiqueta: 'dinámico + estabilidad OH', fijo: ['W10', 'W33', 'W32', 'W17', 'W15'], rot: [['M56', 'M44', 'M67'], ['M58', 'M44'], ['M56', 'M67', 'M58'], []], max: 25, notaS4: 'S4: solo técnica.' }] },
   { mb: 'MB3', nombre: 'Anillas y cuerda', origen: 'TÉCNICA', partes: [
-    { dia: 1, turno: 'PM', pos: 'justoAntes', fijo: ['W13'], rot: [['M36'], ['M31', 'M59'], ['M36', 'M62'], ['M31', 'M59']], max: 15 },
+    { dia: 1, turno: 'PM', pos: 'justoAntes', fijo: ['W13'], rot: [['M36'], ['M31'], ['M36', 'M62'], ['M31', 'M62']], max: 15 },   // v0.49 · agarre (M59) fuera: nunca justo antes de RMU (lo coloca la dosis SS)
     { dia: 2, turno: 'PM', pos: 'justoAntes', fijo: ['W13', 'M49'], max: 15 }] },
   { mb: 'MB4', nombre: 'EMOM fatiga + core', origen: 'EXTRA', intensidad: '🟠 Fatiga', partes: [
     { dia: 2, turno: 'PM', pos: 'antes', fijo: ['W31'], rot: [['T03', 'C01', 'M08'], ['C02', 'C03', 'M60'], ['M48', 'C04', 'M08'], ['M54', 'M60']], max: 18 }] },
