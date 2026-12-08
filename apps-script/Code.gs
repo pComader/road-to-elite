@@ -6315,7 +6315,6 @@ function motorLibro_() {
 var VERSION_GUIA_ = '';
 function versionGuia_() { if (!VERSION_GUIA_) VERSION_GUIA_ = 'g-' + hashTxt_(guiaTexto_()).slice(0, 6); return VERSION_GUIA_; }
 function metaBd_(procedencia, permiso) { return { PROCEDENCIA: procedencia, PERMISO: permiso, 'VERSIÓN GUÍA': versionGuia_(), IDIOMA: 'es' }; }
-function esPestanaGabi_(n) { return n === 'INICIO' || /^Ciclo /.test(n) || n === 'Resultados archivados'; }
 /**
  * Lo que vuelca la app de Gabi en Base_de_datos_WOD (SOLO LECTURA; cabecera en la fila 3):
  *  · «Ciclo dd/mm/aaaa»: todos los metcons de Fabrik con fase, semana, atletas, composición y material → historial completo.
@@ -8027,16 +8026,6 @@ function materialTexto_(o, iso) {
 // ---------- pendientes: una semana y fuera ----------
 // v0.44 · ya no: el banco de pendientes guarda los bloques hasta que los programas o los descartas (Pablo 05/12).
 function caducarPendientes_() { return 0; }
-function caducarPendientesV043_() {
-  var lunes = lunesDe_(hoyIso_()), n = 0;
-  listar_(HOJAS.PENDIENTES).forEach(function (r) {
-    if (r.ESTADO !== 'Pendiente' && r.ESTADO !== 'Propuesto') return;
-    if (/EN PAUSA/.test(r.NOTAS || '')) return;   // v0.30 · pausados por ti: esperan a que los reanudes
-    var d = celdaIso_(r['FECHA ORIGINAL']) || celdaIso_(String(r.CREADO || '').slice(0, 10)); if (!d) return;
-    if (lunesDe_(d) < sumarDias(lunes, -7)) { actualizarFila_(HOJAS.PENDIENTES, r._fila, { ESTADO: 'Descartado', NOTAS: ((r.NOTAS || '') + ' · Caducado: no entró en la semana siguiente').trim() }); n++; }   // era de hace 2 semanas o más: no entró en la siguiente
-  });
-  if (n) MEMO = null; return n;
-}
 // ---------- batería muda + descarga automática ----------
 /** Media de cansancio de la semana anterior y si hubo un día de descanso real (nada, o solo Z2). */
 function estadoCarga_(lunes) {
@@ -12100,16 +12089,6 @@ function inicioFaseOp_(lunes) {
 function inicioDiasMeta_(m) {
   return (m.dias || []).map(function (x) { var k = (new Date(x.iso + 'T12:00:00Z').getUTCDay() + 6) % 7; return DIAS_CORTO_[k] + ' ' + x.turno; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ');
 }
-function inicioCarencias_(ctx) {
-  if (ctx.M.dosis) return dsInicioFilas_(ctx.M.dosis.semana);   // v0.39 · dosis eficaz por componente (SS > S > A)
-  var filas = [];
-  ctx.M.semana.metas.concat(ctx.M.mes.metas.filter(function (m) { return !m.cubierta; })).forEach(function (m) {
-    var t = inicioTierPrioridad_(m.prioridad); if (t !== 'SS' && t !== 'S') return;
-    var amb = ctx.M.semana.metas.indexOf(m) >= 0 ? 'sem' : 'mes', n = Math.round(m.programado * 10) / 10;
-    filas.push({ t: t, car: String(m.prioridad || '').replace(/\s*·\s*(SS|S|A)\s*$/, ''), est: m.estimulo + ' [' + amb + ']', dias: inicioDiasMeta_(m) || '—', est2: (m.cubierta ? '✓ programado ' : '✗ falta · ') + n + '/' + m.meta, cubierta: m.cubierta, orden: m.orden });
-  });
-  return filas.sort(function (a, b) { return inicioRangoTier_(b.t) - inicioRangoTier_(a.t) || (a.cubierta - b.cubierta) || a.orden - b.orden; }).slice(0, 30);
-}
 function inicioObjetivos_(ctx) {
   if (ctx.M.dosis) {   // v0.39 · lo que falta de dosis SS primero, luego S
     var S = ctx.M.dosis.semana, f = S.componentes.filter(function (c) { return c.tier !== 'A' && c.pProg < 1; }).sort(function (a, b) { return (a.tier === 'SS' ? 0 : 1) - (b.tier === 'SS' ? 0 : 1) || a.pProg - b.pProg; });
@@ -15294,11 +15273,6 @@ function hiValor_(r, H) {
   if (!r) return 0;
   if (H.ex[r.ID]) return H.h[r.ID] || 0;
   return hiImplicito_(r, H) ? 1 : 0;
-}
-/** Estado de hecho para mostrar: 'Sí' | 'Parcial' | 'No' | 'Sí (por defecto)' | '' (futuro, borrador o fuera). */
-function hiEstado_(r, H) {
-  if (H.ex[r.ID]) return H.h[r.ID] === 1 ? 'Sí' : H.h[r.ID] === 0.5 ? 'Parcial' : 'No';
-  return hiImplicito_(r, H) ? 'Sí (por defecto)' : '';
 }
 /** Cómodo para quien lee REGISTRO y PLAN por su cuenta: { ID: 1 } con lo hecho (explícito Sí/Parcial o por defecto). */
 function hiHechosIds_(plan, reg) {

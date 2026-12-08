@@ -444,16 +444,6 @@ function inicioFaseOp_(lunes) {
 function inicioDiasMeta_(m) {
   return (m.dias || []).map(function (x) { var k = (new Date(x.iso + 'T12:00:00Z').getUTCDay() + 6) % 7; return DIAS_CORTO_[k] + ' ' + x.turno; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ');
 }
-function inicioCarencias_(ctx) {
-  if (ctx.M.dosis) return dsInicioFilas_(ctx.M.dosis.semana);   // v0.39 · dosis eficaz por componente (SS > S > A)
-  var filas = [];
-  ctx.M.semana.metas.concat(ctx.M.mes.metas.filter(function (m) { return !m.cubierta; })).forEach(function (m) {
-    var t = inicioTierPrioridad_(m.prioridad); if (t !== 'SS' && t !== 'S') return;
-    var amb = ctx.M.semana.metas.indexOf(m) >= 0 ? 'sem' : 'mes', n = Math.round(m.programado * 10) / 10;
-    filas.push({ t: t, car: String(m.prioridad || '').replace(/\s*·\s*(SS|S|A)\s*$/, ''), est: m.estimulo + ' [' + amb + ']', dias: inicioDiasMeta_(m) || '—', est2: (m.cubierta ? '✓ programado ' : '✗ falta · ') + n + '/' + m.meta, cubierta: m.cubierta, orden: m.orden });
-  });
-  return filas.sort(function (a, b) { return inicioRangoTier_(b.t) - inicioRangoTier_(a.t) || (a.cubierta - b.cubierta) || a.orden - b.orden; }).slice(0, 30);
-}
 function inicioObjetivos_(ctx) {
   if (ctx.M.dosis) {   // v0.39 · lo que falta de dosis SS primero, luego S
     var S = ctx.M.dosis.semana, f = S.componentes.filter(function (c) { return c.tier !== 'A' && c.pProg < 1; }).sort(function (a, b) { return (a.tier === 'SS' ? 0 : 1) - (b.tier === 'SS' ? 0 : 1) || a.pProg - b.pProg; });

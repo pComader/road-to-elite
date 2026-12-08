@@ -2018,13 +2018,6 @@
       'DESNIVEL (m)': val('ca-des'), 'TEMPERATURA (°C)': val('ca-tem'), 'HUMEDAD (%)': val('ca-hum'), SUPERFICIE: val('ca-su'), SENSACIONES: val('ca-sen') };
   }
   function hayDatosCarrera(c) { return !!(c.PIERNAS || c['RESPIRACIÓN'] || c.MARGEN || c['DISTANCIA (km)'] || c.TIEMPO || c['FC MEDIA'] || c['SERIES (tiempos)'] || c['PARCIALES POR KM']); }
-  function guardarCarreraApi(c) {
-    return apiGuardar({ action: 'carrera', carrera: c }).then(ok).then(function (r) {
-      S.analisis = r.analisis || null;
-      S.data.carrera = (S.data.carrera || []).filter(function (y) { return !(y.FECHA === c.FECHA && (y.ID_PLAN || '') === (c.ID_PLAN || '')); }).concat([c]);
-      return r;
-    });
-  }
   /** Carrera suelta (sin bloque del plan), desde Cobertura › Carrera. */
   function abrirCarrera(ref) {
     var c = ref.id ? (carreraDe(ref.iso, ref.id) || {}) : {};
