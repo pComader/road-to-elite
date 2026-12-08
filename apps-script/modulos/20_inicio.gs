@@ -592,9 +592,9 @@ function pintarInicio_(lunes, opts) {
     fila(['']);
     // v0.41.2 · FOCO arriba del todo: carencias SS/S/A, objetivos 2027–2028 y cómo se atacan esta semana (lo mismo que la 1.ª opción del menú)
     fila(['FOCO · CARENCIAS Y OBJETIVOS 2027–2028 · cómo se atacan esta semana'], 'seccion');
-    var fFocoRes = fila([F && F.ss ? '% SS ' + Math.round(F.ss.prog * 100) + ' % programado · ' + Math.round(F.ss.hecho * 100) + ' % hecho (lo pasado sin registro cuenta como hecho) · S ' + Math.round(F.s * 100) + ' % · A ' + Math.round(F.a * 100) + ' %' +
+    var fFocoRes = fila([F ? 'Dosis real hecha en el ciclo, lo que toca esta semana, lo previsto y el avance a 2027 / 2028 (lo pasado sin registro cuenta como hecho)' +
       (F.metasCarrera.length ? '   ·   Carrera 2027: ' + F.metasCarrera.join(' · ') : '') : 'Dosis no disponible'], 'info');
-    fila(['Tier', 'Carencia', 'Hoy', 'RX 2027', 'Elite 2028', 'Cómo se ataca esta semana', 'Estado'], 'cab');
+    fila(['Tier', 'Carencia', 'Acumulado en el ciclo', 'Semana en curso', 'Próximas semanas', 'Avance a 2027 / 2028', 'Ciclo'], 'cab');
     var fFoco = [];
     if (!Fo.length) fila(['—', 'Rellena la pestaña ' + HOJAS.CARENCIAS]);
     Fo.forEach(function (x) { fFoco.push(fila(x.cel, x.resto ? 'sub' : x.ok ? 'ok' : 'falta')); });
@@ -604,10 +604,10 @@ function pintarInicio_(lunes, opts) {
     var Rd = F && F.radar ? F.radar : null, fRad = [], fRadGraf = 0;
     // v0.45 · Pablo 07/12: semana = solo lo PROGRAMADO; mes = lo que llevamos hecho en el mes (lo pasado sin registro cuenta como hecho)
     var Mi = F && F.mes;
-    fila(['RADAR DE CARENCIAS · semana: % de la dosis programada · mes' + (Mi ? ' (' + Mi.etiqueta + ', ' + String(Math.round(Mi.semanas * 10) / 10).replace('.', ',') + ' de ' + Mi.semanasMes + ' semanas)' : '') + ': % de la dosis hecha frente a la dosis semanal × semanas transcurridas'], 'seccion');
-    fila(['Tier', 'Carencia', 'Detalle', 'Semana · programado %', 'Mes · hecho %', 'Semana', 'Mes'], 'cab');
+    fila(['GRÁFICO DEL MES' + (Mi ? ' · ' + Mi.etiqueta + ' hasta el domingo ' + (Mi.domingo ? isoAFecha(Mi.domingo).slice(0, 5) : '') : '') + ' · capa 1: acumulado hecho · capa 2: hecho + lo ya programado de la semana que falta por hacer (sobre la dosis del mes hasta el domingo)'], 'seccion');
+    fila(['Tier', 'Carencia', 'Detalle', 'Acumulado hecho', 'Hecho + semana programada', 'Hecho', 'Con la semana'], 'cab');
     if (!Rd || !Rd.ejes.length) fila(['—', 'Sin dosis disponible: el radar se rellena con la dosis de la semana']);
-    else Rd.ejes.forEach(function (e) { fRad.push(fila([e.tier, e.corto, (FOCO_SEM_[e.sem] || '') + ' ' + e.n + (e.mesTxt ? '\nMes: ' + e.mesTxt : ''), e.prog, e.mes, '', ''], e.prog >= 100 ? 'ok' : 'falta')); });
+    else Rd.ejes.forEach(function (e) { fRad.push(fila([e.tier, e.corto, (FOCO_SEM_[e.sem] || '') + ' ' + e.n + (e.mesTxt ? '\nMes: ' + e.mesTxt : ''), e.mes, e.mesProg, '', ''], e.mesProg >= 100 ? 'ok' : 'falta')); });
     if (fRad.length >= 3 && focoRadarSoporta_()) { fRadGraf = filas.length + 1; for (k = 0; k < 18; k++) fila(['']); }
     fila(['']);
     fila(['1 · DÍA A DÍA'], 'seccion');

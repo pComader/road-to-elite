@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.48.3',
+  VERSION: '0.49.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -106,6 +106,7 @@ function accion_(a, body, user) {
       case 'videos':     return json_({ ok: true, videos: leerVideos_() });
       case 'cobertura':  return json_({ ok: true, cobertura: cobertura_(body.lunes) });   // v0.45 · ya no es «% cobertura»: ciclo y carencias + dosis + plan de carrera
       case 'ciclo':      return json_({ ok: true, ciclo: cobertura_(body.lunes) });
+      case 'evolucion':  return json_({ ok: true, evolucion: evolucionCiclos_(body.lunes) });   // v0.49 · línea de tiempo de ciclos por estímulo (38_evolucion_ciclos.gs)
       case 'dosis':      return json_({ ok: true, dosis: conMemo_(function () { return dosisVista_(body.lunes); }) });   // v0.39
       case 'foco':       return json_({ ok: true, foco: focoSemana_(body.lunes) });   // v0.41.2 · 1.ª opción del menú: carencias SS/S/A + objetivos 2027–2028 (26_foco.gs)
       case 'informe_semana': var infS = conMemo_(function () { return infInforme_(body.lunes); }); if (body.pintar) infPintarSeguro_(infS.lunes); return json_({ ok: true, informe: infS });   // v0.48 · SS / S de la semana (35_informe_semana.gs)
@@ -224,6 +225,8 @@ function accion_(a, body, user) {
       case 'evento_aprobar': var ea = listar_(HOJAS.EVENTOS).filter(function (r) { return r.ID === String(body.id); })[0]; if (!ea) throw new Error('no_encontrado');
                          actualizarFila_(HOJAS.EVENTOS, ea._fila, { ESTADO: body.aprobar ? 'Por decidir' : 'Ignorado' }); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
       case 'uso_log':    return json_(usoLogRegistrar_(body));   // v0.48 · telemetría por lotes (36_uso.gs); no bloquea: ocupado → ok:false y la app reenvía
+      case 'nota_plan': return json_(Object.assign({ ok: true }, notaBloqueGuardar_(body)));   // v0.49 · nota del bloque (columna NOTA de APP · PLAN) · 39_notas_reorganizar.gs
+      case 'nota_valorar': return json_(Object.assign({ ok: true }, notaValorarGuardar_(body)));   // v0.49 · «¿cómo fue respecto a tu intención?» 1–10 → APP · REGISTRO
       case 'peticion_anadir': return json_(peticionAnadir_({ peticion: body.peticion, tipo: body.tipo, fecha: body.fecha, veces: body.veces, automatizable: body.automatizable, propuesta: body.propuesta, estado: body.estado }));   // v0.48 · el director apunta una petición (suma VECES si se repite)
       case 'uso':        return json_(usoRegistrar_(body));   // v0.35 · registro de uso de la app (19_uso_salud.gs)
       case 'dia_aprobar': var dap = diaAprobar_(body.iso); return json_({ ok: true, aprobado: dap, semana: semanaCompleta_(body.ver || body.iso) });   // v0.35 · «Aprobar día»: recalcula SOLO la fila de INICIO de ese día y su nutrición

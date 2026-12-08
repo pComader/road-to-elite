@@ -7,7 +7,8 @@
  *     unilateral) y la pliometría gana un 20 % de protagonismo cada mes (mes 1 = 20 % de los saltos y del tiempo del bloque, mes 2 = 40 %…,
  *     mes 5 = 100 %). El mes cuenta desde la fecha en que la clínica deja el impacto (op_fecha_sudar) o, si falta, desde D0.
  *     La meta semanal de saltos y la dosis S de pliometría se escalan con el mismo %.
- * 3 · Tier S: «Pliometría» (S-PLIO, saltos de calidad por semana) y «Glúteo medio + flexores de cadera + tobillo-rodilla» (S-GMED, bloque único).
+ * 3 · Tier S: «Glúteo medio + flexores de cadera + tobillo-rodilla» (S-GMED, bloque único). v0.49: la pliometría (antes S-PLIO) queda absorbida por
+ *     «Potencia / explosividad» (S-POT, 37_agarre_potencia.gs): un solo estímulo S que cuenta los saltos como parte suya.
  * 4 · v0.44 · El bloque M73 es la CADENA PIE-CADERA (objetivo clave): dedo gordo, tobillo-rodilla, cadera y glúteo medio, isquios (Nordic) y split OH squat unilateral, en cada sesión.
  *     También entra aquí natación y bici como alternativas de endurance desde APP · CONFIG › natacion_bici_desde.
  * APP · CONFIG: plio_paso (20, % que sube cada mes) · plio_inicio (fecha opcional que sustituye al inicio calculado).
@@ -66,8 +67,6 @@ var GMED_INTENS_ = 'Bloque único de ≈18′ «cadena pie-cadera», de abajo ar
 var GMED_FUENTE_ = 'Decisión de Pablo (dic. 2026): cadena de resistencia máxima y movilidad con fuerza del dedo gordo a la cadera; Nordic e isquios dentro del bloque. Fredericson 2000 (abductores de cadera y cintilla iliotibial); Lack 2015 (refuerzo de cadera en dolor femoropatelar); Rio 2015 (isometría de cuádriceps y tendón rotuliano, efecto a corto plazo y discutido); Petersen 2011 (Nordic y lesiones de isquios).';
 var GMED_INTENS_ANT_ = 'Bloque único de 10–15′: glúteo medio + flexores de cadera + movilidad de tobillo + refuerzo de rodilla, sin fallo. El calentamiento diario no cuenta.';
 DOSIS_BASE_.push(
-  { id: 'S-PLIO', tier: 'S', est: 'Pliometría', comp: 'Saltos de calidad', per: 'Semana', ud: 'saltos', min: 150, opt: 200, tope: 250, umb: 0, medida: 'saltos', suma: true, cods: 'W07|W08|M52', acc: 'M73',
-    intens: '150–200 saltos de calidad por semana (contacto corto, aterrizaje estable; cuentan los del metcon, no los del calentamiento). Hasta la operación: 0 (va el refuerzo). Desde la operación: +20 % cada mes.', fab: 'Sí: saltos del trabajo principal y del metcon de Fabrik.', fuente: 'BIBLIA §10 (01/12/2026); regla de saltos de Pablo (17/11).' },
   { id: 'S-GMED', tier: 'S', est: 'Glúteo medio · cadera · tobillo-rodilla', comp: 'Bloque cadena pie-cadera', per: 'Semana', ud: 'exposición', min: 2, opt: 3, tope: 4, umb: 0, medida: 'presente',
     re: GMED_RE_, enMetcon: 0, cods: 'M73', acc: '',
     intens: GMED_INTENS_, fab: 'Sí si un bloque de accesorios de Fabrik trae Nordic, búlgara, elevación de talones, curl o hip extension de isquios, glúteo medio o Spanish squat (no el calentamiento ni un metcon).', fuente: GMED_FUENTE_ }
@@ -76,8 +75,10 @@ DOSIS_BASE_.push(
 function plioCfg_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return { paso: Math.max(5, Math.min(100, parseFloat(String(c.plio_paso || '').replace(',', '.')) || 20)) / 100, inicio: celdaIso_(c.plio_inicio) || '' }; }
 /** Fase de la regla de pliometría para un día: { fase: 'previa' | 'post' | 'normal', pct (0–1), mes, txt }. */
 function plioFase_(iso) {
-  var c = {}, P = plioCfg_(); try { c = opCfg_(); } catch (e) {}
-  var d0 = c.d0 || c.prevista || '2026-12-22';
+  var c = {}, P = plioCfg_(), F0 = null; try { F0 = opFechas_(); } catch (e) {}
+  if (!F0) return { fase: 'normal', pct: 1, mes: 0, txt: 'sin op_fecha_* en APP · CONFIG: pliometría e impacto sin restricción' };   // v0.49 · Pablo 08/12: sin fechas no hay regla de operación
+  try { c = opCfg_(); } catch (e) {}
+  var d0 = c.d0 || F0.deporte || F0.sudar || c.prevista;
   if (iso < d0) return { fase: 'previa', pct: 0, mes: 0, txt: 'hasta la operación (' + isoAFecha(d0) + ') no se añade pliometría: va el refuerzo de glúteo medio, cadera y tobillo-rodilla' };
   var F = null; try { F = opFechas_(); } catch (e) {}
   var ini = P.inicio || (F && F.sudar) || d0;
