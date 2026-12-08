@@ -75,8 +75,10 @@ DOSIS_BASE_.push(
 function plioCfg_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return { paso: Math.max(5, Math.min(100, parseFloat(String(c.plio_paso || '').replace(',', '.')) || 20)) / 100, inicio: celdaIso_(c.plio_inicio) || '' }; }
 /** Fase de la regla de pliometría para un día: { fase: 'previa' | 'post' | 'normal', pct (0–1), mes, txt }. */
 function plioFase_(iso) {
-  var c = {}, P = plioCfg_(); try { c = opCfg_(); } catch (e) {}
-  var d0 = c.d0 || c.prevista || '2026-12-22';
+  var c = {}, P = plioCfg_(), F0 = null; try { F0 = opFechas_(); } catch (e) {}
+  if (!F0) return { fase: 'normal', pct: 1, mes: 0, txt: 'sin op_fecha_* en APP · CONFIG: pliometría e impacto sin restricción' };   // v0.49 · Pablo 08/12: sin fechas no hay regla de operación
+  try { c = opCfg_(); } catch (e) {}
+  var d0 = c.d0 || F0.deporte || F0.sudar || c.prevista;
   if (iso < d0) return { fase: 'previa', pct: 0, mes: 0, txt: 'hasta la operación (' + isoAFecha(d0) + ') no se añade pliometría: va el refuerzo de glúteo medio, cadera y tobillo-rodilla' };
   var F = null; try { F = opFechas_(); } catch (e) {}
   var ini = P.inicio || (F && F.sudar) || d0;

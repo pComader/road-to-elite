@@ -219,6 +219,26 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(AG.nv[0].iso === '2026-12-07' && AG.nv[0].tipo === 'L' && /LIGERO/.test(AG.nv[0].c) && AG.nv[1].tipo === 'R' && /2′20″/.test(AG.nv[1].c) && /Extensores/.test(AG.nv[1].c), 'v0.49: saturación de agarre (día con 175 ≥ 70) → solo extensores/ligero; la otra es R con su progresión (S2 +20″)', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo, x.c.split('\n')[0]])));
       chk(J("[agrTipo_('2026-12-07', 0), agrTipo_('2026-12-07', 1), agrTipo_('2026-12-14', 0)]").join() === 'F,R,R' && /\+2,5 kg/.test(J("agrContenido_('F', 3, 1).txt")) && /DESCARGA/.test(J("agrContenido_('F', 4, 1).txt")) && /2′40″/.test(J("agrContenido_('R', 3, 1).txt")),
         'v0.49: F y R alternas (cambia la que abre cada semana), progresión semanal (+5″ / +2,5 kg · +20″ acumulados) y S4 de descarga');
+      // 2b · semana típica con dsPoner_ real: metcon de Fabrik todas las tardes, RMU y cuerda el martes (microbloque) → el agarre cabe 2 veces (tras la clase)
+      const TW = J(String.raw`(function () {
+        var dias = [], plan = [], n = 0;
+        for (var k = 0; k < 7; k++) { var iso = sumarDias('2026-12-07', k); dias.push({ iso: iso, codigos: [], descanso: k === 6, nExtraX: { AM: 0, PM: 0 }, min: { AM: 0, PM: 0 }, cargas: { AM: [], PM: [] } });
+          if (k < 5) plan.push({ ID: 'fb' + k, FECHA: iso, TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'FABRIK', 'CÓDIGOS': '', 'TÍTULO': 'C · METCON', MIN: 20, ORDEN: 50, CONTENIDO: 'C · METCON\nAMRAP 12\n5 PULL-UPS\n10 CAL ROW' }); }
+        plan.push({ ID: 'rmu', FECHA: '2026-12-08', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'TÉCNICA', 'CÓDIGOS': 'W13', 'TÍTULO': 'RMU técnica', MIN: 12, ORDEN: 40, CONTENIDO: '' });
+        plan.push({ ID: 'cu', FECHA: '2026-12-08', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'EXTRA', 'CÓDIGOS': 'M36', 'TÍTULO': 'Cuerda', MIN: 10, ORDEN: 40, CONTENIDO: '' });
+        var E = { lunes: '2026-12-07', plan: plan, nuevos: [], log: [], cat: {}, ctx: { dias: dias }, MBE: null, permitidos: null, yaFB: [], candDe: function () { return { codigos: [] }; },
+          colocar: function (o, cand, h) { o.ID = 'x' + (++n); o.FECHA = h.iso; o.TURNO = h.turno; o.ESTADO = 'BORRADOR'; E.nuevos.push(o); return h; } }, items = {};
+        var filasDe = function () { return dsFilas_(E.plan, '2026-12-07', '2026-12-13').concat(E.nuevos); };
+        var X = { filasDe: filasDe, cobDe: function () { return dsCobertura_('2026-12-07', E.plan.concat(E.nuevos), [], { filas: filasDe() }); }, poner: dsPoner_,
+          item: function (id, t, e, m) { items[id] = { e: e, m: m }; }, F: { k: 1, desc: false }, P: { max: 999 }, est: function () { return { f: filasDe(), min: 0 }; }, sig: '2026-12-14', R: { anadidos: [] } };
+        agrRellenar_(E, X);
+        return { d: E.nuevos.map(function (o) { return [o.FECHA, o.TURNO, o.ORDEN, o._agr]; }), it: items['AGR-DED'] };
+      })()`);
+      chk(TW.d.length === 2 && TW.d.every(x => x[1] === 'PM' && x[2] > 50 && !['2026-12-07', '2026-12-08'].includes(x[0])) && TW.d.map(x => x[0]).join() === '2026-12-09,2026-12-11' && TW.it.e === 'sí',
+        'v0.49: semana típica (metcon de Fabrik cada tarde, RMU y cuerda el martes): el agarre cabe 2 veces, al final tras la clase y fuera de las vísperas', JSON.stringify(TW));
+      // plioFase_: sin op_fecha_* no hay restricción de pliometría ni de impacto
+      const PF = J("(function () { __cfgMem = {}; return plioFase_('2026-12-09'); })()");
+      chk(PF.pct === 1 && PF.fase === 'normal', 'v0.49: sin op_fecha_* la pliometría no se recorta (plioFase_ ya no usa la fecha prevista)', JSON.stringify(PF));
       // 3 · informe: agarre como 4.º pilar SS con su carga y KPI
       ctx.__agI = ctx.__agP.concat(AG.nv.map((x, i) => ({ ID: 'ag' + i, FECHA: x.iso, TURNO: 'PM', ESTADO: 'BORRADOR', ORIGEN: 'EXTRA', 'CÓDIGOS': 'M59', 'TÍTULO': x.t, MIN: x.min, CONTENIDO: x.c })));
       const IA = J("(function () { var I = infInforme_('2026-12-09', { plan: __agI, reg: [], ciclos: [], motivos: {} }); return { f: I.filas.filter(function (x) { return x.id === 'AGR-DED'; })[0], pil: I.pilares.map(function (p) { return p.est; }) }; })()");

@@ -101,6 +101,14 @@ function agrDiasProhibidos_(filas) {
   });
   return { ev: ev, por: por };
 }
+/** Día para el agarre dedicado (al final de la sesión de tarde, también tras el metcon de Fabrik): el permitido con menos extras esa tarde. */
+function agrHueco_(E, perm) {
+  var L = (E.ctx.dias || []).filter(function (d) { return perm[d.iso] && !d.descanso && !d.bloqPM; }).map(function (d) {
+    var fabPM = false; try { fabPM = fbFabrikPM_(E, d.iso); } catch (e) {}
+    return { iso: d.iso, dia: diaDe_(d.iso), turno: 'PM', puntos: ((d.nExtraX || {}).PM || 0) * 1.5, motivos: [fabPM ? 'al final de la sesión, tras la clase' : 'al final de tu sesión de tarde'], choques: [], sinManana: fabPM };
+  }).sort(function (a, b) { return a.puntos - b.puntos || (a.iso < b.iso ? -1 : 1); });
+  return L[0] || null;
+}
 /** Tipo de la exposición idx (0, 1) de la semana: F y R alternas; la que abre la semana cambia cada semana. */
 function agrTipo_(lunes, idx) { var w = Math.max(0, Math.round((Date.parse(lunes) - Date.parse('2026-12-07')) / 6048e5)); return (w + idx) % 2 === 0 ? 'F' : 'R'; }
 /** Contenido de la exposición: tipo F / R / L (ligero), semana k (1–4) del ciclo de 4 y número de ciclo. */

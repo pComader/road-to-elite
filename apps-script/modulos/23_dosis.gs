@@ -532,11 +532,12 @@ function dsPoner_(E, c, por, opts) {
   }
   var e = { c: comp.cods[0], n: comp.nombre, min: comp.min, op: dsOpDe_(c), anillas: MATERIAL_.anillasCuerda.test(comp.cods[0]), pierna: false, comp: { min: comp.min, prep: false } };
   var perm = {}, dias = E.ctx.dias.map(function (d) { return d.iso; });
-  dias.forEach(function (iso, i) { if ((!E.permitidos || E.permitidos[iso]) && !(DS_FATIGA_.test(c) && i === 3) && !ev[iso] && !(DS_FINAL_.test(c) && fbMetconPM_(E, iso))) perm[iso] = 1; });
+  dias.forEach(function (iso, i) { if ((!E.permitidos || E.permitidos[iso]) && !(DS_FATIGA_.test(c) && i === 3) && !ev[iso] && !(c === 'M69' && fbMetconPM_(E, iso))) perm[iso] = 1; });   // v0.49 · el agarre (M59) sí va tras el metcon: deciden su carga y sus reglas (agrHueco_)
   var E2 = Object.assign({}, E, { permitidos: perm }), h = null, run = MB_CARRERA_.test(comp.cods[0]);
   if (run) {   // carrera y ergo: solo mañanas (Endurance de mañana), con la puntuación clásica de huecos
     try { h = puntuarHuecos_(E.candDe({ 'TÍTULO': comp.nombre, CONTENIDO: comp.contenido, 'CÓDIGOS': comp.cods.join('|'), MIN: comp.min, ORIGEN: 'CARRERA' }), E.ctx).filter(function (x) { return x.turno === 'AM' && perm[x.iso]; })[0] || null; } catch (eR) { h = null; }
-  } else { try { h = fbHueco_(E2, e, opts.modo || 'comp', null, E.yaFB || []); } catch (eH) { h = null; } }
+  } else if (c === 'M59' && typeof agrHueco_ === 'function') h = agrHueco_(E, perm);
+  else { try { h = fbHueco_(E2, e, opts.modo || 'comp', null, E.yaFB || []); } catch (eH) { h = null; } }
   if (!h) return null;
   var o = { ORIGEN: comp.origen || (MB_CARRERA_.test(comp.cods[0]) ? 'CARRERA' : 'EXTRA'), 'TÍTULO': (opts.titulo || 'DOSIS · ' + comp.nombre), CONTENIDO: (opts.cabecera ? opts.cabecera + '\n\n' : '') + comp.contenido + '\n\nRegistra: ' + (comp.registra || 'series, reps, kg y RPE'),
     INTENSIDAD: comp.intensidad || '🟢 Calidad', MIN: comp.min || 8, 'CÓDIGOS': comp.cods.join('|'), 'POR QUÉ (cursiva)': por, 'CIENCIA (técnica · fisiología · biología)': comp.ciencia || '', INTERFERENCIAS: comp.interf || '', CANTIDAD: '', _ds: true };
@@ -544,7 +545,7 @@ function dsPoner_(E, c, por, opts) {
   if (DS_FINAL_.test(c)) {   // agarre y tríceps: al final de la sesión (nunca antes de anillas, barra, cuerda o HSPU)
     var ords = E.plan.concat(E.nuevos).filter(function (r) { return r !== o && celdaIso_(r.FECHA) === h.iso && r.TURNO === o.TURNO && !DS_EXCL_.test(String(r.ESTADO || '')); }).map(function (r) { return ordenNum_(r.ORDEN); });
     if (ords.length) o.ORDEN = Math.round((Math.max.apply(null, ords) + 0.6) * 100) / 100;
-    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)']).replace(/antes de la clase \(la clase siempre lo último\);? ?/, '') + ' Al final de la sesión (día sin metcon de tarde).';
+    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)']).replace(/antes de la clase \(la clase siempre lo último\);? ?/, '') + (c === 'M59' ? ' Al final de la sesión (tras la clase si la hay).' : ' Al final de la sesión (día sin metcon de tarde).');
   }
   return { o: o, iso: h.iso, dentro: '' };
 }
