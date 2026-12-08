@@ -368,6 +368,7 @@
     b.interf = r.INTERFERENCIAS || b.interf || ''; b.estado = r.ESTADO || ''; b.cambio = r.CAMBIO_ID || ''; b.filaPlan = r._fila;
     if (r.ID) b.idPlan = r.ID;
     b.alternativas = r.ALTERNATIVAS || ''; b.editado = /editado/.test(r.GENERADO || '');
+    b.notaP = r.NOTA || '';   // v0.49 · nota de Pablo en el bloque (columna NOTA de APP · PLAN); b.nota es la del coach
     return b;
   }
   /** v0.40 · bloques EXTRA: separa la pizarra (líneas «1)», «a)» o «- ») de lo explicativo («Registra: …», introducciones, notas tras los ejercicios).
@@ -606,7 +607,7 @@
     });
   }
   /** Lo pintado de forma optimista (registro, carrera, chequeo…) pasa a la caché de la semana abierta; queda «sucia» hasta que el servidor confirme y se revalide. */
-  var CS_CAMPOS = ['registro', 'carrera', 'chequeos', 'notasBloque', 'pendientes', 'sueno', 'feedbackAyer', 'avisosVistos'];
+  var CS_CAMPOS = ['registro', 'carrera', 'chequeos', 'notasBloque', 'pendientes', 'sueno', 'feedbackAyer', 'avisosVistos', 'plan'];   // v0.49 · «plan»: las notas por bloque pintadas ya
   function csSincronizar() {
     var d = S.data, r = d && CS.mem[d.semana]; if (!r) return;
     CS_CAMPOS.forEach(function (k) { if (d[k] !== undefined) r.sem[k] = d[k]; });
@@ -674,7 +675,7 @@
    * rechaza los datos (error de validación) se deshace lo pintado con revertir().
    * cuerpos = una acción o varias en orden; alOk(resultados) recibe las respuestas.
    */
-  var ERR_DATOS = /^(registro_incompleto|hecho_no_valido|rpe_no_valido|falta_fecha|faltan_datos|marca_|fecha_no_valida|resultado_)/;
+  var ERR_DATOS = /^(nota_|registro_incompleto|hecho_no_valido|rpe_no_valido|falta_fecha|faltan_datos|marca_|fecha_no_valida|resultado_)/;
   function guardarFondo(cuerpos, alOk, revertir) {
     cuerpos = [].concat(cuerpos); cuerpos.forEach(function (c) { if (!c.op) c.op = uid(); });
     csSincronizar();   // v0.46 · lo que ya está pintado (optimista) entra en la caché de la semana
@@ -940,6 +941,7 @@
     if (S.vista === 'hoja') return renderHoja();
     if (S.vista === 'extras') return renderExtras();
     if (S.vista === 'reest') return renderReest();
+    if (S.vista === 'reorg') return renderReorg();   // v0.49
     if (S.vista === 'competis') return renderCompetis();
     if (S.vista === 'aprendizaje') return renderAprendizaje();
     if (S.vista === 'operacion') return renderOperacion();
@@ -1574,7 +1576,7 @@
       (b.ciencia ? '<div class="part-lbl">Explicación técnica, fisiológica y biológica</div><div class="prose-n">' + esc(b.ciencia) + '</div>' : '') +
       (b.interf ? '<div class="part-lbl">Posibles interferencias</div><div class="prose-n">' + esc(b.interf) + '</div>' : '') + '</div></details>' : '';
     if (norm(b.origen || '') === 'CLASE') tagEst = '<div class="b-state clase">👥 Para la clase · no es para ti (no cuenta en tus metas)</div>' + tagEst;   // v0.31.4
-    return '<article class="block' + (b.extra ? ' extra' : '') + (norm(b.origen || '') === 'CLASE' ? ' clase' : '') + (b.clave ? ' clave' : '') + (est === 'NO HACER' ? ' off' : '') + (/^PROPUESTA/.test(est) ? ' prop' : '') + '" id="b-' + esc(b.n) + '">' + cab + tagEst +
+    return '<article class="block' + (b.extra ? ' extra' : '') + (norm(b.origen || '') === 'CLASE' ? ' clase' : '') + (b.clave ? ' clave' : '') + (est === 'NO HACER' ? ' off' : '') + (/^PROPUESTA/.test(est) ? ' prop' : '') + '" id="b-' + esc(b.n) + '">' + cab + tagEst + htmlNotaP(x, b) +
       (prep.length ? '<details><summary>Calentamiento y activación</summary><div class="exp-body">' + prep.map(parte).join('') + '</div></details>' : '') +
       pctB.html + main.map(parte).join('') + (b.alternativas ? '<details class="alt"><summary>↔ Alternativas · elige según con quién entrenas</summary><div class="exp-body"><div class="prose-n pre">' + esc(b.alternativas) + '</div></div></details>' : '') + sci +
       (adapt.length ? '<details><summary>Adaptaciones</summary><div class="exp-body">' + adapt.map(parte).join('') + '</div></details>' : '') +
@@ -1881,7 +1883,7 @@
     var corregir = imp ? '<button type="button" class="btn-ghost sm" data-nohecho="' + nh + '" aria-label="No lo hice: no cuenta como hecho">✕ No hecho</button>' +
       '<button type="button" class="btn-ghost sm" data-apend="' + nh + '" aria-label="No lo hice: guardar en el banco de pendientes">📌 Pendiente</button>' : '';
     var fila = '<div class="reg-row' + (imp ? ' imp' : '') + '">' + est + '<span class="grow"></span>' + (off || r || imp ? '' : '<button type="button" class="btn-ghost sm" data-nohacer="' + nh + '">No hacer</button>') + corregir + rapido +
-      '<button type="button" class="btn-ghost sm" data-reg="' + dato + '">' + (r ? 'Editar' : 'Registrar') + '</button></div>';
+      (off ? '' : botonNota(x, b)) + '<button type="button" class="btn-ghost sm" data-reg="' + dato + '">' + (r ? 'Editar' : 'Registrar') + '</button></div>';
     var rate = '';
     if (!off && x.iso <= d.hoy) {   // como en la app de Gabi: solo se valora el día de hoy y los anteriores
       var rpe = r ? String(r.RPE || '') : '', dat = r ? String(r['DATOS (parciales/vatios)'] || '').trim() : '', tieneRes = !!leerResultado(dat);
@@ -1893,7 +1895,45 @@
         '<div class="exp-body" data-rpe-blq="' + dato + '"><div class="hint">' + escalaTxt('rpe', false).slice(1, -1) + '</div>' + chips +
         (run ? '' : '<div class="vb-acc"><button type="button" class="btn-ghost" data-resultado="' + dato + '">' + (tieneRes ? 'Cambiar mi resultado' : '＋ Apuntar mi resultado') + '</button></div>') + '</div></details>';
     }
-    return '<div class="reg-fila" data-fila="' + esc(x.iso + '|' + id) + '">' + fila + rate + '</div>';
+    return '<div class="reg-fila" data-fila="' + esc(x.iso + '|' + id) + '">' + fila + rate + (off ? '' : htmlNotaVal(d, x, b, r)) + '</div>';
+  }
+  // ---------- v0.49 · notas por bloque (m-pend.js: abrirNota / abrirNotaValor) ----------
+  //   La nota se ve en azul dentro del bloque (--nota-azul, legible en claro y oscuro). Cuando el bloque pasa (fecha < hoy) o se registra (Sí / Parcial),
+  //   la app pregunta «¿Cómo fue respecto a tu intención?» (1–10) + comentario opcional; se guarda en APP · REGISTRO.
+  function idNotaDe(b) { return b.extra ? b.id : b.idPlan || ''; }
+  function datoNota(x, b) { return esc(JSON.stringify({ iso: x.iso, id: idNotaDe(b), t: b.titulo })); }
+  function htmlNotaP(x, b) {
+    if (!b.notaP || !idNotaDe(b)) return '';
+    return '<div class="b-nota"><div class="b-nota-t"><span class="b-nota-l">Mi nota</span> ' + esc(b.notaP) + '</div></div>';
+  }
+  function botonNota(x, b) {
+    if (!idNotaDe(b) || /^PROPUESTA/.test(norm(b.estado || ''))) return '';
+    return '<button type="button" class="btn-ghost sm" data-nota="' + datoNota(x, b) + '" aria-label="' + (b.notaP ? 'Editar la nota del bloque' : 'Añadir una nota al bloque') + '">✎ Nota</button>';
+  }
+  /** Valoración 1–10 de lo hecho frente a la intención de la nota: del registro (INTENCIÓN_VS_REAL) o, mientras llega, de lo recién guardado. */
+  function valNota(iso, id) {
+    var r = registroDe(iso, id), nv = (S._nv || {})[iso + '|' + id], v = r ? parseFloat(String(r['INTENCIÓN_VS_REAL'] || '').replace(',', '.')) : 0;
+    if (!(v >= 1) && nv) return { v: nv.v, c: nv.c || '' };
+    return v >= 1 ? { v: v, c: String(r['COMENTARIO_REAL'] || (nv && nv.c) || '') } : null;
+  }
+  /** ¿Toca preguntar? Bloque con nota, sin valorar, que ya pasó (fecha < hoy) o está registrado como hecho / parcial. */
+  function notaToca(d, x, b, r) {
+    if (!b.notaP || !idNotaDe(b) || valNota(x.iso, idNotaDe(b)) || /NO HACER|CANCELADO|PROPUESTA|OCULTO|BORRADOR/.test(norm(b.estado || '')) || (r && r.HECHO === 'No')) return false;
+    return x.iso < d.hoy || !!(r && /^(Sí|Parcial)$/.test(r.HECHO || ''));
+  }
+  function htmlNotaVal(d, x, b, r) {
+    if (!b.notaP) return '';
+    var id = idNotaDe(b), vn = valNota(x.iso, id), ref = datoNota(x, b);
+    if (vn) return '<div class="nt-res"><span><span class="nt-l">Intención vs real</span> <b>' + vn.v + '/10</b>' + (vn.c ? ' · ' + esc(vn.c) : '') + '</span><button type="button" class="btn-ghost sm" data-nota-val="' + ref + '">Cambiar</button></div>';
+    if (!notaToca(d, x, b, r)) return '';
+    return '<div class="nt-pide"><span class="nt-q">¿Cómo fue respecto a tu intención?<span class="hint">1 = nada que ver · 10 = exactamente lo planeado</span></span><button type="button" class="btn sm" data-nota-val="' + ref + '">Valorar</button></div>';
+  }
+  /** Tras registrar un bloque con nota sin valorar, se abre la pregunta (si no hay otra ventana abierta). */
+  function notaTrasRegistro(iso, id) {
+    try {
+      var x = S.data.dias.filter(function (y) { return y.iso === iso; })[0], b = x && x.bloques.filter(function (y) { return idNotaDe(y) === id; })[0];
+      if (b && notaToca(S.data, x, b, registroDe(iso, id))) setTimeout(function () { if ($scrim.hidden) abrirNotaValor({ iso: iso, id: id, t: b.titulo }); }, 700);
+    } catch (e) {}
   }
   function abrirRegistro(ref) {
     var r = registroDe(ref.iso, ref.id) || {};
@@ -1945,7 +1985,8 @@
       S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === reg.FECHA && y.ID_PLAN === reg.ID_PLAN); }).concat([reg]);
       if (conCar) { S.data.carrera = (S.data.carrera || []).filter(function (y) { return !(y.FECHA === car.FECHA && (y.ID_PLAN || '') === (car.ID_PLAN || '')); }).concat([car]); }
       if (marca) { S.marcasFilas = (S.marcasFilas || []).concat([marca]); prepararMarcas(S.marcasFilas); }
-      cerrarHoja(); render(); toast(!navigator.onLine ? 'Guardado sin conexión: se enviará al volver' : marca ? '🏆 Guardado · marca añadida: ' + pm + ' ' + pv : 'Guardado');
+      cerrarHoja(); render(); if (reg.HECHO !== 'No') notaTrasRegistro(ref.iso, ref.id);
+      toast(!navigator.onLine ? 'Guardado sin conexión: se enviará al volver' : marca ? '🏆 Guardado · marca añadida: ' + pm + ' ' + pv : 'Guardado');
       var cuerpos = [{ action: 'registrar', registro: reg }];
       if (conCar) cuerpos.push({ action: 'carrera', carrera: car });
       if (marca) cuerpos.push({ action: 'marca', marca: marca });
@@ -2335,7 +2376,7 @@
   }
   function urlSegura(u) { return /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : ''; }
   function mensajeError(m) {
-    return { fecha_no_valida: 'Esa fecha no es válida.', elige_estimulo: 'Marca al menos un estímulo para incentivar.', zona_no_valida: 'Elige la zona de la molestia.', fabrik_no_se_cambia: 'Los bloques de Fabrik no se cambian de estímulo.', estimulo_no_encontrado: 'Ese estímulo no está en el catálogo.', falta_dia_competi: 'Elige el día de la competi.', elige_dos: 'Marca al menos 2 bloques.', maximo_cuatro: 'Como mucho 4 bloques.', dos_metcons: 'No se fusionan dos metcons: cambiarían su estímulo.', bloque_no_activo: 'Uno de los bloques está cancelado o sustituido.', otra_semana: 'Los bloques tienen que ser de la misma semana.', no_es_fusion: 'Ese bloque no es una fusión.', dia_con_turno: 'El día entero solo se cambia por otro día entero.', misma_sesion: 'Es la misma sesión.', sesion_no_valida: 'Sesión no válida.',
+    return { nota_valor_no_valido: 'La valoración va de 1 a 10.', fecha_no_valida: 'Esa fecha no es válida.', elige_estimulo: 'Marca al menos un estímulo para incentivar.', zona_no_valida: 'Elige la zona de la molestia.', fabrik_no_se_cambia: 'Los bloques de Fabrik no se cambian de estímulo.', estimulo_no_encontrado: 'Ese estímulo no está en el catálogo.', falta_dia_competi: 'Elige el día de la competi.', elige_dos: 'Marca al menos 2 bloques.', maximo_cuatro: 'Como mucho 4 bloques.', dos_metcons: 'No se fusionan dos metcons: cambiarían su estímulo.', bloque_no_activo: 'Uno de los bloques está cancelado o sustituido.', otra_semana: 'Los bloques tienen que ser de la misma semana.', no_es_fusion: 'Ese bloque no es una fusión.', dia_con_turno: 'El día entero solo se cambia por otro día entero.', misma_sesion: 'Es la misma sesión.', sesion_no_valida: 'Sesión no válida.',
       marca_incompleta: 'Falta el movimiento o el valor.', marca_valor_no_valido: 'Ese valor no es válido (kilos o reps: solo número; tiempo: mm:ss).', marca_tipo_no_valido: 'Ese tipo de marca no existe.', registro_incompleto: 'Falta la fecha o el bloque.', rpe_no_valido: 'El RPE va del 1 al 10.',
       la_fila_ha_cambiado: 'La hoja ha cambiado: recarga e inténtalo otra vez.', no_encontrado: 'Ya no existe.', no_autorizado: 'Cuenta no autorizada.',
       sesion_caducada: 'La sesión ha caducado: vuelve a entrar.', eventos_sin_decidir: 'Decide cómo proceder con cada evento antes de confirmar.',
@@ -2540,7 +2581,7 @@
   //   Nunca bloquea: rteUso solo empuja a un array. Cada 60 s (y al ocultar la página) el lote pasa a localStorage y se envía en segundo plano
   //   (action «uso_log», sin barra de carga). Si falla o no hay red, el lote se queda guardado y se reenvía; el servidor deduplica por «op».
   //   Detalle: solo letras minúsculas, cifras y _.:=,+- (60 caracteres): nunca texto libre del usuario.
-  var UL_ACC = /^(registrar|registrar_dia|registro_borrar|cambio|cambio_resolver|no_hacer|cancelar|reactivar|fusionar|desfusionar|cambiar_estimulo|intercambiar|intercambiar_sesion|estimulos_cambio|pend_marcar|pend_estado|pend_propuesta|pend_programar|pendiente|pendiente_editar|pendientes_banco|cargar_fabrik|extras_previa|generar_extras|feedback_extra|bloque|bloque_editar|bloque_quitar|bloque_borrar|plantilla|semana_manual|molestia|sueno|pct_bloque|marca|wod|metcon_generar|reest_proponer|reest_aplicar|evento|dia_aprobar|nutri_marcar|nutri_aprobar|chequeo|carrera|meta|meta_ajuste|refuerzo|nota_bloque|pedir_claude|plan_aprobar|semana_dobles|regla_activa|enviar_resumen|backup_ahora)$/;
+  var UL_ACC = /^(nota_plan|nota_valorar|registrar|registrar_dia|registro_borrar|cambio|cambio_resolver|no_hacer|cancelar|reactivar|fusionar|desfusionar|cambiar_estimulo|intercambiar|intercambiar_sesion|estimulos_cambio|pend_marcar|pend_estado|pend_propuesta|pend_programar|pendiente|pendiente_editar|pendientes_banco|cargar_fabrik|extras_previa|generar_extras|feedback_extra|bloque|bloque_editar|bloque_quitar|bloque_borrar|plantilla|semana_manual|molestia|sueno|pct_bloque|marca|wod|metcon_generar|reest_proponer|reest_aplicar|evento|dia_aprobar|nutri_marcar|nutri_aprobar|chequeo|carrera|meta|meta_ajuste|refuerzo|nota_bloque|pedir_claude|plan_aprobar|semana_dobles|regla_activa|enviar_resumen|backup_ahora)$/;
   function ulSan(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9_.:+-]/g, '').slice(0, 24); }
   function rteUso(ev, det) {
     try {
@@ -2593,7 +2634,7 @@
   });
   window.addEventListener('pagehide', function () { ulTiempo(); ulEnviar(true); });
   /** Botones que son solo interfaz (no llaman al servidor): un único oyente en captura, sin tocar los manejadores existentes. */
-  var UL_UI = [['.day-btn', 'ui:dia'], ['.vid,[data-v].vid-row', 'ui:video'], ['[data-hecho]', 'ui:hecho'], ['[data-todo-hecho]', 'ui:todo_hecho'], ['[data-tm]', 'ui:timer'], ['[data-compartir]', 'ui:compartir'], ['[data-ver-pend]', 'ui:banco_abrir'],
+  var UL_UI = [['.day-btn', 'ui:dia'], ['.vid,[data-v].vid-row', 'ui:video'], ['[data-hecho]', 'ui:hecho'], ['[data-nota]', 'ui:nota'], ['[data-todo-hecho]', 'ui:todo_hecho'], ['[data-tm]', 'ui:timer'], ['[data-compartir]', 'ui:compartir'], ['[data-ver-pend]', 'ui:banco_abrir'],
     ['[data-fb-guardar],[data-fbr],[data-fbrpe],[data-rpe-rap]', 'ui:feedback']];
   document.addEventListener('click', function (e) {
     try { var t = e.target; if (!t || !t.closest) return; for (var i = 0; i < UL_UI.length; i++) if (t.closest(UL_UI[i][0])) { rteUso(UL_UI[i][1]); return; } } catch (x) {}
@@ -3042,6 +3083,8 @@
     pintarWebs = perezoso('menu', 'pintarWebs'), abrirFase = perezoso('menu', 'abrirFase'), abrirTimerLibre = perezoso('timer', 'abrirTimerLibre'),
     abrirChequeo = perezoso('menu', 'abrirChequeo'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirNuevoBloque = perezoso('menu', 'abrirNuevoBloque'), abrirEditarPendiente = perezoso('menu', 'abrirEditarPendiente'), guardarComoPlantilla = perezoso('menu', 'guardarComoPlantilla'),
     renderHoja = perezoso('menu', 'renderHoja'), renderExtras = perezoso('menu', 'renderExtras'), renderReest = perezoso('menu', 'renderReest'), renderCompetis = perezoso('comp', 'renderCompetis'), abrirFichaCompeti = perezoso('comp', 'abrirFichaCompeti'), abrirPlanCompeti = perezoso('comp', 'abrirPlanCompeti'), renderAprendizaje = perezoso('apr', 'renderAprendizaje'), renderOperacion = perezoso('menu', 'renderOperacion'), abrirMaterialNuevo = perezoso('menu', 'abrirMaterialNuevo'), abrirCompartir = perezoso('menu', 'abrirCompartir'), abrirPreviaExtras = perezoso('menu', 'abrirPreviaExtras'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirGuardarWod = perezoso('menu', 'abrirGuardarWod'), guardarRendimiento = perezoso('menu', 'guardarRendimiento'),
+    renderReorg = perezoso('menu', 'renderReorg'), abrirReorg = perezoso('menu', 'abrirReorg'),   // v0.49 · menú único «Reorganizar semana»
+    abrirNota = perezoso('pend', 'abrirNota'), abrirNotaValor = perezoso('pend', 'abrirNotaValor'),   // v0.49 · notas por bloque
     renderPendientes = perezoso('pend', 'renderPendientes'), abrirBanco = perezoso('pend', 'abrirBanco'), abrirCambioEstimulo = perezoso('pend', 'abrirCambioEstimulo'),   // v0.44 · banco de pendientes y cambio de estímulo
     renderRendimiento = perezoso('rend', 'renderRendimiento'), cargarSalud = perezoso('rend', 'cargarSalud'), renderResumenLunes = perezoso('rend', 'renderResumenLunes'), abrirSesion = perezoso('rend', 'abrirSesion'), abrirCalendario = perezoso('menu', 'abrirCalendario'), guardarFeedbackAyer = perezoso('rend', 'guardarFeedbackAyer'), infCargar = perezoso('rend', 'infCargar');
   // El botón ▶ de cada parte: si el timer aún no se ha descargado, se descarga y se abre su editor.
@@ -3070,6 +3113,8 @@
     if ((b = t.closest('.vid'))) { e.preventDefault(); abrirVideo(+b.dataset.v); return; }
     if ((b = t.closest('[data-v]')) && b.classList.contains('vid-row')) { abrirVideo(+b.dataset.v); return; }
     if ((b = t.closest('[data-reg]'))) { abrirRegistro(JSON.parse(b.dataset.reg)); return; }
+    if ((b = t.closest('[data-nota]'))) { abrirNota(JSON.parse(b.dataset.nota)); return; }   // v0.49 · nota del bloque
+    if ((b = t.closest('[data-nota-val]'))) { abrirNotaValor(JSON.parse(b.dataset.notaVal)); return; }   // v0.49 · intención vs real
     if ((b = t.closest('[data-hecho]'))) {
       var rf = JSON.parse(b.dataset.hecho); b.disabled = true;
       var rg = { FECHA: aTxt(rf.iso), ID_PLAN: rf.id, BLOQUE: rf.bloque, HECHO: 'Sí' }, antesH = S.data.registro.slice();
@@ -3079,6 +3124,7 @@
         var res = rs[0] || {};
         if (res.registro) S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === rg.FECHA && y.ID_PLAN === rg.ID_PLAN); }).concat([res.registro]);
       }, function () { S.data.registro = antesH; render(); });
+      notaTrasRegistro(rf.iso, rf.id);
       return;
     }
     if ((b = t.closest('[data-rpe-rap]'))) {   // v0.34 · RPE del bloque: un toque y se guarda (como en la app de Gabi)

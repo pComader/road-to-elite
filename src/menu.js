@@ -20,7 +20,6 @@
   function renderAjustes() {
     var d = S.data || {}, tema = leer('rte-tema') || 'oscuro';
     var hechos = (d.registro || []).length;
-    var manual = !!(d.conf && /^(s[ií]|true)$/i.test(String(d.conf.MANUAL || '')));
     var html = cabeceraVista('Menú', 'Semana') +
       '<section class="me"><div class="who big">P</div><div><b>Pablo</b><div class="hint">' + esc(S.email || '') + '</div></div></section>';
     var L = function (id, ico, txt, cls) { return '<button class="set-link' + (cls ? ' ' + cls : '') + '" type="button" id="' + id + '"><span class="set-ico">' + ico + '</span>' + txt + '<span class="go">›</span></button>'; };
@@ -32,13 +31,8 @@
     //   Apariencia, Cerrar sesión y la versión van siempre al final; lo que no se usa en 60 días baja al grupo «Más».
     //   k = clave de uso («menu:k»), g = grupo de origen (el orden de siempre si aún no hay menu_orden), fijo = nunca baja a «Más» (tiene avisos).
     var OPS = [
-      { k: 'pendientes', g: 'Semana', fijo: true, h: L('ir-pendientes', '📌', 'Pendientes · banco de bloques' + (pend.length ? ' <span class="badge">' + pend.length + '</span>' : '')) },   // v0.44 · banco de pendientes (m-pend.js)
-      { k: 'reest', g: 'Semana', h: L('ir-reest', '🔀', 'Reestructurar · viaje, reorganizar, competi', 'reest-link') },
+      { k: 'reorg', g: 'Semana', fijo: true, h: L('ir-reorg', '🔀', 'Reorganizar semana' + (pend.length ? ' <span class="badge">' + pend.length + '</span>' : ''), 'reest-link') },   // v0.49 · UNA entrada: mover · pendientes · viaje · molestia · competi · extras
       { k: 'hoja', g: 'Semana', h: L('ir-hoja', '☰', 'Hoja de la semana · bloques') },
-      { k: 'reprogramar', g: 'Semana', h: L('ir-reprogramar', '↻', 'Reprogramar semana · recoloca lo automático desde hoy') },
-      { k: 'semanaManual', g: 'Semana', h: L('ir-manual', (manual ? '☑' : '☐'), 'Semana a mano (bloquea Cargar extras)' + (manual ? ' · activa' : '')) },
-      { k: 'molestia', g: 'Semana', h: L('ir-molestia', '🩹', 'Molestia · pasar bloques a pendientes') },
-      { k: 'extras', g: 'Semana', h: L('ir-extras', '⊕', 'Extras semana en curso') },
       { k: 'calendario', g: 'Semana', h: L('ir-calendario', '▦', 'Calendario de eventos') },
       { k: 'cobertura', g: 'Semana', h: L('ir-cobertura', '🧭', 'Ciclo y carencias · dosis · carrera') },
       { k: 'rendimiento', g: 'Rendimiento', h: L('ir-rendimiento', '📈', 'Rendimiento · indicadores, ritmos y Strava') },
@@ -46,7 +40,6 @@
       { k: 'aprendizaje', g: 'Rendimiento', h: L('ir-aprendizaje', '🧠', 'Aprendizaje · deathnote y lo aprendido') }]
       .concat(d.op ? [{ k: 'operacion', g: 'Rendimiento', h: L('ir-operacion', '🩺', 'Modo operación' + (d.op.activo ? ' · ' + esc(d.op.nombre || 'activo') : ' · apagado')) }] : [])
       .concat([
-      { k: 'competis', g: 'Competición', h: L('ir-competis', '🏆', 'Competis · España y Europa · seguimiento') },
       { k: 'gabi', g: '', fijo: gabiN > 0, h: seccion('s-gabi', 'Avisos de Gabi', htmlAvisosGabi(gabiL), gabiN ? String(gabiN) : '', '📣') },
       { k: 'avisos', g: '', h: seccion('s-avisos', 'Avisos de tests y competiciones', htmlAvisosEventos(d), '', '⏱') },
       { k: 'wods', g: '', h: seccion('s-wods', 'WODs de referencia y guardados', '<div id="wods-body"><div class="hint">Cargando…</div></div>', '', '★') },
@@ -100,27 +93,17 @@
       });
     });
     document.getElementById('logout').onclick = function () { S.vista = null; salir(); };
-    document.getElementById('ir-pendientes').onclick = function () { abrirBanco(); };
     document.getElementById('ir-cobertura').onclick = function () { S.vista = 'ciclo'; S.cobTab = 'ciclo'; render(); window.scrollTo({ top: 0 }); };
     document.getElementById('ir-calendario').onclick = function () { abrirCalendario(); };
     $app.querySelectorAll('[data-unidad]').forEach(function (b) { b.onclick = function () { guardar('rte-unidad', b.dataset.unidad); S._abrir = 's-unid'; render(); toast('Cargas en ' + b.dataset.unidad); }; });
-    document.getElementById('ir-reest').onclick = function () { S.vista = 'reest'; S.reest = {}; render(); window.scrollTo({ top: 0 }); };
     if (document.getElementById('ir-operacion')) document.getElementById('ir-operacion').onclick = function () { S.vista = 'operacion'; S.opv = null; render(); window.scrollTo({ top: 0 }); };
     document.getElementById('ir-aprendizaje').onclick = function () { S.vista = 'aprendizaje'; S.apr = null; render(); window.scrollTo({ top: 0 }); };
-    document.getElementById('ir-competis').onclick = function () { S.vista = 'competis'; S.competis = null; render(); window.scrollTo({ top: 0 }); };
     document.getElementById('ir-rendimiento').onclick = function () { S.vista = 'rendimiento'; S.rend = null; render(); window.scrollTo({ top: 0 }); };
     document.getElementById('ir-resumen').onclick = function () { S.vista = 'resumen'; S.res = null; render(); window.scrollTo({ top: 0 }); };
     document.getElementById('s-salud').addEventListener('toggle', function () { if (this.open) cargarSalud(); });
     document.getElementById('s-gabi').addEventListener('toggle', function () { if (this.open && !Array.isArray(S._gabi)) api({ action: 'avisos_gabi' }).then(ok).then(function (r) { S._gabi = r.avisos || []; S._abrir = 's-gabi'; render(); }).catch(function () {}); });
     document.getElementById('ir-hoja').onclick = function () { S.vista = 'hoja'; render(); window.scrollTo({ top: 0 }); };
-    // v0.31.2 · Menú › Reprogramar: el aviso «semana ya programada» remitía aquí pero el botón no existía
-    document.getElementById('ir-reprogramar').onclick = function () { if (!S.data) return; abrirPreviaExtras(S.data.semana, null, { reabrir: true, modo: 'semana' }); };
-    document.getElementById('ir-manual').onclick = function () {
-      if (!S.data) return; var b = this, on = !manual; b.disabled = true;
-      api({ action: 'semana_manual', lunes: S.data.semana, activa: on, ver: S.data.semana }).then(ok).then(function (r) { aplicarSemana(r.semana); S._abrir = null; render(); toast(on ? 'Semana a mano: extras bloqueados' : 'Semana a mano quitada'); }).catch(falloApi(b));
-    };
-    document.getElementById('ir-molestia').onclick = function () { if (S.data) abrirMolestia(); };
-    document.getElementById('ir-extras').onclick = function () { S.vista = 'extras'; S.extrasCurso = null; render(); window.scrollTo({ top: 0 }); };
+    document.getElementById('ir-reorg').onclick = function () { if (S.data) abrirReorg(); };   // v0.49 · sustituye a Reestructurar, Reprogramar, Semana a mano, Molestia, Extras, Pendientes y Competis
     document.getElementById('s-wods').addEventListener('toggle', function () { if (this.open) cargarWods(); });
     if (S._abrir === 's-wods') cargarWods();
     document.getElementById('s-desc').addEventListener('toggle', function () { if (this.open) cargarDescuentos(); });
@@ -172,6 +155,84 @@
         toast(r.movidos + ' bloques a pendientes');
       }).catch(falloApi(b));
     };
+  }
+
+  // =====================================================================
+  //  v0.49 · REORGANIZAR SEMANA: una sola entrada del menú con seis pasos. Cada paso conserva las ayudas de lo que antes eran entradas sueltas
+  //  (Reestructurar · Reprogramar · Semana a mano · Molestia · Extras · Pendientes · Competis). Las funciones de siempre siguen ahí como alias internos.
+  // =====================================================================
+  var REORG_TABS = [['mover', 'Mover'], ['pend', 'Pendientes'], ['viaje', 'Viaje'], ['molestia', 'Molestia'], ['competi', 'Competi'], ['extras', 'Extras']];
+  function abrirReorg(tab) {
+    cerrarHoja(); S.reest = null; S.vista = 'reorg';
+    S.reorg = { tab: tab || (S.reorg && S.reorg.tab) || 'mover' };
+    render(); window.scrollTo({ top: 0 });
+  }
+  /** Abre un modo del reestructurador directamente (Viaje, Competi, Lesión…), sin pasar por la lista de modos. */
+  function irReest(modo) { S.vista = 'reest'; S.reest = { modo: modo }; render(); window.scrollTo({ top: 0 }); }
+  function renderReorg() {
+    var d = S.data, T = S.reorg = S.reorg || { tab: 'mover' }, tab = T.tab || 'mover';
+    var manual = !!(d.conf && /^(s[ií]|true)$/i.test(String(d.conf.MANUAL || '')));
+    var op = function (id, ico, t, h, extra) {
+      return '<button class="ro-op" type="button" data-ro="' + id + '"><span class="set-ico">' + ico + '</span><span class="ro-t"><b>' + t + '</b>' + (h ? '<span class="hint">' + h + '</span>' : '') + '</span>' + (extra || '') + '<span class="go">›</span></button>';
+    };
+    var html = cabeceraVista('Reorganizar semana', 'Menú') + '<nav class="ro-tabs" aria-label="Paso">' + segHtml('ro-tabs', REORG_TABS, tab) + '</nav><div class="ro-body">';
+    if (tab === 'mover') {
+      html += '<div class="hint">Cambia de sitio lo que ya está programado. Nada se aplica sin tu OK.</div>' +
+        '<div class="ro-card"><label for="ro-dia">Intercambiar sesiones ⇄</label><div class="two"><select id="ro-dia">' + d.dias.map(function (x) { return '<option value="' + x.iso + '"' + (x.iso === (d.hoy >= d.semana && d.hoy <= sumarDias(d.semana, 6) ? d.hoy : d.semana) ? ' selected' : '') + '>' + etqDia(x.iso) + '</option>'; }).join('') + '</select>' +
+        '<button class="btn sm" type="button" data-ro="swap">⇄ Cambiar</button></div><div class="hint">Mañana, tarde o día entero con otro día.</div></div>' +
+        op('hoja', '↔', 'Mover un bloque', 'En la hoja de la semana · o «↔ Mover» en cada bloque') +
+        op('r-reorg', '🧩', 'Lo que no hice', 'Huecos y pendientes → sesión clásica o mega WOD') +
+        op('r-inc', '🔥', 'Incentivar estímulos', 'Lo reducible baja y lo liberado va a lo que eliges') +
+        '<div class="ro-card">' + bloqueDobles('ro-dob', d.conf && d.conf['DOBLES (mañanas libres)']) + '</div>';
+    } else if (tab === 'pend') {
+      html += '<div class="hint">Lo que cancelas o no haces con «Guardar en el banco» espera aquí; no se programa solo.</div>' +
+        op('banco', '📌', 'Banco de pendientes', 'Semana que viene · programar ahora · descartar', (d.pendientes || []).length ? '<span class="badge">' + (d.pendientes || []).length + '</span>' : '');
+    } else if (tab === 'viaje') {
+      html += '<div class="hint">Días fuera, material y si puedes correr.</div>' +
+        op('r-viaje', '✈️', 'Viaje', 'Lo que no se pueda hacer se compensa en casa o el domingo') +
+        op('r-metcon', '⚡', 'Trabajo metcon con tu material', 'La semana no se toca: solo añade 1–3 metcons');
+    } else if (tab === 'molestia') {
+      html += '<div class="hint">0–24 h la zona no se carga; Fabrik no se toca.</div>' +
+        op('molestia', '🩹', 'Pasar bloques a pendientes', 'Zona y fechas · los de Fabrik y clase no se mueven') +
+        op('r-lesion', '🧩', 'Adaptar la semana', 'Sustituciones de tu hoja de adaptaciones');
+    } else if (tab === 'competi') {
+      html += '<div class="hint">Una competi es RPE 10: llegar fresco (taper).</div>' +
+        op('r-competi', '🏆', 'Competi · taper', '24 h suaves · reorganiza antes (Fabrik primero) · decide después') +
+        op('competis', '📅', 'Seguimiento de competis', 'España y Europa');
+    } else {
+      html += '<div class="hint">' + (manual ? 'Semana a mano activa: «Cargar extras» está bloqueado.' : 'Carga o rellena los extras de la semana.') + '</div>' +
+        op('extras-cargar', '⊕', 'Cargar / rellenar extras', 'Programa lo que falta de la semana') +
+        op('extras-repro', '↻', 'Reprogramar desde hoy', 'Recoloca lo automático; lo tuyo (🔒) no se mueve') +
+        op('extras-ver', '☰', 'Extras de la semana', 'Qué dosis aporta cada uno') +
+        op('manual', manual ? '☑' : '☐', 'Semana a mano', manual ? 'Activa · pulsa para quitarla' : 'Bloquea «Cargar extras»');
+    }
+    html += '</div>';
+    if ((d.reest || []).length) html += '<h3 class="sec-t">Aplicadas esta semana</h3>' + d.reest.map(function (r) { return '<div class="xb reest"><div class="xb-h"><span class="tag">' + esc(r.modo) + '</span><b class="xb-t">' + esc(r.resumen) + '</b></div><button class="btn-ghost sm" type="button" data-rdes="' + esc(r.id) + '">Deshacer</button></div>'; }).join('');
+    $app.innerHTML = html;
+    document.getElementById('atras').onclick = function () { S.reorg = null; abrirAjustes(); };
+    enlazarSeg('ro-tabs', function (v) { T.tab = v; rteUso('ui:reorg_tab'); render(); });
+    if (tab === 'mover') cablearDobles('ro-dob', d.semana);
+    $app.querySelectorAll('[data-rdes]').forEach(function (b) { b.onclick = function () { if (!confirmar(b, '¿Deshacer? Pulsa otra vez')) return; b.disabled = true;
+      api({ action: 'reest_deshacer', id: b.dataset.rdes, lunes: d.semana }).then(ok).then(function (r) { aplicarSemana(r.semana); toast('Deshecha'); render(); }).catch(falloApi(b)); }; });
+    var modos = { 'r-reorg': 'Reorganización', 'r-inc': 'Incentivar', 'r-viaje': 'Viaje', 'r-metcon': 'Trabajo metcon', 'r-lesion': 'Lesión', 'r-competi': 'Competi' };
+    $app.querySelectorAll('[data-ro]').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.ro;
+        if (modos[k]) return irReest(modos[k]);
+        if (k === 'swap') return abrirIntercambio(document.getElementById('ro-dia').value);
+        if (k === 'hoja') { S.vista = 'hoja'; render(); window.scrollTo({ top: 0 }); return; }
+        if (k === 'banco') return abrirBanco();
+        if (k === 'molestia') return abrirMolestia();
+        if (k === 'competis') { S.vista = 'competis'; S.competis = null; render(); window.scrollTo({ top: 0 }); return; }
+        if (k === 'extras-cargar') return abrirPreviaExtras(d.semana, null, {});
+        if (k === 'extras-repro') return abrirPreviaExtras(d.semana, null, { reabrir: true, modo: 'semana' });
+        if (k === 'extras-ver') { S.vista = 'extras'; S.extrasCurso = null; render(); window.scrollTo({ top: 0 }); return; }
+        if (k === 'manual') {
+          var on = !manual; b.disabled = true;
+          api({ action: 'semana_manual', lunes: d.semana, activa: on, ver: d.semana }).then(ok).then(function (r) { aplicarSemana(r.semana); render(); toast(on ? 'Semana a mano: extras bloqueados' : 'Semana a mano quitada'); }).catch(falloApi(b));
+        }
+      };
+    });
   }
 
   /** Resumen rápido de lo registrado en la semana que se está viendo. */
@@ -848,7 +909,7 @@
   }
   function renderReest() {
     var d = S.data, R = S.reest = S.reest || {};
-    var html = cabeceraVista('Reestructurar', 'Menú');
+    var html = cabeceraVista('Reestructurar', 'Reorganizar');
     if (R.propuesta) return renderPropuestaReest(html);
     if (!R.modo) {
       html += '<div class="hint">Adapta la semana a lo que te ha surgido. Primero ves la propuesta junto al plan original; nada se aplica sin tu OK y se puede deshacer.</div>' +
@@ -862,7 +923,7 @@
       html += '<div class="avf">' + bloqueDobles('re-dob', d.conf && d.conf['DOBLES (mañanas libres)']) + '</div>';
       if ((d.reest || []).length) html += '<h3 class="sec-t">Aplicadas esta semana</h3>' + d.reest.map(function (r) { return '<div class="xb reest"><div class="xb-h"><span class="tag">' + esc(r.modo) + '</span><b class="xb-t">' + esc(r.resumen) + '</b></div><button class="btn-ghost sm" type="button" data-rdes="' + esc(r.id) + '">Deshacer</button></div>'; }).join('');
       $app.innerHTML = html;
-      document.getElementById('atras').onclick = function () { S.reest = null; abrirAjustes(); };
+      document.getElementById('atras').onclick = function () { S.reest = null; abrirReorg(); };
       cablearDobles('re-dob', d.semana);
       $app.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { R.modo = b.dataset.rm; render(); window.scrollTo({ top: 0 }); }; });
       $app.querySelectorAll('[data-rdes]').forEach(function (b) { b.onclick = function () { if (!confirmar(b, '¿Deshacer? Pulsa otra vez')) return; b.disabled = true;
@@ -972,8 +1033,8 @@
     }
     $app.innerHTML = html;
     enlazarChips($app);
-    document.getElementById('atras').onclick = function () { S.reest = null; abrirAjustes(); };
-    document.getElementById('rf-v').onclick = function () { S.reest = {}; render(); };
+    document.getElementById('atras').onclick = function () { S.reest = null; abrirReorg(); };
+    document.getElementById('rf-v').onclick = function () { S.reest = null; abrirReorg(); };
     var enviar = function (params) {
       var b = $app.querySelector('#rf [type=submit]'); b.disabled = true; b.textContent = 'Calculando…';
       api({ action: 'reest_proponer', modo: R.modo, lunes: d.semana, params: params }).then(ok).then(function (r) { R.params = params; R.propuesta = r.propuesta; R.ajustes = {}; render(); window.scrollTo({ top: 0 }); })
@@ -1098,7 +1159,7 @@
     html += '<button class="btn btn-primary" type="button" id="rp-ok">Aplicar la semana adaptada</button><button class="btn" type="button" id="rp-back">Cambiar respuestas</button><button class="btn-ghost" type="button" id="rp-no">Descartar</button>' +
       '<div class="hint">Después, en cada día cambiado puedes ver «Adaptada» u «Original (Fabrik + extras)». Se puede deshacer desde Reestructurar.</div>';
     $app.innerHTML = html;
-    document.getElementById('atras').onclick = function () { S.reest = null; abrirAjustes(); };
+    document.getElementById('atras').onclick = function () { S.reest = null; abrirReorg(); };
     $app.querySelectorAll('[name="rp-post"]').forEach(function (r) { r.onchange = function () { R.post = r.value === '' ? null : +r.value; }; });
     $app.querySelectorAll('.rp-sel').forEach(function (s) { s.onchange = function () { var v = s.value, k = +s.dataset.k; if (!v) delete R.ajustes[k]; else if (/^(pendiente|quitar|cancelar|pendiente25|pendiente_tal)$/.test(v)) R.ajustes[k] = { k: k, destino: v }; else { var x = v.split('|'); R.ajustes[k] = { k: k, iso: x[0], turno: x[1] }; } }; });
     if (P.pregunta) enlazarChips($app);

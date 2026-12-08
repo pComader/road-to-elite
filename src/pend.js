@@ -154,3 +154,71 @@
       pinta();
     }).catch(function (e) { abrirHoja(tit + '<div class="pos-act warn"><b>No se pudo cargar</b><span>' + esc(mensajeError(e.message)) + '</span></div>'); });
   }
+
+  // =====================================================================
+  //  v0.49 · NOTAS POR BLOQUE e «INTENCIÓN vs REALIDAD»
+  //   · nota (action nota_bloque → columna NOTA de APP · PLAN): se ve en azul dentro del bloque; guardado optimista (guardarFondo: reintenta y, sin red, a la cola).
+  //   · valoración (action nota_valorar → INTENCIÓN_VS_REAL y COMENTARIO_REAL de APP · REGISTRO): se pide cuando el bloque ya pasó o está registrado.
+  //   · Telemetría: solo cuenta que se usó la acción (UL_ACC); el texto de la nota nunca va a rte.uso.
+  // =====================================================================
+  function ntBloque(iso, id) {
+    var x = S.data && S.data.dias.filter(function (d) { return d.iso === iso; })[0];
+    var b = x && x.bloques.filter(function (y) { return (y.extra ? y.id : y.idPlan) === id; })[0];
+    return b ? { x: x, b: b } : null;
+  }
+  /** Pone la nota en la fila del plan y en el bloque ya montado (lo pintado manda hasta que el servidor confirme). */
+  function ntAplicar(id, texto) {
+    (S.data.plan || []).forEach(function (r) { if (r.ID === id) r.NOTA = texto; });
+    (S.data.dias || []).forEach(function (x) { (x.bloques || []).forEach(function (b) { if ((b.extra ? b.id : b.idPlan) === id) b.notaP = texto; }); });
+  }
+  function ntLimpia(t) { return String(t || '').replace(/\s+/g, ' ').trim().slice(0, 600); }
+  function abrirNota(ref) {
+    var o = ntBloque(ref.iso, ref.id), antes = o ? o.b.notaP || '' : '';
+    abrirHoja('<div class="row"><h2>Nota del bloque</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
+      '<div class="hint">' + esc(ref.t || '') + ' · ' + fechaCorta(ref.iso) + '</div>' +
+      '<form id="ntf" class="avf"><label for="nt-t">Tu intención: cómo afrontarlo, cómo partir las series…</label>' +
+      '<textarea id="nt-t" rows="4" maxlength="600" placeholder="Ej. 5 × 3 sin soltar la barra; tirar el 1.º set al 70 %">' + esc(antes) + '</textarea>' +
+      '<div class="hint">La verás en azul dentro del bloque. Cuando pase, te preguntaré cómo fue.</div>' +
+      '<div class="two-btn">' + (antes ? '<button class="btn" type="button" id="nt-q">Quitar nota</button>' : '') + '<button class="btn btn-primary" type="submit">Guardar</button></div></form>');
+    var t = document.getElementById('nt-t'); t.focus();
+    var guardarNota = function (texto) {
+      texto = ntLimpia(texto);
+      if (texto === antes) { cerrarHoja(); return; }
+      ntAplicar(ref.id, texto); cerrarHoja(); repintarDia(true);
+      toast(!texto ? 'Nota quitada' : navigator.onLine ? 'Nota guardada' : 'Nota guardada · se enviará al volver la conexión');
+      guardarFondo({ action: 'nota_plan', id: ref.id, nota: texto }, null, function () { ntAplicar(ref.id, antes); repintarDia(true); });
+    };
+    document.getElementById('ntf').onsubmit = function (ev) { ev.preventDefault(); guardarNota(t.value); };
+    var q = document.getElementById('nt-q'); if (q) q.onclick = function () { guardarNota(''); };
+  }
+  /** «¿Cómo fue respecto a tu intención?» 1–10 + comentario opcional. */
+  function abrirNotaValor(ref) {
+    var o = ntBloque(ref.iso, ref.id); if (!o) return;
+    var prev = valNota(ref.iso, ref.id) || {}, v = prev.v || 0, chips = '<div class="chips nt-chips" role="group" aria-label="De 1 a 10" id="nv-ch">';
+    for (var k = 1; k <= 10; k++) chips += '<button type="button" class="rpe-chip nt-chip' + (k === v ? ' on' : '') + '" data-nv="' + k + '" aria-pressed="' + (k === v) + '">' + k + '</button>';
+    chips += '</div>';
+    abrirHoja('<div class="row"><h2>Intención vs real</h2><button class="btn-ghost" data-close type="button">Más tarde</button></div>' +
+      '<div class="hint">' + esc(ref.t || o.b.titulo || '') + ' · ' + fechaCorta(ref.iso) + '</div>' +
+      '<div class="b-nota-t nt-eco"><span class="b-nota-l">Tu nota</span> ' + esc(o.b.notaP || '') + '</div>' +
+      '<form id="nvf" class="avf"><label>¿Cómo fue respecto a tu intención?</label><div class="hint">1 = nada que ver · 10 = exactamente lo planeado</div>' + chips +
+      '<label for="nv-c">Comentario (opcional)</label><textarea id="nv-c" rows="3" maxlength="600" placeholder="Qué cambió y por qué">' + esc(prev.c || '') + '</textarea>' +
+      '<button class="btn btn-primary" type="submit" id="nv-ok"' + (v ? '' : ' disabled') + '>Guardar</button></form>');
+    $scrim.querySelectorAll('[data-nv]').forEach(function (bt) { bt.onclick = function () {
+      v = +bt.dataset.nv;
+      $scrim.querySelectorAll('[data-nv]').forEach(function (y) { var on = y === bt; y.classList.toggle('on', on); y.setAttribute('aria-pressed', String(on)); });
+      document.getElementById('nv-ok').disabled = false;
+    }; });
+    document.getElementById('nvf').onsubmit = function (ev) {
+      ev.preventDefault(); if (!(v >= 1)) return;
+      var com = ntLimpia(val('nv-c')), clave = ref.iso + '|' + ref.id, nvAntes = (S._nv || {})[clave], r = registroDe(ref.iso, ref.id), rAntes = r ? { v: r['INTENCIÓN_VS_REAL'], c: r['COMENTARIO_REAL'] } : null;
+      S._nv = S._nv || {}; S._nv[clave] = { v: v, c: com };
+      if (r) { r['INTENCIÓN_VS_REAL'] = String(v); r['COMENTARIO_REAL'] = com; }
+      cerrarHoja(); repintarFila(ref.iso, ref.id);
+      toast(navigator.onLine ? 'Guardado: ' + v + '/10' : 'Guardado · se enviará al volver la conexión');
+      guardarFondo({ action: 'nota_valorar', id: ref.id, fecha: ref.iso, bloque: (o.b.extra ? 'EXTRA · ' : o.b.n + ': ') + o.b.titulo, valor: v, comentario: com }, null, function () {
+        if (nvAntes) S._nv[clave] = nvAntes; else delete S._nv[clave];
+        if (r && rAntes) { r['INTENCIÓN_VS_REAL'] = rAntes.v; r['COMENTARIO_REAL'] = rAntes.c; }
+        repintarFila(ref.iso, ref.id);
+      });
+    };
+  }
