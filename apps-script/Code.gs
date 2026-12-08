@@ -106,6 +106,7 @@ function accion_(a, body, user) {
       case 'videos':     return json_({ ok: true, videos: leerVideos_() });
       case 'cobertura':  return json_({ ok: true, cobertura: cobertura_(body.lunes) });   // v0.45 · ya no es «% cobertura»: ciclo y carencias + dosis + plan de carrera
       case 'ciclo':      return json_({ ok: true, ciclo: cobertura_(body.lunes) });
+      case 'evolucion':  return json_({ ok: true, evolucion: evolucionCiclos_(body.lunes) });   // v0.49 · línea de tiempo de ciclos por estímulo (38_evolucion_ciclos.gs)
       case 'dosis':      return json_({ ok: true, dosis: conMemo_(function () { return dosisVista_(body.lunes); }) });   // v0.39
       case 'foco':       return json_({ ok: true, foco: focoSemana_(body.lunes) });   // v0.41.2 · 1.ª opción del menú: carencias SS/S/A + objetivos 2027–2028 (26_foco.gs)
       case 'informe_semana': var infS = conMemo_(function () { return infInforme_(body.lunes); }); if (body.pintar) infPintarSeguro_(infS.lunes); return json_({ ok: true, informe: infS });   // v0.48 · SS / S de la semana (35_informe_semana.gs)
@@ -10131,7 +10132,7 @@ function semanaCacheada_(semana) {
   return res;
 }
 var SOLO_LECTURA_ = ['version', 'estimulos_cambio', 'inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
-  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco', 'ciclo'];
+  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco', 'ciclo', 'evolucion'];
 /** v0.41 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
 function calentarSemana_() {
   var h = +Utilities.formatDate(new Date(), CONFIG.ZONA || 'Europe/Madrid', 'H');
@@ -12258,9 +12259,9 @@ function pintarInicio_(lunes, opts) {
     fila(['']);
     // v0.41.2 · FOCO arriba del todo: carencias SS/S/A, objetivos 2027–2028 y cómo se atacan esta semana (lo mismo que la 1.ª opción del menú)
     fila(['FOCO · CARENCIAS Y OBJETIVOS 2027–2028 · cómo se atacan esta semana'], 'seccion');
-    var fFocoRes = fila([F && F.ss ? '% SS ' + Math.round(F.ss.prog * 100) + ' % programado · ' + Math.round(F.ss.hecho * 100) + ' % hecho (lo pasado sin registro cuenta como hecho) · S ' + Math.round(F.s * 100) + ' % · A ' + Math.round(F.a * 100) + ' %' +
+    var fFocoRes = fila([F ? 'Dosis real hecha en el ciclo, lo que toca esta semana, lo previsto y el avance a 2027 / 2028 (lo pasado sin registro cuenta como hecho)' +
       (F.metasCarrera.length ? '   ·   Carrera 2027: ' + F.metasCarrera.join(' · ') : '') : 'Dosis no disponible'], 'info');
-    fila(['Tier', 'Carencia', 'Hoy', 'RX 2027', 'Elite 2028', 'Cómo se ataca esta semana', 'Estado'], 'cab');
+    fila(['Tier', 'Carencia', 'Acumulado en el ciclo', 'Semana en curso', 'Próximas semanas', 'Avance a 2027 / 2028', 'Ciclo'], 'cab');
     var fFoco = [];
     if (!Fo.length) fila(['—', 'Rellena la pestaña ' + HOJAS.CARENCIAS]);
     Fo.forEach(function (x) { fFoco.push(fila(x.cel, x.resto ? 'sub' : x.ok ? 'ok' : 'falta')); });
@@ -12270,10 +12271,10 @@ function pintarInicio_(lunes, opts) {
     var Rd = F && F.radar ? F.radar : null, fRad = [], fRadGraf = 0;
     // v0.45 · Pablo 07/12: semana = solo lo PROGRAMADO; mes = lo que llevamos hecho en el mes (lo pasado sin registro cuenta como hecho)
     var Mi = F && F.mes;
-    fila(['RADAR DE CARENCIAS · semana: % de la dosis programada · mes' + (Mi ? ' (' + Mi.etiqueta + ', ' + String(Math.round(Mi.semanas * 10) / 10).replace('.', ',') + ' de ' + Mi.semanasMes + ' semanas)' : '') + ': % de la dosis hecha frente a la dosis semanal × semanas transcurridas'], 'seccion');
-    fila(['Tier', 'Carencia', 'Detalle', 'Semana · programado %', 'Mes · hecho %', 'Semana', 'Mes'], 'cab');
+    fila(['GRÁFICO DEL MES' + (Mi ? ' · ' + Mi.etiqueta + ' hasta el domingo ' + (Mi.domingo ? isoAFecha(Mi.domingo).slice(0, 5) : '') : '') + ' · capa 1: acumulado hecho · capa 2: hecho + lo ya programado de la semana que falta por hacer (sobre la dosis del mes hasta el domingo)'], 'seccion');
+    fila(['Tier', 'Carencia', 'Detalle', 'Acumulado hecho', 'Hecho + semana programada', 'Hecho', 'Con la semana'], 'cab');
     if (!Rd || !Rd.ejes.length) fila(['—', 'Sin dosis disponible: el radar se rellena con la dosis de la semana']);
-    else Rd.ejes.forEach(function (e) { fRad.push(fila([e.tier, e.corto, (FOCO_SEM_[e.sem] || '') + ' ' + e.n + (e.mesTxt ? '\nMes: ' + e.mesTxt : ''), e.prog, e.mes, '', ''], e.prog >= 100 ? 'ok' : 'falta')); });
+    else Rd.ejes.forEach(function (e) { fRad.push(fila([e.tier, e.corto, (FOCO_SEM_[e.sem] || '') + ' ' + e.n + (e.mesTxt ? '\nMes: ' + e.mesTxt : ''), e.mes, e.mesProg, '', ''], e.mesProg >= 100 ? 'ok' : 'falta')); });
     if (fRad.length >= 3 && focoRadarSoporta_()) { fRadGraf = filas.length + 1; for (k = 0; k < 18; k++) fila(['']); }
     fila(['']);
     fila(['1 · DÍA A DÍA'], 'seccion');
@@ -14235,6 +14236,134 @@ function focoDias_(fuentes) {
 }
 function focoNum_(v) { return String(Math.round(v * 10) / 10).replace('.', ','); }
 
+// ===================== v0.49 · FOCO SIN % NI CONTEO DE APARICIONES: 4 APARTADOS POR CARENCIA (Pablo, 08/12/2026) =====================
+/*
+ * La mejora se garantiza por dosis suficiente (intensidad-volumen y progresión), no por % ni por número de apariciones. Por carencia:
+ *   1 · Acumulado en el ciclo   → dosis real hecha en números (reps, m, kg, minutos) desde el inicio del ciclo S activo (o las últimas 3 semanas)
+ *   2 · Semana en curso         → qué toca (días, paso del ciclo) y su dosis programada / hecha
+ *   3 · Próximas semanas        → lo previsto por el ciclo y por el generador
+ *   4 · Avance a 2027 / 2028    → KPI actual frente al objetivo y tendencia
+ * Las cifras salen del CONTENIDO de los bloques del plan (Fabrik y extras) con el hecho por defecto de 32_hecho_implicito.gs y APP · REGISTRO.
+ * El catálogo de estímulos se lee por código (dsCatalogo_), sin nombres de carencia fijos: lo que se añada al catálogo aparece solo.
+ */
+function focoRe_(D) {
+  if (D.re) { try { return new RegExp(D.re); } catch (e) {} }
+  var m = { hspuEst: DS_RE_.hspu, hspuFat: DS_RE_.hspu, rmuTec: DS_RE_.rmu, rmuFat: DS_RE_.rmu, rmuComp: DS_RE_.rmuComp, duwb: /DOUBLE UNDER|\bDUS?\b|WALL ?BALL|THRUSTER/ };
+  return m[D.medida] || null;
+}
+/** Dosis que aporta UNA fila del plan a un componente, en números: { reps, m, kg (máx.), min }. f = fracción hecha (1 = programado entero). */
+function focoMedida_(D, r, f, H) {
+  var x = dsValorFila_(D, r); if (!(x.v > 0) || !(f > 0)) return null;
+  var o = { reps: 0, m: 0, kg: 0, min: 0 }, fab = dsEsFab_(r), mr = H && H.mr && H.mr[r.ID];
+  if (D.medida === 'z2' || D.medida === 'erg') { o.min = mr && f ? Math.min(mr, x.v * 1.5) : x.v * f; return o; }
+  var re = focoRe_(D), no = D.no ? new RegExp(D.no) : null;
+  var L = fab ? [norm(r['TÍTULO'] || '')].concat(fbLineasUtiles_(r.CONTENIDO)) : norm((r['TÍTULO'] || '') + '\n' + (r.CONTENIDO || '')).split('\n');
+  L = L.map(function (l) { return String(l || '').trim(); });
+  if (re) {
+    o.reps = dsReps_(L.filter(function (l) { return !/\d\s*M\b/.test(l); }), re, no).reps * f;   // las líneas en metros (farmer, carries) no son repeticiones
+    L.forEach(function (l) {
+      if (!re.test(l) || (no && no.test(l))) return;
+      var mult = (l.match(/^(\d+)\s*[X×]\s*\(/) || [])[1], xy = l.match(/(\d+)\s*[X×]\s*(\d+)\s*M\b/), un = l.match(/(?:^|[\s(+])(\d{2,4})\s*M\b/);
+      if (xy) o.m += (+xy[1]) * (+xy[2]) * f; else if (un) o.m += (+un[1]) * (mult ? +mult : 1) * f;
+      (l.match(/\d{2,3}(?:[.,]\d)?\s*KG/g) || []).forEach(function (k) { o.kg = Math.max(o.kg, parseFloat(k.replace(',', '.'))); });
+    });
+  }
+  if (!fab) o.min = (mr && f ? mr : dsNum_(r.MIN, 0)) * f;
+  return o;
+}
+function focoSumar_(a, b) { if (!b) return a; a.reps += b.reps; a.m += b.m; a.min += b.min; a.kg = Math.max(a.kg, b.kg); a.n++; return a; }
+function focoDosisTxt_(o) {
+  var p = [];
+  if (o.reps >= 0.5) p.push(focoNum_(Math.round(o.reps)) + ' reps');
+  if (o.m >= 1) p.push(focoNum_(Math.round(o.m)) + ' m');
+  if (o.kg > 0) p.push('carga máx. ' + focoNum_(o.kg) + ' kg');
+  if (o.min >= 1) p.push(Math.round(o.min) + '′');
+  return p.join(' · ');
+}
+/** Dosis por componente (de la carencia) en un rango de fechas. hecho = true: solo lo hecho (hiValor_); false: todo lo programado. */
+function focoDosisRango_(CAT, X, desde, hasta, hecho) {
+  var rows = dsFilas_(X.plan, desde, hasta);
+  return CAT.map(function (D) {
+    var A = { reps: 0, m: 0, kg: 0, min: 0, n: 0 };
+    rows.forEach(function (r) { var f = hecho ? hiValor_(r, X.H) : 1; if (f > 0) focoSumar_(A, focoMedida_(D, r, f, X.H)); });
+    return { D: D, A: A, txt: A.n ? focoDosisTxt_(A) : '' };
+  });
+}
+function focoCorta_(t, n) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trim() + '…' : t; }
+function focoF_(iso) { return iso ? isoAFecha(iso).slice(0, 5) : ''; }
+/** Tendencia de una marca (kg) en APP · MARCAS: la vigente frente a la anterior. */
+function focoTend_(nombre, filas) {
+  var q = ''; try { q = normMov_(nombre); } catch (e) {} if (!q) return '';
+  var L = (filas || []).filter(function (r) { return esRmKg_(r) && normMov_(r.MOVIMIENTO) === q; });
+  if (!L.length) L = (filas || []).filter(function (r) { return esRmKg_(r) && normMov_(r.MOVIMIENTO).indexOf(q) >= 0; });
+  L = L.map(function (r) { return { kg: esRmKg_(r), rg: rangoMarca_(r) }; }).sort(function (a, b) { return masNueva_(a.rg, b.rg) ? 1 : -1; });
+  if (!L.length) return '';
+  var u = L[L.length - 1], ant = L.slice(0, -1).filter(function (x) { return x.rg[1] && x.rg[1] < u.rg[1] && x.kg !== u.kg; }).pop() || L.slice(0, -1).pop();
+  if (!ant) return 'sin marca anterior para comparar';
+  var d = Math.round((u.kg - ant.kg) * 10) / 10;
+  return (d > 0 ? '↑ +' : d < 0 ? '↓ ' : '= ') + (d ? focoNum_(d) + ' kg' : 'sin cambio') + ' (' + focoNum_(ant.kg) + ' → ' + focoNum_(u.kg) + ' kg' + (u.rg[1] ? ', ' + focoF_(u.rg[1]) : '') + ')';
+}
+/** Los 4 apartados de una carencia. c = fila de APP · CARENCIAS (con hoy ya resuelto), mis = componentes de dosis de la semana, X = contexto compartido. */
+function focoApartados_(c, hoy, mis, dias, ciclo, X) {
+  var CAT = X.cat.filter(function (D) { return c.est.indexOf(D.est) >= 0; }), ids = CAT.map(function (D) { return D.id; });
+  var tocaIds = function (cods) { return (ccCompsDe_(cods, X.cat) || []).some(function (id) { return ids.indexOf(id) >= 0; }); };
+  // ciclo S activo de esta carencia (para el inicio de la ventana y el último cierre)
+  var fila = X.cs.filter(function (r) { return r.ESTADO === 'Activa' && celdaIso_(r.INICIO) && celdaIso_(r.INICIO) <= X.hoy && tocaIds(r['CÓDIGO']); })
+    .sort(function (a, b) { return celdaIso_(a.INICIO) < celdaIso_(b.INICIO) ? 1 : -1; })[0] || null;
+  var tope = sumarDias(X.lunes, -56), desde = fila ? celdaIso_(fila.INICIO) : sumarDias(lunesDe_(X.hoy), -14);
+  if (desde < tope) desde = tope;
+  // 1 · acumulado en el ciclo
+  var ac = focoDosisRango_(CAT, X, desde, X.hoy, true), lAc = ac.filter(function (z) { return z.txt; }).map(function (z) { return z.D.comp + ': ' + z.txt; });
+  var acum = { etq: fila ? 'ciclo S desde el ' + focoF_(desde) : 'últimas 3 semanas (desde el ' + focoF_(desde) + ')', lineas: lAc.length ? lAc : [CAT.length ? 'Aún sin dosis hecha con cifras' : 'Sin estímulo en el catálogo de dosis'] };
+  // 2 · semana en curso
+  var pg = focoDosisRango_(CAT, X, X.lunes, sumarDias(X.lunes, 6), false), hc = focoDosisRango_(CAT, X, X.lunes, sumarDias(X.lunes, 6), true), lSem = [];
+  pg.forEach(function (z, i) {
+    if (!z.A.n) return;
+    lSem.push(z.D.comp + ': ' + (z.txt ? 'programado ' + z.txt : 'programado') + (hc[i].txt ? ' · hecho ' + hc[i].txt : ''));
+  });
+  var P = (X.CC && X.CC.progresiones || []).filter(function (p) { return (p.comps || []).some(function (id) { return ids.indexOf(id) >= 0; }); })[0] || null;
+  if (P && P.estaSemana && P.estaSemana.que) lSem.unshift('Toca ' + (P.estaSemana.paso ? '(' + P.estaSemana.paso + ') ' : '') + focoCorta_(P.estaSemana.que, 150));
+  else if (ciclo) lSem.unshift(ciclo);
+  if (dias.length) lSem.push('Días: ' + dias.join(', '));
+  if (!lSem.length) lSem.push(CAT.length ? 'Sin dosis programada todavía' : 'Sin estímulo en el catálogo de dosis');
+  var falta = mis.filter(function (x) { return x.pProg < 1; }).map(function (x) { return x.comp + ' — ' + focoCorta_(x.intens, 90); });
+  // 3 · próximas semanas
+  var prox = [];
+  if (P) {
+    if (P.quedan) prox.push('Ciclo: ' + focoCorta_(P.quedanTxt, 140));
+    if (fila && P.semana && P.semana < P.total) { var sg = String(fila['SEMANA ' + (P.semana + 1)] || '').trim(); if (sg) prox.push('Sube: ' + focoCorta_(sg, 150)); }
+    if (P.despues) prox.push(focoCorta_(P.despues, 170));
+  }
+  [1, 2].forEach(function (w) {
+    var l = sumarDias(X.lunes, 7 * w), z = focoDosisRango_(CAT, X, l, sumarDias(l, 6), false).filter(function (q) { return q.A.n; });
+    if (z.length) prox.push('Semana del ' + focoF_(l) + ': ' + z.map(function (q) { return q.txt || 'programado'; }).join(' · '));
+  });
+  if (!prox.length) {
+    var pv = []; ((X.CC && X.CC.tiers) || []).forEach(function (T) { T.sinCubrir.forEach(function (x) { if (ids.indexOf(x.id) >= 0 && pv.indexOf(x.prevista) < 0) pv.push(x.prevista); }); });
+    prox = pv.length ? pv.map(function (t) { return focoCorta_(t, 170); }) : [CAT.length ? 'Por prioridad en el próximo «Cargar extras»' : '—'];
+  }
+  // 4 · avance a 2027 / 2028
+  var o27 = c.o27, o28 = c.o28, num = [];
+  CAT.forEach(function (D) {
+    var ob = DS_OBJETIVOS_[D.id]; if (!ob || (!ob.mov && !ob.cfg)) return;
+    var act = ob.mov ? (function () { try { return rmVigente_(ob.mov, X.vig); } catch (e) { return 0; } })() : dsNum_((X.cfg || {})[ob.cfg], 0);
+    num.push({ comp: D.comp, act: act, o27: ob.o27, o28: ob.o28, menor: !!ob.menor, ud: ob.mov ? 'kg' : (ob.menor ? 's' : 'm') });
+  });
+  if (!o27 && num.length) o27 = num.map(function (n) { return n.o27 + ' ' + n.ud; }).join(' · ');
+  if (!o28 && num.length) o28 = num.map(function (n) { return n.o28 + ' ' + n.ud; }).join(' · ');
+  var av = [];
+  av.push('Hoy: ' + (hoy || (num.length && num[0].act ? focoNum_(num[0].act) + ' ' + num[0].ud : 'sin dato (rellénalo en APP · CARENCIAS / MARCAS)')));
+  av.push('2027: ' + (o27 || '—') + ' · 2028: ' + (o28 || '—'));
+  num.forEach(function (n) { if (!n.act) return; var d = n.menor ? n.act - n.o27 : n.o27 - n.act; av.push(n.comp + ': ' + (d > 0 ? 'faltan ' + focoNum_(d) + ' ' + n.ud + ' para 2027' : 'objetivo 2027 alcanzado')); });
+  var tend = c.marca ? focoTend_(c.marca, X.marcas) : '';
+  var cerr = X.cs.filter(function (r) { return /^Completada$/i.test(String(r.ESTADO || '').trim()) && tocaIds(r['CÓDIGO']); }).sort(function (a, b) { return celdaIso_(a.INICIO) < celdaIso_(b.INICIO) ? -1 : 1; }), uc = cerr[cerr.length - 1];
+  if (tend) av.push('Tendencia: ' + tend);
+  if (uc && String(uc['RESULTADO KPI'] || '').trim()) av.push('Último ciclo (' + focoF_(celdaIso_(uc.INICIO)) + '): ' + focoCorta_(uc['RESULTADO KPI'], 120));
+  else if (fila && String(fila['KPI DE CIERRE'] || '').trim()) av.push('KPI de cierre del ciclo: ' + focoCorta_(fila['KPI DE CIERRE'], 140));
+  if (!tend && !uc && !(fila && fila['KPI DE CIERRE'])) av.push('Tendencia: sin histórico todavía');
+  return { ap: { acum: acum, sem: { lineas: lSem }, prox: { lineas: prox }, av: { lineas: av } }, falta: falta };
+}
+
 /**
  * Foco de la semana: { lunes, ss: {prog, hecho}, tiers: [{ tier, titulo, items: [...] }], sinAtacar: {S: [...], A: [...]}, pendientes: [...] }.
  * item = { tier, carencia, hoy, o27, o28, atacada, pct, hecho, semaforo, dias: [...], como: [...], ciclo }.
@@ -14255,7 +14384,12 @@ function focoSemana_(lunes) {
     var vig = {}; try { vig = marcasVigentes_(listar_(HOJAS.MARCAS)); } catch (e) {}
     var ciclos = []; try { ciclos = csFilas_(true).filter(function (r) { return r.ESTADO === 'Activa' && celdaIso_(r.INICIO) <= lunes && celdaIso_(r['SE COMPLETA']) >= lunes; }); } catch (e) {}
     var cfg = {}; try { cfg = leerConfig_(); } catch (e) {}
-    var MES = null; try { MES = dsMesComp_(lunes); } catch (eM) { Logger.log('Radar mes: ' + eM); }   // v0.45 · acumulado del mes (vista «Mes» del radar)
+    var X = { lunes: lunes, hoy: hoyIso_(), plan: [], H: null, cat: [], cs: [], marcas: [], CC: null, vig: vig, cfg: cfg };
+    try { X.plan = listar_(HOJAS.PLAN); X.H = hiMapa_(listar_(HOJAS.REGISTRO)); X.cat = dsCatalogo_(); } catch (eX) { Logger.log('Foco · plan: ' + eX); X.H = X.H || hiMapa_([]); }
+    try { X.cs = csFilas_(true); } catch (eC) {}
+    try { X.marcas = listar_(HOJAS.MARCAS); } catch (eM2) {}
+    try { X.CC = cicloCarencias_(lunes); } catch (eCC) { Logger.log('Foco · ciclo y carencias: ' + eCC); }
+    var MES = null; try { MES = dsMesComp_(lunes, X.plan, null); } catch (eM) { Logger.log('Radar mes: ' + eM); }   // v0.45 · acumulado del mes (vista «Mes» del radar)
     var items = focoCarencias_().map(function (c) {
       var mis = comps.filter(function (x) { return c.est.indexOf(x.est) >= 0; });
       var misMes = MES ? MES.comps.filter(function (x) { return c.est.indexOf(x.est) >= 0; }) : [];
@@ -14264,39 +14398,38 @@ function focoSemana_(lunes) {
       if (c.marca) { var kg = 0; try { kg = rmVigente_(c.marca, vig); } catch (e) {} if (kg) hoy = kg + ' kg' + (hoy && !/^\d/.test(hoy) ? ' · ' + hoy : ''); }
       var media = function (k) { return mis.length ? mis.reduce(function (a, x) { return a + x[k]; }, 0) / mis.length : 0; };
       var sem = !mis.length ? '' : mis.some(function (x) { return x.semaforo === 'rojo'; }) ? 'rojo' : mis.every(function (x) { return x.semaforo === 'verde'; }) ? 'verde' : 'ambar';
-      var como = mis.filter(function (x) { return x.prog > 0; }).map(function (x) { return x.comp + ' ' + focoNum_(x.prog) + '/' + focoNum_(x.min) + ' ' + x.ud + (x.per === 'Mes' ? ' (mes)' : ''); });
-      var falta = mis.filter(function (x) { return x.pProg < 1; }).map(function (x) { return x.comp + ' (' + focoNum_(x.prog) + '/' + focoNum_(x.min) + ' ' + x.ud + ')'; });
       var dias = []; mis.forEach(function (x) { focoDias_(x.fuentes).forEach(function (d) { if (dias.indexOf(d) < 0) dias.push(d); }); });
       var ciclo = '';
       if (cic) { var n = parseInt(cic.SEMANAS, 10) || 3, w = Math.round((Date.parse(lunes) - Date.parse(celdaIso_(cic.INICIO))) / 6048e5) + 1; ciclo = 'Ciclo S · semana ' + Math.min(w, n) + ' de ' + n + (cic.VARIABLE ? ' · sube: ' + cic.VARIABLE : ''); }
-      var mes = misMes.length ? misMes.reduce(function (a, x) { return a + x.p; }, 0) / misMes.length : 0;
-      return { tier: c.tier, carencia: c.carencia, corto: c.corto || '', orden: c.orden, hoy: hoy, o27: c.o27, o28: c.o28, atacada: como.length > 0 || !!cic, pct: media('pProg'), hecho: media('pHecho'), mes: mes,
-        mesDetalle: misMes.map(function (x) { return x.comp + ' ' + focoNum_(x.hecho) + '/' + focoNum_(x.objetivo) + ' ' + x.ud; }),
-        semaforo: sem, dias: dias, como: como, falta: falta, ciclo: ciclo, sinDosis: !mis.length };
+      var A = focoApartados_(c, hoy, mis, dias, ciclo, X);
+      var como = A.ap.sem.lineas.filter(function (l) { return /programado/.test(l); });
+      var mes = misMes.length ? misMes.reduce(function (a, x) { return a + x.pm; }, 0) / misMes.length : 0, mesProg = misMes.length ? misMes.reduce(function (a, x) { return a + x.pmProg; }, 0) / misMes.length : 0;
+      return { tier: c.tier, carencia: c.carencia, corto: c.corto || '', orden: c.orden, hoy: hoy, o27: c.o27, o28: c.o28, atacada: como.length > 0 || !!cic, pct: media('pProg'), hecho: media('pHecho'), mes: mes, mesProg: mesProg,
+        mesDetalle: misMes.map(function (x) { return x.comp + ': hecho ' + focoNum_(x.hecho) + (x.pend ? ' + programado ' + focoNum_(x.pend) : '') + ' de ' + focoNum_(x.objDom) + ' ' + x.ud; }),
+        semaforo: sem, dias: dias, como: como, falta: A.falta, ciclo: ciclo, sinDosis: !mis.length, ap: A.ap };
     });
     var tiers = ['SS', 'S', 'A'].map(function (t) {
       var L = items.filter(function (x) { return x.tier === t; });
-      return { tier: t, titulo: FOCO_TIER_[t], items: t === 'SS' ? L : L.filter(function (x) { return x.atacada; }), resto: t === 'SS' ? [] : L.filter(function (x) { return !x.atacada; }).map(function (x) { return x.carencia; }) };
+      return { tier: t, titulo: FOCO_TIER_[t], items: t === 'A' ? L.filter(function (x) { return x.atacada; }) : L, resto: t === 'A' ? L.filter(function (x) { return !x.atacada; }).map(function (x) { return x.carencia; }) : [] };
     });
     // lo que falta para cerrar la dosis: SS primero (antes «Objetivos de la semana»)
     var pend = items.filter(function (x) { return x.tier !== 'A' && x.falta.length; }).sort(function (a, b) { return inicioRangoTier_(b.tier) - inicioRangoTier_(a.tier) || a.pct - b.pct; })
-      .slice(0, 3).map(function (x) { return x.tier + ' · ' + x.carencia + ': ' + x.falta.join(', '); });
+      .slice(0, 3).map(function (x) { return x.tier + ' · ' + x.carencia + ': ' + x.falta.join(' · '); });
     var metas = [];
     if (cfg.objetivo_2km) metas.push('2 km < ' + cfg.objetivo_2km); if (cfg.objetivo_10km) metas.push('10 km < ' + cfg.objetivo_10km); if (cfg.objetivo_hyrox_pro) metas.push('HYROX Pro ≤ ' + cfg.objetivo_hyrox_pro);
     return { lunes: lunes, ss: D ? { prog: D.ss.prog, hecho: D.ss.hecho } : null, s: D ? D.s.prog : null, a: D ? D.a.prog : null, tiers: tiers, pendientes: pend, metasCarrera: metas,
       radar: focoRadar_(items), editable: HOJAS.CARENCIAS,
-      mes: MES ? { etiqueta: MES.etiqueta, desde: MES.desde, hasta: MES.hasta, semanas: MES.semanas, semanasMes: MES.semanasMes, hasta_dia: MES.tope } : null };
+      mes: MES ? { etiqueta: MES.etiqueta, desde: MES.desde, hasta: MES.hasta, semanas: MES.semanas, semanasMes: MES.semanasMes, hasta_dia: MES.tope, domingo: MES.domingo } : null };
   });
 }
 
-/** Filas del bloque FOCO para INICIO (7 columnas): Tier · Carencia · Hoy · RX 2027 · Elite 2028 · Esta semana · Estado. */
+/** Filas del bloque FOCO para INICIO (7 columnas, sin %): Tier · Carencia · Acumulado en el ciclo · Semana en curso · Próximas semanas · Avance a 2027/2028 · Ciclo. */
 function focoInicioFilas_(F) {
-  var out = [];
+  var out = [], L = function (a, n) { return (a || []).slice(0, n || 4).join('\n'); };
   F.tiers.forEach(function (T) {
     T.items.forEach(function (x) {
-      var semana = [x.como.length ? x.como.join(' · ') : (x.sinDosis ? 'sin estímulo en el catálogo de dosis' : 'sin dosis programada'), x.ciclo, x.dias.length ? 'Días: ' + x.dias.join(', ') : ''].filter(Boolean).join('\n');
-      var estado = x.sinDosis ? '—' : (FOCO_SEM_[x.semaforo] || '') + ' ' + Math.round(x.pct * 100) + ' % · hecho ' + Math.round(x.hecho * 100) + ' %';
-      out.push({ cel: [x.tier, x.carencia, x.hoy || '—', x.o27 || '—', x.o28 || '—', semana, estado], ok: x.pct >= 1, tier: x.tier });
+      var ap = x.ap || { acum: { lineas: [] }, sem: { lineas: [] }, prox: { lineas: [] }, av: { lineas: [] } };
+      out.push({ cel: [x.tier, x.carencia, (ap.acum.etq ? ap.acum.etq + '\n' : '') + L(ap.acum.lineas, 3), L(ap.sem.lineas, 4), L(ap.prox.lineas, 3), L(ap.av.lineas, 5), x.ciclo || '—'], ok: x.semaforo === 'verde', tier: x.tier });
     });
     if (T.resto.length) out.push({ cel: [T.tier, 'No se atacan esta semana', T.resto.join(' · '), '', '', '', ''], resto: true, tier: T.tier });
   });
@@ -14324,21 +14457,21 @@ function focoRadar_(items, max) {
   var A = pri('A').sort(function (a, b) { return (b.atacada ? 1 : 0) - (a.atacada ? 1 : 0) || (a.orden || 0) - (b.orden || 0); });
   var todos = pri('SS').concat(pri('S'), A), usados = todos.slice(0, max);
   return { max: max, omitidas: Math.max(0, todos.length - usados.length), sinMedir: (items || []).length - conDosis.length,
-    ejes: usados.map(function (x) { return { tier: x.tier, n: x.carencia, corto: focoCorto_(x.carencia, x.corto), prog: por(x.pct), hecho: por(x.hecho), mes: por(x.mes), mesTxt: (x.mesDetalle || []).join(' · '), sem: x.semaforo || '' }; }) };
+    ejes: usados.map(function (x) { return { tier: x.tier, n: x.carencia, corto: focoCorto_(x.carencia, x.corto), prog: por(x.pct), hecho: por(x.hecho), mes: por(x.mes), mesProg: por(x.mesProg), mesTxt: (x.mesDetalle || []).join(' · '), semTxt: ((x.ap && x.ap.sem && x.ap.sem.lineas) || []).filter(function (l) { return /programado/.test(l); }).join(' · '), sem: x.semaforo || '', dosis: ((x.ap && x.ap.acum && x.ap.acum.lineas) || []).join(' · ') }; }) };
 }
 
 /** ¿Tiene Apps Script el gráfico de radar? (Charts.ChartType.RADAR no figura en todas las versiones: si falta, INICIO pinta la tabla con barras.) */
 function focoRadarSoporta_() { try { return typeof Charts !== 'undefined' && !!Charts.ChartType && !!Charts.ChartType.RADAR; } catch (e) { return false; } }
-/** INICIO: barras (SPARKLINE) con el % programado y hecho de cada fila y, si se puede, el gráfico de radar nativo sobre los datos (B = nombre, D = programado, E = hecho). */
+/** INICIO: barras (SPARKLINE) y, si se puede, el gráfico de radar nativo sobre los datos (B = nombre, D = acumulado hecho del mes, E = hecho + lo ya programado de la semana que falta por hacer). */
 function focoRadarPintar_(sh, filas, filaGraf) {
   var n = filas.length, r0 = filas[0];
   var barra = function (celda, color) { return '=SPARKLINE(' + celda + ',{"charttype","bar";"max",100;"min",0;"color1","' + color + '"})'; };
-  filas.forEach(function (r) { sh.getRange(r, 6).setFormula(barra('D' + r, '#ff7a1a')); sh.getRange(r, 7).setFormula(barra('E' + r, '#3fb950')); });
+  filas.forEach(function (r) { sh.getRange(r, 6).setFormula(barra('D' + r, '#3fb950')); sh.getRange(r, 7).setFormula(barra('E' + r, '#ff7a1a')); });
   try { sh.getRange(r0, 4, n, 2).setNumberFormat('0" %"').setHorizontalAlignment('center'); } catch (e) {}
   try { sh.getCharts().forEach(function (c) { sh.removeChart(c); }); } catch (e) {}
   if (!filaGraf || !focoRadarSoporta_()) return 'tabla';
   var ch = sh.newChart().setChartType(Charts.ChartType.RADAR).addRange(sh.getRange(r0, 2, n, 1)).addRange(sh.getRange(r0, 4, n, 2))
-    .setOption('title', 'Carencias · semana: % de dosis programada (naranja) · mes: % de dosis hecha hasta ayer (verde)').setOption('colors', ['#ff7a1a', '#3fb950']).setOption('legend', { position: 'bottom' })
+    .setOption('title', 'Mes · acumulado hecho (verde) y semana ya programada por hacer (naranja, suma sobre lo hecho)').setOption('colors', ['#3fb950', '#ff7a1a']).setOption('legend', { position: 'bottom' })
     .setOption('width', 560).setOption('height', 380).setPosition(filaGraf, 1, 0, 0).build();
   sh.insertChart(ch);
   return 'radar';
@@ -15321,29 +15454,39 @@ function hiHechosIds_(plan, reg) {
  */
 
 // ---------- 1 · acumulado del mes ----------
+/**
+ * v0.49 · dos capas por componente (misma escala = dosis del mes hasta el domingo de la semana vista):
+ *   hecho  = acumulado hecho del mes (registro o, sin registro, lo programado de los días pasados) → pm
+ *   pend   = lo YA PROGRAMADO de la semana vista que aún no está hecho → pmProg = (hecho + pend) / dosis del mes hasta el domingo
+ * (p / objetivo siguen siendo «hecho frente a la dosis hasta ayer».)
+ */
 function dsMesComp_(lunes, plan, reg) {
   lunes = lunesDe_(lunes || hoyIso_()); plan = plan || listar_(HOJAS.PLAN); reg = reg || listar_(HOJAS.REGISTRO);
   var per = periodoMes_(lunes), hoy = hoyIso_(), cat = dsCatalogo_();
   var tope = sumarDias(hoy, -1); if (tope > per.hasta) tope = per.hasta;
   var diasMes = Math.round((Date.parse(per.hasta) - Date.parse(per.desde)) / 864e5) + 1;
   var dias = tope < per.desde ? 0 : Math.round((Date.parse(tope) - Date.parse(per.desde)) / 864e5) + 1;
+  var domingo = sumarDias(lunes, 6); if (domingo > per.hasta) domingo = per.hasta;
+  var diasDom = Math.max(0, Math.round((Date.parse(domingo) - Date.parse(per.desde)) / 864e5) + 1);
   var acc = {}, orden = [];
-  cat.forEach(function (D) { acc[D.id] = { c: null, hecho: 0, objetivo: 0 }; orden.push(D.id); });
-  for (var l = lunesDe_(per.desde); dias > 0 && l <= tope; l = sumarDias(l, 7)) {
-    var fr = Math.max(0, Math.min(7, Math.round((Date.parse(tope) - Date.parse(l)) / 864e5) + 1)) / 7;
+  cat.forEach(function (D) { acc[D.id] = { c: null, hecho: 0, objetivo: 0, objDom: 0, pend: 0 }; orden.push(D.id); });
+  for (var l = lunesDe_(per.desde); l <= lunes; l = sumarDias(l, 7)) {
+    var fr = dias > 0 && l <= tope ? Math.max(0, Math.min(7, Math.round((Date.parse(tope) - Date.parse(l)) / 864e5) + 1)) / 7 : 0;
     dsCobertura_(l, plan, reg, { cat: cat }).forEach(function (c) {
-      var a = acc[c.id] || (acc[c.id] = { c: null, hecho: 0, objetivo: 0 }); a.c = c;
-      if (c.per === 'Mes') a.hecho = c.hecho;           // la semana trae ya todo el mes hasta su domingo
-      else { a.hecho += c.hecho; a.objetivo += c.min * fr; }
+      var a = acc[c.id] || (acc[c.id] = { c: null, hecho: 0, objetivo: 0, objDom: 0, pend: 0 }); a.c = c;
+      if (c.per === 'Mes') { if (fr > 0 || l === lunes) a.hecho = c.hecho; }           // la semana trae ya todo el mes hasta su domingo
+      else { if (fr > 0) { a.hecho += c.hecho; a.objetivo += c.min * fr; } a.objDom += c.min; }
+      if (l === lunes) a.pend = Math.max(0, c.prog - c.hecho);
     });
   }
   var r2 = function (v) { return Math.round(v * 100) / 100; };
   var comps = orden.map(function (id) {
     var a = acc[id], c = a.c, D = cat.filter(function (x) { return x.id === id; })[0]; if (!D) return null;
-    var objetivo = D.per === 'Mes' ? D.min * dias / diasMes : a.objetivo;
-    return { id: id, tier: D.tier, est: D.est, comp: D.comp, ud: D.ud, per: D.per, hecho: r2(a.hecho), objetivo: r2(objetivo), p: objetivo > 0 ? Math.min(1, a.hecho / objetivo) : 0 };
+    var objetivo = D.per === 'Mes' ? D.min * dias / diasMes : a.objetivo, objDom = D.per === 'Mes' ? D.min * diasDom / diasMes : a.objDom;
+    return { id: id, tier: D.tier, est: D.est, comp: D.comp, ud: D.ud, per: D.per, hecho: r2(a.hecho), objetivo: r2(objetivo), p: objetivo > 0 ? Math.min(1, a.hecho / objetivo) : 0,
+      objDom: r2(objDom), pend: r2(a.pend), pm: objDom > 0 ? Math.min(1, a.hecho / objDom) : 0, pmProg: objDom > 0 ? Math.min(1, (a.hecho + a.pend) / objDom) : 0 };
   }).filter(Boolean);
-  return { etiqueta: per.etiqueta, desde: per.desde, hasta: per.hasta, tope: tope, dias: dias, semanas: Math.round(dias / 7 * 10) / 10, semanasMes: Math.round(diasMes / 7), comps: comps };
+  return { etiqueta: per.etiqueta, desde: per.desde, hasta: per.hasta, tope: tope, dias: dias, semanas: Math.round(dias / 7 * 10) / 10, semanasMes: Math.round(diasMes / 7), domingo: domingo, comps: comps };
 }
 
 // ---------- 2 · ciclo y carencias ----------
@@ -15479,7 +15622,7 @@ function cicloCarencias_(lunes) {
       return { tier: t, titulo: FOCO_TIER_[t] || t, fabrik: fabrik, extras: extras, sinCubrir: sin };
     });
     var fase = '', op = ''; try { fase = inicioFaseCiclo_(lunes); } catch (e) {} try { op = inicioFaseOp_(lunes); } catch (e) {}
-    return { lunes: lunes, hoy: hoy, fase: fase, op: op, progresiones: prog, candidatos: cand.slice(0, 4).map(function (c) { return c.txt; }), tiers: tiers };
+    return { lunes: lunes, hoy: hoy, fase: fase, op: op, progresiones: prog, candidatos: cand.slice(0, 4).map(function (c) { return c.txt; }), candidatosDet: cand.map(function (c) { return { id: c.id, nombre: c.nombre, txt: c.txt, kpi: c.kpi, variable: c.variable, fabCubre: !!c.fabCubre }; }), tiers: tiers };
   });
 }
 // ===================== v0.45 · RELACIÓN «Training Coverage» (pestaña carrera) ↔ APP · CARRERA (Pablo, 07/12/2026) =====================
@@ -16461,4 +16604,79 @@ function usoSemanal() {
   usoOcultar_(sh);
   Logger.log('OK · usoSemanal · sin uso: ' + t.sinUso.slice(0, 120));
   return t;
+}
+// ===================== v0.49 · EVOLUCIÓN DE CICLOS (Pablo, 08/12/2026) =====================
+/*
+ * Vista por estímulo, en línea de tiempo y compacta:
+ *   · ciclos PASADOS: fechas, pasos S1–S3 (con lo hecho), KPI de cierre y resultado;
+ *   · ciclo ACTUAL: semana k de n y qué toca;
+ *   · ciclos PREVISTOS: por la fórmula de prioridad que ya usa el generador (dsPrioridad_ vía cicloCarencias_: distancia al objetivo × tier ×
+ *     días sin estímulo × feedback), con la semana desde la que podrían abrirse.
+ * Fuentes: MOTOR · CICLOS S (ciclos S), MOTOR · FUERZA BASE (progresiones de fuerza) y el bloque M73 de la cadena pie-cadera.
+ * Los estímulos se leen por código del catálogo (CICLOS_S_ / MOTOR · DOSIS): lo que se añada al catálogo aparece solo.
+ * Repo público: sin datos personales; todo sale del Sheet y del libro Motor.
+ */
+function evFecha_(iso) { return iso ? isoAFecha(iso).slice(0, 5) : ''; }
+function evCorto_(t, n) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trim() + '…' : t; }
+/** Un ciclo de una fila (CICLOS S o FUERZA BASE) como entrada de la línea de tiempo. */
+function evCiclo_(row, tipo, porId, H, hoy) {
+  var n = Math.max(1, parseInt(row.SEMANAS, 10) || 3), pasos = [], ini = celdaIso_(row.INICIO), fin = celdaIso_(row['SE COMPLETA']) || (ini ? sumarDias(ini, 7 * n - 1) : '');
+  for (var k = 0; k < n; k++) { var p = ccPaso_(row['S' + (k + 1)], k, row, porId, H, hoy); pasos.push({ k: 'S' + (k + 1), semana: p.lunes ? evFecha_(p.lunes) : '', que: evCorto_(row['SEMANA ' + (k + 1)] || row['S' + (k + 1)], 110), hecho: p.hecho, espera: p.espera }); }
+  var res = String(row['RESULTADO KPI'] || '').trim();
+  if (!res && tipo === 'Fuerza base') res = [row['RPE REALIZACIÓN'] ? 'RPE ' + row['RPE REALIZACIÓN'] : '', row['AJUSTE SIGUIENTE'] || ''].filter(Boolean).join(' · ');
+  return { tipo: tipo, inicio: ini, fin: fin, semanas: n, estado: String(row.ESTADO || '').trim(), pasos: pasos, variable: evCorto_(row.VARIABLE || (row.CICLO ? 'ciclo ' + row.CICLO : ''), 90),
+    kpi: evCorto_(row['KPI DE CIERRE'] || (row['RM BASE (kg)'] ? 'RM base ' + row['RM BASE (kg)'] + ' kg' : ''), 140), resultado: evCorto_(res, 140), motivo: evCorto_(row.MOTIVO, 100) };
+}
+/**
+ * { lunes, estimulos: [{ codigo, nombre, tier, tipo, pasados: [...], actual: {...} | null, proximo: {...} | null }], huecos }
+ * actual = { semana, total, paso, que, variable, kpi, quedan, inicio, fin }; proximo = { puesto, txt, desde, kpi, variable }.
+ */
+function evolucionCiclos_(lunes) {
+  lunes = lunesDe_(lunes || hoyIso_());
+  return conMemo_(function () {
+    var plan = listar_(HOJAS.PLAN), reg = listar_(HOJAS.REGISTRO), hoy = hoyIso_(), H = hiMapa_(reg), cat = dsCatalogo_(), porId = {};
+    plan.forEach(function (r) { porId[r.ID] = r; });
+    var CC = cicloCarencias_(lunes), catPor = {}; cat.forEach(function (D) { catPor[D.id] = D; });
+    var ents = {}, orden = [];
+    var ent = function (cod, nombre, tipo) {
+      cod = String(cod || nombre || '').trim();
+      if (!ents[cod]) { ents[cod] = { codigo: cod, nombre: nombre || cod, tier: '', tipo: tipo, pasados: [], actual: null, proximo: null }; orden.push(cod); }
+      if (nombre && (ents[cod].nombre === cod || !ents[cod].nombre)) ents[cod].nombre = nombre;
+      return ents[cod];
+    };
+    var tierDe = function (cod, tipo) { if (tipo === 'Fuerza base') return 'FB'; var c = ccCompsDe_(cod, cat)[0], D = c && catPor[c]; return D ? D.tier : ''; };
+    var vivaEnSemana = function (row) { var e = String(row.ESTADO || '').trim(), ini = celdaIso_(row.INICIO), fin = celdaIso_(row['SE COMPLETA']); return /^Activa$/i.test(e) && ini && ini <= sumarDias(lunes, 6) && (!fin || fin >= lunes); };
+    var cargar = function (filas, tipo, nombreDe) {
+      filas.forEach(function (row) {
+        var cod = String(row['CÓDIGO'] || '').trim(); if (!cod) return;
+        var x = CS_POR_[cod], nom = nombreDe(row, x), e = ent(cod, nom, tipo), c = evCiclo_(row, tipo, porId, H, hoy);
+        if (!e.tier) e.tier = tierDe(cod, tipo);
+        if (vivaEnSemana(row)) e._fila = c; else if (!/^Activa$/i.test(c.estado) || c.fin < lunes) e.pasados.push(c);
+      });
+    };
+    cargar(csFilas_(true), 'Ciclo S', function (row, x) { return String(row['ESTÍMULO'] || (x && x.n) || '').split(/\s+[·(]/)[0].trim(); });
+    try { cargar(fbFilas_(true), 'Fuerza base', function (row) { return String(row.EJERCICIO || '').trim(); }); } catch (eF) { Logger.log('Evolución · fuerza base: ' + eF); }
+    // catálogo de ciclos S: también los que aún no se han abierto nunca (incluye lo que se añada al catálogo)
+    CICLOS_S_.forEach(function (x) { if (catPor[x.id]) { var e = ent(x.id, x.n, 'Ciclo S'); if (!e.tier) e.tier = catPor[x.id].tier; } });
+    // ciclo actual (semana k de n y qué toca) desde ciclo y carencias; incluye el bloque M73 de la cadena pie-cadera
+    (CC.progresiones || []).forEach(function (p) {
+      var e = ent(p.codigo, p.corto || p.nombre, /Fuerza/i.test(p.tipo) ? 'Fuerza base' : /Bloque/i.test(p.tipo) ? 'Bloque S' : 'Ciclo S'), E = p.estaSemana || {}, f = e._fila || {};
+      if (!e.tier) e.tier = tierDe(p.codigo, p.tipo) || (/Bloque/i.test(p.tipo) ? 'S' : '');
+      e.actual = { semana: p.semana, total: p.total, paso: E.paso || '', que: evCorto_(E.que, 160), variable: evCorto_(p.variable, 90), kpi: evCorto_(p.kpi, 140), quedan: p.quedan, quedanTxt: evCorto_(p.quedanTxt, 140),
+        inicio: f.inicio || '', fin: f.fin || '', hecho: !!E.hecho, despues: evCorto_(p.despues, 170), bloque: !p.total };
+    });
+    // próximos ciclos: orden de la fórmula de prioridad; se abren cuando cierre un ciclo en curso (huecos = ciclos S simultáneos)
+    var cierres = []; Object.keys(ents).forEach(function (k) { var a = ents[k].actual; if (a && a.fin && a.total) cierres.push(a.fin); }); cierres.sort();
+    var cand = CC.candidatosDet || [];
+    cand.forEach(function (c, i) {
+      var e = ents[c.id]; if (!e || e.actual) return;
+      var ref = cierres.length ? cierres[i % cierres.length] : sumarDias(lunes, 6), desde = lunesDe_(sumarDias(ref, 1)); if (desde <= lunes) desde = sumarDias(lunes, 7);
+      e.proximo = { puesto: i + 1, txt: evCorto_(c.txt, 170), desde: desde, kpi: evCorto_(c.kpi, 140), variable: evCorto_(c.variable, 90), fabCubre: !!c.fabCubre };
+    });
+    var rango = { SS: 0, S: 1, FB: 2 };
+    var lista = orden.map(function (k) { var e = ents[k]; delete e._fila; e.pasados.sort(function (a, b) { return a.inicio < b.inicio ? 1 : -1; }); return e; })
+      .filter(function (e) { return e.actual || e.proximo || e.pasados.length; })
+      .sort(function (a, b) { return (a.actual ? 0 : 1) - (b.actual ? 0 : 1) || (rango[a.tier] == null ? 9 : rango[a.tier]) - (rango[b.tier] == null ? 9 : rango[b.tier]) || (a.proximo ? a.proximo.puesto : 99) - (b.proximo ? b.proximo.puesto : 99); });
+    return { lunes: lunes, hoy: hoy, fase: CC.fase || '', op: CC.op || '', estimulos: lista };
+  });
 }

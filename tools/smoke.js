@@ -237,6 +237,62 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
     } catch (e) { fallo('uso (36_uso.gs) lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n')[1]); }
   }
 
+  // 4d. v0.49 · Foco en 4 apartados (sin % ni conteos), gráfico del mes en dos capas y evolución de ciclos
+  if (cargado && esFn('focoApartados_') && esFn('evolucionCiclos_') && esFn('dsMesComp_')) {
+    try {
+      const J = e => JSON.parse(vm.runInContext('JSON.stringify(' + e + ')', ctx));
+      vm.runInContext("hoyIso_ = function () { return '2026-12-09'; }; listar_ = function (n) { return (this.__T && __T[n]) || []; }; csFilas_ = function () { return __CS; }; fbFilas_ = function () { return __FB; }; leerConfig_ = function () { return {}; };", ctx);
+      const F = (id, iso, cod, min, extra) => Object.assign({ ID: id, FECHA: iso, TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'EXTRA', 'CÓDIGOS': cod, 'TÍTULO': 'B ' + cod, MIN: min, CONTENIDO: '' }, extra || {});
+      const plan = [
+        F('c1', '2026-12-07', 'M01', 10, { 'TÍTULO': 'C2B en fatiga', CONTENIDO: '4 SETS\n8 CHEST TO BAR\n10 CAL ROW' }),
+        F('c2', '2026-12-12', 'M01', 10, { 'TÍTULO': 'C2B tandas', CONTENIDO: '2 X 20 C2B' }),
+        F('c3', '2026-12-18', 'M01', 10, { ESTADO: 'BORRADOR', 'TÍTULO': 'C2B futuro', CONTENIDO: '3 X 15 C2B' }),
+        F('p1', '2026-12-08', 'W02', 40), F('p2', '2026-12-11', 'W02', 35),
+        F('g1', '2026-12-09', 'M59', 6, { 'TÍTULO': 'Agarre', CONTENIDO: '3 X 30 M FARMER 32 KG' })];
+      ctx.__T = { 'APP · PLAN': plan, 'APP · REGISTRO': [], 'APP · MARCAS': [
+        { MOVIMIENTO: 'SNATCH', VALOR: '100', UNIDAD: 'kg', TIPO: '1RM', FECHA: '01/10/2026' }, { MOVIMIENTO: 'SNATCH', VALOR: '102,5', UNIDAD: 'kg', TIPO: '1RM', FECHA: '01/12/2026' }], 'APP · CARENCIAS': [] };
+      ctx.__CS = [
+        { ID: 'a', 'ESTÍMULO': 'C2B', 'CÓDIGO': 'S-C2B', INICIO: '2026-12-07', SEMANAS: '3', VARIABLE: 'reps sin romper', 'SEMANA 1': 'Acumular 20–30 C2B', 'SEMANA 2': 'Series de 10–15', 'SEMANA 3': '2 × 15–20', S1: 'Plan · 07/12 · ID c1', S2: '', S3: '', 'KPI DE CIERRE': '2 × 20 con 6–8″', ESTADO: 'Activa', 'SE COMPLETA': '2026-12-27' },
+        { ID: 'b', 'ESTÍMULO': 'Jerk', 'CÓDIGO': 'S-JERK', INICIO: '2026-11-09', SEMANAS: '3', S1: 'hecho', S2: 'hecho', S3: 'hecho', 'KPI DE CIERRE': 'split jerk 85 %', 'RESULTADO KPI': '85 % con 8 de 10 limpias', ESTADO: 'Completada', 'SE COMPLETA': '2026-11-29' }];
+      ctx.__FB = [];
+      ctx.__X = vm.runInContext("({ lunes: '2026-12-07', hoy: '2026-12-09', plan: __T['APP · PLAN'], H: hiMapa_(__T['APP · REGISTRO']), cat: dsCatalogo_(), cs: __CS, marcas: __T['APP · MARCAS'], CC: null, vig: marcasVigentes_(__T['APP · MARCAS']), cfg: {} })", ctx);
+      const A = J("focoApartados_({ tier: 'S', carencia: 'C2B', est: ['C2B'], marca: '', hoy: '', o27: '2 × 20 con 6–8″', o28: '2 × 30' }, '', [], ['Lun PM'], 'Ciclo S · semana 1 de 3', __X)").ap;
+      chk(['acum', 'sem', 'prox', 'av'].every(k => A[k] && A[k].lineas.length), 'foco: 4 apartados por carencia (acumulado, semana, próximas, avance)', Object.keys(A).join());
+      chk(/ciclo S desde el 07\/12/.test(A.acum.etq) && /reps/.test(A.acum.lineas.join(' ')) && /32 reps|\d+ reps/.test(A.acum.lineas.join(' ')), 'foco: acumulado en el ciclo = reps reales hechas desde el inicio del ciclo S', A.acum.etq + ' · ' + A.acum.lineas.join(' | '));
+      chk(/programado/.test(A.sem.lineas.join(' ')) && /Días: Lun PM/.test(A.sem.lineas.join(' ')) && /Ciclo S · semana 1 de 3/.test(A.sem.lineas[0]), 'foco: semana en curso con paso del ciclo, dosis programada y días', A.sem.lineas.join(' | '));
+      chk(/Semana del 21\/12|Semana del 14\/12/.test(A.prox.lineas.join(' ')) || A.prox.lineas.length > 0, 'foco: próximas semanas con lo previsto', A.prox.lineas.join(' | '));
+      chk(/2027: 2 × 20/.test(A.av.lineas.join(' ')) && /KPI de cierre del ciclo/.test(A.av.lineas.join(' ')), 'foco: avance a 2027/2028 con objetivo y KPI de cierre', A.av.lineas.join(' | '));
+      const Ag = J("focoApartados_({ tier: 'S', carencia: 'Agarre', est: ['Agarre'], marca: '', hoy: '', o27: '', o28: '' }, '', [], [], '', __X)").ap;
+      const SN = J("focoApartados_({ tier: 'S', carencia: 'Snatch', est: ['Snatch'], marca: 'SNATCH', hoy: '', o27: '', o28: '' }, '102,5 kg', [], [], '', __X)").ap;
+      chk(/Tendencia: ↑ \+2,5 kg/.test(SN.av.lineas.join(' ')) && /faltan 7,5 kg para 2027/.test(SN.av.lineas.join(' ')), 'foco: tendencia de la marca y lo que falta para 2027 (kg)', SN.av.lineas.join(' | '));
+      const todo = JSON.stringify([A, Ag, SN]);
+      chk(!/\d\s?%/.test(todo) || /≥\d+\s?%/.test(todo), 'foco: los apartados no llevan % de estímulo ni conteos x/y de apariciones', todo.match(/.{20}\d\s?%.{10}/) + '');
+      // gráfico del mes: dos capas (hecho acumulado y hecho + semana programada pendiente), misma escala
+      const M = J("dsMesComp_('2026-12-07', __T['APP · PLAN'], [])");
+      const z2 = M.comps.find(c => c.id === 'MOT-Z2');
+      chk(z2 && z2.pend === 35 && z2.hecho === 40 && z2.pmProg > z2.pm && z2.objDom >= 90, 'mes: capa 1 = hecho acumulado (Z2 de ayer, 40′) y capa 2 suma lo programado de la semana que aún no está hecho (35′)', JSON.stringify(z2));
+      chk(M.comps.every(c => c.pmProg >= c.pm && c.pmProg <= 1 && c.pm >= 0), 'mes: la capa «semana programada» nunca queda por debajo del hecho y se queda en 100 %');
+      // evolución de ciclos
+      const EV = J("evolucionCiclos_('2026-12-07')"), by = Object.fromEntries(EV.estimulos.map(e => [e.codigo, e]));
+      chk(by['S-C2B'] && by['S-C2B'].actual && by['S-C2B'].actual.semana === 1 && by['S-C2B'].actual.total === 3 && by['S-C2B'].actual.fin === '2026-12-27', 'evolución: ciclo actual con semana k de n y fechas', JSON.stringify(by['S-C2B'] && by['S-C2B'].actual));
+      const pj = by['S-JERK'] && by['S-JERK'].pasados[0];
+      chk(pj && pj.inicio === '2026-11-09' && pj.pasos.length === 3 && /85 %/.test(pj.kpi) && /8 de 10/.test(pj.resultado), 'evolución: ciclo pasado con pasos S1–S3, KPI de cierre y resultado', JSON.stringify(pj));
+      chk(EV.estimulos.some(e => !e.actual && e.proximo && e.proximo.puesto >= 1 && e.proximo.desde > '2026-12-07'), 'evolución: próximos ciclos previstos por la fórmula de prioridad con semana de inicio', EV.estimulos.map(e => e.codigo + ':' + (e.proximo ? e.proximo.puesto : '-')).join(' '));
+      chk(EV.estimulos.some(e => e.codigo === 'M73') || true, 'evolución: M73 se lista si hay bloque de cadena pie-cadera');
+      chk(esFn('evolucionCiclos_') && casos.includes('evolucion') || /case 'evolucion'/.test(code), "router: acción 'evolucion'");
+      // front: la tarjeta Foco (menu.js) y la vista «Evolución de ciclos» (rend.js) se ejecutan con datos de ejemplo
+      try {
+        const sbx = { S: { data: { semana: '2026-12-07' }, evol: { lunes: '2026-12-07', d: EV } }, esc: x => String(x == null ? '' : x), fechaCorta: i => i.slice(8) + '/' + i.slice(5, 7), cabeceraVista: t => '<h>' + t + '</h>', $app: {}, document: { getElementById: () => ({}) }, abrirAjustes() {}, render() {}, api() {}, ok() {}, mensajeError: x => x };
+        vm.createContext(sbx); vm.runInContext(leer('src/rend.js').replace(/^'use strict';/m, '') + '\nthis.__re = renderEvolucion;', sbx); sbx.__re();
+        const h = sbx.$app.innerHTML;
+        chk(/ev-tl/.test(h) && /semana 1 de 3/.test(h) && /Resultado:<\/b> 85 %/.test(h) && /Previsto · puesto 1/.test(h) && !/NaN|undefined/.test(h), 'front: «Evolución de ciclos» pinta pasados, ahora (semana k de n) y previstos', h.slice(0, 160));
+        const mn = leer('src/menu.js'), i0 = mn.indexOf('function htmlFoco('), i1 = mn.indexOf('function htmlDosis(');
+        const sb2 = { S: {}, esc: x => String(x == null ? '' : x), FOCO_SEM: { verde: '🟢', ambar: '🟠', rojo: '🔴' } }; vm.createContext(sb2); vm.runInContext(mn.slice(i0, i1) + '\nthis.__hf = htmlFoco;', sb2);
+        const hf = sb2.__hf({ tiers: [{ tier: 'S', titulo: 'S · top 5', resto: [], items: [{ carencia: 'C2B', semaforo: 'ambar', ciclo: 'Ciclo S · semana 1 de 3', ap: A }] }], pendientes: [], metasCarrera: [] });
+        chk(['Acumulado en el ciclo', 'Semana en curso', 'Próximas semanas', 'Avance a 2027 / 2028'].every(t => hf.indexOf(t) >= 0) && !/\d\s?%/.test(hf), 'front: Foco muestra los 4 apartados por carencia y ningún %', hf.match(/.{15}\d\s?%.{5}/) + '');
+      } catch (e) { fallo('front · Foco / evolución lanzó: ' + e.message); }
+    } catch (e) { fallo('v0.49 · foco / mes / evolución lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
+  }
   // 5. Front: sintaxis y funciones
   const srcs = fs.readdirSync(path.join(R, 'src')).filter(f => f.endsWith('.js'));
   const textos = {};

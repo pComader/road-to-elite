@@ -93,6 +93,56 @@
         (editable && i.manual ? '<div class="rend-f"><input class="inp" data-rv="' + esc(i.clave) + '" placeholder="Nuevo (' + esc(i.unidad || '') + ')"><button class="btn sm" type="button" data-rg="' + esc(i.clave) + '">Guardar</button></div>' : '') + '</div>';
     }).join('') + '</div></section>';
   }
+  // =====================================================================
+  //  v0.49 · EVOLUCIÓN DE CICLOS (acción «evolucion»): por estímulo, línea de tiempo con ciclos pasados, ciclo actual y próximos previstos
+  // =====================================================================
+  function evF(i) { return i ? fechaCorta(i) : '?'; }
+  function cargarEvolucion() {
+    var l = S.data.semana;
+    return api({ action: 'evolucion', lunes: l }).then(ok).then(function (r) { S.evol = { lunes: l, d: r.evolucion }; if (S.vista === 'evolucion') render(); })
+      .catch(function (e) { S._evolErr = e && e.message; if (S.vista === 'evolucion') render(); });
+  }
+  function evNodoPasado(c) {
+    var pasos = (c.pasos || []).map(function (p) { return '<span class="ev-p' + (p.hecho ? ' ok' : '') + '" title="' + esc(p.que || '') + '">' + esc(p.k) + (p.semana ? ' ' + esc(p.semana) : '') + (p.hecho ? ' ✓' : p.espera ? ' ⏸' : '') + '</span>'; }).join('');
+    return '<div class="ev-n"><span class="ev-t">' + esc(evF(c.inicio)) + ' – ' + esc(evF(c.fin)) + ' · ' + esc(c.estado || '') + '</span><div class="ev-pasos">' + pasos + '</div>' +
+      (c.variable ? '<div>Subía: ' + esc(c.variable) + '</div>' : '') + (c.kpi ? '<div>KPI de cierre: ' + esc(c.kpi) + '</div>' : '') +
+      '<div>' + (c.resultado ? '<b>Resultado:</b> ' + esc(c.resultado) : '<span class="hint">Sin resultado registrado</span>') + '</div></div>';
+  }
+  function evNodoActual(a) {
+    var barra = '';
+    if (a.total) { barra = '<div class="ev-bar" aria-hidden="true">'; for (var k = 1; k <= a.total; k++) barra += '<i class="' + (k < a.semana ? 'ok' : k === a.semana ? 'on' : '') + '"></i>'; barra += '</div>'; }
+    return '<div class="ev-n act"><span class="ev-t">Ahora · ' + (a.total ? (a.semana ? 'semana ' + a.semana + ' de ' + a.total : 'sin sesión esta semana') + (a.fin ? ' · hasta el ' + esc(evF(a.fin)) : '') : esc(a.paso)) + '</span>' + barra +
+      '<div>Toca: ' + esc(a.que || '—') + '</div>' + (a.variable ? '<div>Sube: ' + esc(a.variable) + '</div>' : '') + (a.kpi ? '<div>KPI de cierre: ' + esc(a.kpi) + '</div>' : '') +
+      (a.total && a.quedanTxt ? '<div class="hint">' + esc(a.quedanTxt) + '</div>' : '') + (a.despues ? '<div class="hint">Después: ' + esc(a.despues) + '</div>' : '') + '</div>';
+  }
+  function evNodoProximo(x) {
+    return '<div class="ev-n prox"><span class="ev-t">Previsto · puesto ' + x.puesto + ' · desde la semana del ' + esc(evF(x.desde)) + '</span><div>' + esc(x.txt) + (x.fabCubre ? ' (Fabrik lo cubre esta semana)' : '') + '</div>' +
+      (x.variable ? '<div>Subirá: ' + esc(x.variable) + '</div>' : '') + (x.kpi ? '<div>KPI de cierre: ' + esc(x.kpi) + '</div>' : '') + '</div>';
+  }
+  function evItem(e) {
+    var tag = e.tier === 'FB' ? 'Fuerza base' : e.tier || e.tipo, estado = e.actual ? (e.actual.total ? 'S' + (e.actual.semana || '–') + ' / ' + e.actual.total : 'bloque fijo') : e.proximo ? 'previsto #' + e.proximo.puesto : 'sin abrir';
+    var nodos = (e.pasados || []).slice().reverse().map(evNodoPasado).join('') + (e.actual ? evNodoActual(e.actual) : '') + (e.proximo ? evNodoProximo(e.proximo) : '');
+    if (!(e.pasados || []).length && !e.actual) nodos = '<div class="ev-n"><span class="hint">Aún sin ciclos anteriores</span></div>' + nodos;
+    return '<article class="ev-i"><div class="ev-h"><span class="tag">' + esc(tag) + '</span><b>' + esc(e.nombre) + '</b><span class="cc-paso' + (e.actual ? '' : ' fab') + '">' + esc(estado) + '</span></div><div class="ev-tl">' + nodos + '</div></article>';
+  }
+  function renderEvolucion() {
+    var d = S.data, html = cabeceraVista('Evolución de ciclos', 'Menú'), X = S.evol && S.evol.lunes === d.semana ? S.evol.d : null;
+    var atras = function () { document.getElementById('atras').onclick = function () { abrirAjustes(); }; };
+    if (!X) {
+      $app.innerHTML = html + '<div class="hint">' + (S._evolErr ? esc(mensajeError(S._evolErr)) : 'Leyendo los ciclos del libro Motor…') + '</div>'; atras();
+      if (!S._evolP) { S._evolErr = null; S._evolP = cargarEvolucion().then(function () { S._evolP = null; }); }
+      return;
+    }
+    var L = X.estimulos || [], grupos = [['SS', 'SS · lo que te separa del RX'], ['S', 'S · top 5'], ['FB', 'Fuerza base']];
+    html += '<div class="hint cc-cab">Semana ' + evF(X.lunes) + (X.fase && X.fase !== '—' ? ' · Fabrik: ' + esc(X.fase) : '') + (X.op && X.op !== '—' ? '<br>' + esc(X.op) : '') + '<br>Pasado → ahora → previsto por la fórmula de prioridad (distancia al objetivo × tier × días sin estímulo × feedback).</div>';
+    grupos.forEach(function (g) { var l = L.filter(function (e) { return e.tier === g[0]; }); if (l.length) html += '<div class="part-lbl">' + g[1] + '</div>' + l.map(evItem).join(''); });
+    var otros = L.filter(function (e) { return !/^(SS|S|FB)$/.test(e.tier); }); if (otros.length) html += '<div class="part-lbl">Otros</div>' + otros.map(evItem).join('');
+    if (!L.length) html += '<div class="hint">No hay ciclos en MOTOR · CICLOS S ni en MOTOR · FUERZA BASE todavía.</div>';
+    html += '<button class="btn" type="button" id="ev-re">Actualizar</button>';
+    $app.innerHTML = html; atras();
+    document.getElementById('ev-re').onclick = function () { S.evol = null; render(); };
+  }
+
   function renderRendimiento() {
     var R = S.rend, html = cabeceraVista('Rendimiento', 'Menú');
     var vuelta = function () { document.getElementById('atras').onclick = function () { abrirAjustes(); }; };

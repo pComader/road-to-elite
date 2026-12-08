@@ -397,7 +397,7 @@ function semanaCacheada_(semana) {
   return res;
 }
 var SOLO_LECTURA_ = ['version', 'estimulos_cambio', 'inicio', 'arranque', 'pct_ia', 'avisos_gabi', 'semana', 'rendimiento', 'aprendizaje', 'op_estado', 'competis', 'fichas', 'salud', 'resumen_lunes', 'chequeos', 'estimulos_lista', 'incentivo_datos', 'lesion_zonas', 'plan_competi',
-  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco', 'ciclo'];
+  'marcas', 'descuentos', 'webs', 'videos', 'cobertura', 'eventos', 'metas', 'carrera_lista', 'plantillas', 'extras_previa', 'posicion', 'motor_wods', 'extras_curso', 'biblioteca', 'wods', 'push_prueba', 'foco', 'ciclo', 'evolucion'];
 /** v0.41 · DNPM261202: monta y guarda en caché la semana actual (y la siguiente si hoy es sábado o domingo). Solo de 05:00 a 23:00. */
 function calentarSemana_() {
   var h = +Utilities.formatDate(new Date(), CONFIG.ZONA || 'Europe/Madrid', 'H');

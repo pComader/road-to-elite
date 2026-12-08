@@ -935,6 +935,7 @@
     }
     if (S.vista === 'ajustes') return renderAjustes();
     if (S.vista === 'ciclo' || S.vista === 'cobertura') return renderCiclo();   // v0.45 · «Ciclo y carencias» sustituye al «% cobertura»
+    if (S.vista === 'evolucion') return renderEvolucion();   // v0.49 · «Evolución de ciclos» (m-rend.js)
     if (S.vista === 'calendario') return renderCalendario();
     if (S.vista === 'propuesta') return renderPropuesta();
     if (S.vista === 'hoja') return renderHoja();
@@ -1052,6 +1053,7 @@
     [25, 50, 75, 100].forEach(function (p) { h += '<polygon class="rd-ring' + (p === 100 ? ' rd-out' : '') + '" points="' + pts(ej, function () { return p; }) + '"/>'; });
     ej.forEach(function (e, j) { var q = xy(j, 100); h += '<line class="rd-ax" x1="' + cx + '" y1="' + cy + '" x2="' + q[0].toFixed(1) + '" y2="' + q[1].toFixed(1) + '"/>'; });
     [25, 50, 75, 100].forEach(function (p) { h += '<text class="rd-num" x="' + (cx + 3) + '" y="' + (cy - R * p / 100 + 9).toFixed(1) + '">' + p + '</text>'; });
+    if (k === 'mes') h += '<polygon class="rd-mesprog" points="' + pts(ej, function (e) { return Math.max(e.mes || 0, e.mesProg || 0); }) + '"/>';   // v0.49 · capa 2: hecho + lo ya programado de la semana que falta por hacer
     h += '<polygon class="' + (k === 'mes' ? 'rd-mes' : 'rd-prog') + '" points="' + pts(ej, function (e) { return e[k] || 0; }) + '"/>';
     ej.forEach(function (e, j) {
       var q = xy(j, e[k] || 0), on = j === sel;
@@ -1060,12 +1062,12 @@
     ej.forEach(function (e, j) {
       var c = Math.cos(ang(j)), sn = Math.sin(ang(j)), lx = cx + (R + 9) * c, ly = cy + (R + 9) * sn, L = radarLineas(e.corto || e.n, 11), anc = c > 0.25 ? 'start' : c < -0.25 ? 'end' : 'middle';
       var y0 = ly + 4 - (sn < -0.45 ? (L.length - 1) * 12 : sn < 0.45 ? (L.length - 1) * 6 : 0) + (sn > 0.45 ? 5 : 0);
-      h += '<g class="rd-lab' + (j === sel ? ' on' : '') + '" data-rd="' + j + '" tabindex="0" role="button" aria-label="' + esc(e.tier + ' · ' + e.n + ': ' + (k === 'mes' ? (e.mes || 0) + ' % hecho en el mes' : e.prog + ' % programado esta semana')) + '">' +
+      h += '<g class="rd-lab' + (j === sel ? ' on' : '') + '" data-rd="' + j + '" tabindex="0" role="button" aria-label="' + esc(e.tier + ' · ' + e.n + ': ' + (k === 'mes' ? (e.mesTxt || 'acumulado del mes') : (e.semTxt || 'dosis de la semana'))) + '">' +
         '<rect class="rd-hit" x="' + (anc === 'start' ? lx - 4 : anc === 'end' ? lx - 74 : lx - 38).toFixed(1) + '" y="' + (y0 - 12).toFixed(1) + '" width="78" height="' + (L.length * 12 + 6) + '"/>' +
         '<text x="' + lx.toFixed(1) + '" y="' + y0.toFixed(1) + '" text-anchor="' + anc + '">' + L.map(function (t, m) {
           return '<tspan x="' + lx.toFixed(1) + '"' + (m ? ' dy="12"' : '') + '>' + (m === 0 ? '<tspan class="rd-pt t-' + e.tier + '">● </tspan>' : '') + esc(t) + '</tspan>'; }).join('') + '</text></g>';
     });
-    var desc = ej.map(function (e) { return e.corto + ' ' + (e[k] || 0) + (k === 'mes' ? ' % hecho' : ' % programado'); }).join('; ');
+    var desc = ej.map(function (e) { return e.corto + ': ' + (k === 'mes' ? 'hecho ' + (e.mes || 0) + ', con la semana programada ' + (e.mesProg || 0) : 'programado ' + (e.prog || 0)); }).join('; ');
     return '<svg class="rd-svg' + (k === 'mes' ? ' rd-v-mes' : '') + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Radar de carencias ' + (k === 'mes' ? 'del mes' : 'de la semana') + '. ' + esc(desc) + '. Anillos al 25, 50, 75 y 100 %">' + h + '</svg>';
   }
   function radarCuerpo(F) {
@@ -1083,12 +1085,12 @@
     var mesTxt = Mi ? cap(Mi.etiqueta) + ' · ' + String(Mi.semanas).replace('.', ',') + ' de ' + Mi.semanasMes + ' semanas' : '';
     return cab + '<div class="radar-wrap">' + (ej.length >= 3 ? radarSvg(ej, sel, k) : '') + '</div>' +
       '<div class="radar-sel" aria-live="polite"><span class="rd-pt t-' + e.tier + '">●</span> <b>' + esc(e.tier + ' · ' + e.n) + '</b> ' + (mes ? '' : (SEM[e.sem] || '')) + '<br><span class="radar-n">' +
-        (mes ? (e.mes || 0) + ' % de la dosis del mes hecha' + (e.mesTxt ? '<br><span class="hint">' + esc(e.mesTxt) + '</span>' : '') : e.prog + ' % de la dosis programada esta semana') + '</span></div>' +
+        (mes ? (e.mesTxt ? esc(e.mesTxt) : 'Sin dosis medible este mes') : (e.semTxt ? esc(e.semTxt) : 'Sin dosis programada esta semana')) + '</span></div>' +
       '<div class="hint radar-leg"><span><span class="rd-pt t-SS">●</span> SS</span><span><span class="rd-pt t-S">●</span> S</span><span><span class="rd-pt t-A">●</span> A</span><span class="rd-sep">·</span>' +
-        (mes ? '<span><i class="lg real rd-lg"></i> hecho en el mes</span>' : '<span><i class="lg prog"></i> programado</span>') + '</div>' +
-      '<div class="hint radar-leg">' + (mes ? mesTxt + ': lo hecho (lo pasado sin registro cuenta como hecho) frente a la dosis semanal × semanas transcurridas.' : 'Más lejos del centro = más dosis programada esta semana (anillos 25-50-75-100 %).') + ' Toca una carencia para ver su %.</div>' +
-      '<details class="radar-lista"><summary>Ver lista con %</summary><ul>' + ej.map(function (x) {
-        return '<li><span class="rd-pt t-' + x.tier + '">●</span> ' + esc(x.tier + ' · ' + x.n) + ' <b>' + (x[k] || 0) + ' %</b> <span class="hint">' + (mes ? 'semana ' + x.prog + ' % programado' : 'mes ' + (x.mes == null ? '—' : x.mes + ' % hecho')) + '</span></li>'; }).join('') + '</ul>' +
+        (mes ? '<span><i class="lg real rd-lg"></i> acumulado hecho del mes</span><span><i class="lg rd-lg2"></i> + semana ya programada (por hacer)</span>' : '<span><i class="lg prog"></i> programado</span>') + '</div>' +
+      '<div class="hint radar-leg">' + (mes ? mesTxt + ': capa verde = lo hecho (lo pasado sin registro cuenta como hecho); capa naranja = lo hecho más lo ya programado de esta semana que aún no está hecho; ambas frente a la dosis del mes hasta el domingo.' : 'Más lejos del centro = más dosis programada esta semana.') + ' Toca una carencia para ver sus cifras.</div>' +
+      '<details class="radar-lista"><summary>Ver lista con cifras</summary><ul>' + ej.map(function (x) {
+        return '<li><span class="rd-pt t-' + x.tier + '">●</span> ' + esc(x.tier + ' · ' + x.n) + ' <span class="hint">' + esc((mes ? x.mesTxt : x.semTxt) || '—') + '</span></li>'; }).join('') + '</ul>' +
       (R.omitidas ? '<div class="hint">' + R.omitidas + ' carencias más en la tarjeta Foco del Menú.</div>' : '') + '</details>';
   }
   function radarHtml(d) {
@@ -3043,7 +3045,7 @@
     abrirChequeo = perezoso('menu', 'abrirChequeo'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirNuevoBloque = perezoso('menu', 'abrirNuevoBloque'), abrirEditarPendiente = perezoso('menu', 'abrirEditarPendiente'), guardarComoPlantilla = perezoso('menu', 'guardarComoPlantilla'),
     renderHoja = perezoso('menu', 'renderHoja'), renderExtras = perezoso('menu', 'renderExtras'), renderReest = perezoso('menu', 'renderReest'), renderCompetis = perezoso('comp', 'renderCompetis'), abrirFichaCompeti = perezoso('comp', 'abrirFichaCompeti'), abrirPlanCompeti = perezoso('comp', 'abrirPlanCompeti'), renderAprendizaje = perezoso('apr', 'renderAprendizaje'), renderOperacion = perezoso('menu', 'renderOperacion'), abrirMaterialNuevo = perezoso('menu', 'abrirMaterialNuevo'), abrirCompartir = perezoso('menu', 'abrirCompartir'), abrirPreviaExtras = perezoso('menu', 'abrirPreviaExtras'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirGuardarWod = perezoso('menu', 'abrirGuardarWod'), guardarRendimiento = perezoso('menu', 'guardarRendimiento'),
     renderPendientes = perezoso('pend', 'renderPendientes'), abrirBanco = perezoso('pend', 'abrirBanco'), abrirCambioEstimulo = perezoso('pend', 'abrirCambioEstimulo'),   // v0.44 · banco de pendientes y cambio de estímulo
-    renderRendimiento = perezoso('rend', 'renderRendimiento'), cargarSalud = perezoso('rend', 'cargarSalud'), renderResumenLunes = perezoso('rend', 'renderResumenLunes'), abrirSesion = perezoso('rend', 'abrirSesion'), abrirCalendario = perezoso('menu', 'abrirCalendario'), guardarFeedbackAyer = perezoso('rend', 'guardarFeedbackAyer'), infCargar = perezoso('rend', 'infCargar');
+    renderRendimiento = perezoso('rend', 'renderRendimiento'), renderEvolucion = perezoso('rend', 'renderEvolucion'), cargarSalud = perezoso('rend', 'cargarSalud'), renderResumenLunes = perezoso('rend', 'renderResumenLunes'), abrirSesion = perezoso('rend', 'abrirSesion'), abrirCalendario = perezoso('menu', 'abrirCalendario'), guardarFeedbackAyer = perezoso('rend', 'guardarFeedbackAyer'), infCargar = perezoso('rend', 'infCargar');
   // El botón ▶ de cada parte: si el timer aún no se ha descargado, se descarga y se abre su editor.
   document.addEventListener('click', function (e) {
     if (window.tmAbrirEditor) return;

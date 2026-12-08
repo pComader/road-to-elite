@@ -106,6 +106,7 @@ function accion_(a, body, user) {
       case 'videos':     return json_({ ok: true, videos: leerVideos_() });
       case 'cobertura':  return json_({ ok: true, cobertura: cobertura_(body.lunes) });   // v0.45 · ya no es «% cobertura»: ciclo y carencias + dosis + plan de carrera
       case 'ciclo':      return json_({ ok: true, ciclo: cobertura_(body.lunes) });
+      case 'evolucion':  return json_({ ok: true, evolucion: evolucionCiclos_(body.lunes) });   // v0.49 · línea de tiempo de ciclos por estímulo (38_evolucion_ciclos.gs)
       case 'dosis':      return json_({ ok: true, dosis: conMemo_(function () { return dosisVista_(body.lunes); }) });   // v0.39
       case 'foco':       return json_({ ok: true, foco: focoSemana_(body.lunes) });   // v0.41.2 · 1.ª opción del menú: carencias SS/S/A + objetivos 2027–2028 (26_foco.gs)
       case 'informe_semana': var infS = conMemo_(function () { return infInforme_(body.lunes); }); if (body.pintar) infPintarSeguro_(infS.lunes); return json_({ ok: true, informe: infS });   // v0.48 · SS / S de la semana (35_informe_semana.gs)

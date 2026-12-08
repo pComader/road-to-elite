@@ -13,29 +13,39 @@
  */
 
 // ---------- 1 · acumulado del mes ----------
+/**
+ * v0.49 · dos capas por componente (misma escala = dosis del mes hasta el domingo de la semana vista):
+ *   hecho  = acumulado hecho del mes (registro o, sin registro, lo programado de los días pasados) → pm
+ *   pend   = lo YA PROGRAMADO de la semana vista que aún no está hecho → pmProg = (hecho + pend) / dosis del mes hasta el domingo
+ * (p / objetivo siguen siendo «hecho frente a la dosis hasta ayer».)
+ */
 function dsMesComp_(lunes, plan, reg) {
   lunes = lunesDe_(lunes || hoyIso_()); plan = plan || listar_(HOJAS.PLAN); reg = reg || listar_(HOJAS.REGISTRO);
   var per = periodoMes_(lunes), hoy = hoyIso_(), cat = dsCatalogo_();
   var tope = sumarDias(hoy, -1); if (tope > per.hasta) tope = per.hasta;
   var diasMes = Math.round((Date.parse(per.hasta) - Date.parse(per.desde)) / 864e5) + 1;
   var dias = tope < per.desde ? 0 : Math.round((Date.parse(tope) - Date.parse(per.desde)) / 864e5) + 1;
+  var domingo = sumarDias(lunes, 6); if (domingo > per.hasta) domingo = per.hasta;
+  var diasDom = Math.max(0, Math.round((Date.parse(domingo) - Date.parse(per.desde)) / 864e5) + 1);
   var acc = {}, orden = [];
-  cat.forEach(function (D) { acc[D.id] = { c: null, hecho: 0, objetivo: 0 }; orden.push(D.id); });
-  for (var l = lunesDe_(per.desde); dias > 0 && l <= tope; l = sumarDias(l, 7)) {
-    var fr = Math.max(0, Math.min(7, Math.round((Date.parse(tope) - Date.parse(l)) / 864e5) + 1)) / 7;
+  cat.forEach(function (D) { acc[D.id] = { c: null, hecho: 0, objetivo: 0, objDom: 0, pend: 0 }; orden.push(D.id); });
+  for (var l = lunesDe_(per.desde); l <= lunes; l = sumarDias(l, 7)) {
+    var fr = dias > 0 && l <= tope ? Math.max(0, Math.min(7, Math.round((Date.parse(tope) - Date.parse(l)) / 864e5) + 1)) / 7 : 0;
     dsCobertura_(l, plan, reg, { cat: cat }).forEach(function (c) {
-      var a = acc[c.id] || (acc[c.id] = { c: null, hecho: 0, objetivo: 0 }); a.c = c;
-      if (c.per === 'Mes') a.hecho = c.hecho;           // la semana trae ya todo el mes hasta su domingo
-      else { a.hecho += c.hecho; a.objetivo += c.min * fr; }
+      var a = acc[c.id] || (acc[c.id] = { c: null, hecho: 0, objetivo: 0, objDom: 0, pend: 0 }); a.c = c;
+      if (c.per === 'Mes') { if (fr > 0 || l === lunes) a.hecho = c.hecho; }           // la semana trae ya todo el mes hasta su domingo
+      else { if (fr > 0) { a.hecho += c.hecho; a.objetivo += c.min * fr; } a.objDom += c.min; }
+      if (l === lunes) a.pend = Math.max(0, c.prog - c.hecho);
     });
   }
   var r2 = function (v) { return Math.round(v * 100) / 100; };
   var comps = orden.map(function (id) {
     var a = acc[id], c = a.c, D = cat.filter(function (x) { return x.id === id; })[0]; if (!D) return null;
-    var objetivo = D.per === 'Mes' ? D.min * dias / diasMes : a.objetivo;
-    return { id: id, tier: D.tier, est: D.est, comp: D.comp, ud: D.ud, per: D.per, hecho: r2(a.hecho), objetivo: r2(objetivo), p: objetivo > 0 ? Math.min(1, a.hecho / objetivo) : 0 };
+    var objetivo = D.per === 'Mes' ? D.min * dias / diasMes : a.objetivo, objDom = D.per === 'Mes' ? D.min * diasDom / diasMes : a.objDom;
+    return { id: id, tier: D.tier, est: D.est, comp: D.comp, ud: D.ud, per: D.per, hecho: r2(a.hecho), objetivo: r2(objetivo), p: objetivo > 0 ? Math.min(1, a.hecho / objetivo) : 0,
+      objDom: r2(objDom), pend: r2(a.pend), pm: objDom > 0 ? Math.min(1, a.hecho / objDom) : 0, pmProg: objDom > 0 ? Math.min(1, (a.hecho + a.pend) / objDom) : 0 };
   }).filter(Boolean);
-  return { etiqueta: per.etiqueta, desde: per.desde, hasta: per.hasta, tope: tope, dias: dias, semanas: Math.round(dias / 7 * 10) / 10, semanasMes: Math.round(diasMes / 7), comps: comps };
+  return { etiqueta: per.etiqueta, desde: per.desde, hasta: per.hasta, tope: tope, dias: dias, semanas: Math.round(dias / 7 * 10) / 10, semanasMes: Math.round(diasMes / 7), domingo: domingo, comps: comps };
 }
 
 // ---------- 2 · ciclo y carencias ----------
@@ -171,6 +181,6 @@ function cicloCarencias_(lunes) {
       return { tier: t, titulo: FOCO_TIER_[t] || t, fabrik: fabrik, extras: extras, sinCubrir: sin };
     });
     var fase = '', op = ''; try { fase = inicioFaseCiclo_(lunes); } catch (e) {} try { op = inicioFaseOp_(lunes); } catch (e) {}
-    return { lunes: lunes, hoy: hoy, fase: fase, op: op, progresiones: prog, candidatos: cand.slice(0, 4).map(function (c) { return c.txt; }), tiers: tiers };
+    return { lunes: lunes, hoy: hoy, fase: fase, op: op, progresiones: prog, candidatos: cand.slice(0, 4).map(function (c) { return c.txt; }), candidatosDet: cand.map(function (c) { return { id: c.id, nombre: c.nombre, txt: c.txt, kpi: c.kpi, variable: c.variable, fabCubre: !!c.fabCubre }; }), tiers: tiers };
   });
 }
