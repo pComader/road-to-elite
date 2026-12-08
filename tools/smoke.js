@@ -293,6 +293,90 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       } catch (e) { fallo('front · Foco / evolución lanzó: ' + e.message); }
     } catch (e) { fallo('v0.49 · foco / mes / evolución lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
   }
+  // 4d. v0.49 · notas por bloque (39_notas_reorganizar.gs): pureza, escritura acotada, valoración conservada y análisis semanal
+  if (cargado && esFn('notaValorarGuardar_')) {
+    try {
+      const J = e => JSON.parse(vm.runInContext('JSON.stringify(' + e + ')', ctx));
+      chk(casos.includes('nota_plan') && casos.includes('nota_valorar'), "router: 'nota_plan' y 'nota_valorar'");
+      chk(J("notaLimpia_('  una\\n nota   con\\tespacios ')") === 'una nota con espacios' && J("notaLimpia_('x'.repeat(900)).length") === 600 && J("notaLimpia_(null)") === '', 'nota: una línea, sin espacios sobrantes, máx. 600');
+      const err = c => { try { vm.runInContext(c, ctx); return ''; } catch (e) { return e.message; } };
+      chk(J("notaValor_('7')") === 7 && /nota_valor_no_valido/.test(err('notaValor_(0)')) && /nota_valor_no_valido/.test(err('notaValor_(11)')) && /nota_valor_no_valido/.test(err('notaValor_(6.5)')) && /nota_valor_no_valido/.test(err("notaValor_('')")), 'valoración: solo enteros de 1 a 10');
+      const R = J("notasResumenCalc_([{ id: 'a', fecha: '2026-12-07', bloque: 'Snatch' }, { id: 'b', fecha: '2026-12-08', bloque: 'Metcon' }, { id: 'c', fecha: '2026-12-09', bloque: 'Z2' }, { id: 'd', fecha: '2026-12-10', bloque: 'Core' }], { a: { v: 9 }, b: { v: 3 }, c: { v: 10 } })");
+      chk(R.con === 4 && R.val === 3 && R.sin === 1 && R.media === 7.3 && R.dif.map(x => x.bloque).join() === 'Metcon,Snatch', 'análisis semanal: media 7,3 de 3 valoradas; mayor diferencia primero (sin los 10)', JSON.stringify(R));
+      chk(J("notasTextoDif_(notasResumenCalc_([{ id: 'a', fecha: '2026-12-07', bloque: 'Snatch' }], { a: { v: 4 } }))") === 'Snatch (07/12) 4/10', 'análisis semanal: texto «bloque (dd/mm) n/10»');
+      // nota_plan: solo la celda NOTA de la fila vigente; id vacío o inexistente se rechaza
+      const W = J(`(function () {
+        var g = { b: bloqueo_, a: asegurarColumna_, f: filasPlanId_, u: actualizarFila_ }, esc = [], col = [];
+        try {
+          bloqueo_ = function (fn) { return fn(); }; asegurarColumna_ = function (h, c) { col.push(c); };
+          filasPlanId_ = function (id) { return id === 'E1' ? [{ _fila: 9, ID: 'E1' }] : []; };
+          actualizarFila_ = function (h, f, o) { esc.push([f, o]); };
+          var r = notaBloqueGuardar_({ id: 'E1', nota: ' Partir 5 × 3\\n sin soltar ' }), e1 = '', e2 = '';
+          try { notaBloqueGuardar_({ id: '' }); } catch (x) { e1 = x.message; } try { notaBloqueGuardar_({ id: 'NO', nota: 'x' }); } catch (x) { e2 = x.message; }
+          return { r: r, esc: esc, col: col, e1: e1, e2: e2 };
+        } finally { bloqueo_ = g.b; asegurarColumna_ = g.a; filasPlanId_ = g.f; actualizarFila_ = g.u; }
+      })()`);
+      chk(W.r.nota === 'Partir 5 × 3 sin soltar' && W.esc.length === 1 && W.esc[0][0] === 9 && Object.keys(W.esc[0][1]).join() === 'NOTA' && W.col[0] === 'NOTA' && W.e1 === 'faltan_datos' && W.e2 === 'no_encontrado', 'nota_plan: escribe solo NOTA en la fila vigente (crea la columna) y rechaza id vacío o inexistente', JSON.stringify(W));
+      // nota_valorar: actualiza solo las dos columnas si hay registro; si no, crea una fila sin HECHO
+      const V = J(`(function () {
+        var g = { b: bloqueo_, a: asegurarColumna_, h: hojaMia_, c: cabeceras_, x: registroExistente_, u: actualizarFila_, n: anadirFila_ }, esc = [], nuevas = [], existe = true;
+        try {
+          bloqueo_ = function (fn) { return fn(); }; asegurarColumna_ = function () {}; hojaMia_ = function () { return {}; }; cabeceras_ = function () { return ['FECHA', 'ID_PLAN']; };
+          registroExistente_ = function () { return existe ? { _fila: 4 } : null; }; actualizarFila_ = function (h, f, o) { esc.push([f, o]); }; anadirFila_ = function (h, o) { nuevas.push(o); return 7; };
+          var a = notaValorarGuardar_({ id: 'E1', fecha: '2026-12-08', bloque: 'EXTRA · Z2', valor: 8, comentario: ' fue ok ' });
+          existe = false; var b = notaValorarGuardar_({ id: 'E1', fecha: '2026-12-08', bloque: 'EXTRA · Z2', valor: '3' }), e = '', e2 = '';
+          try { notaValorarGuardar_({ id: 'E1', fecha: '2026-12-08', valor: 12 }); } catch (x) { e = x.message; } try { notaValorarGuardar_({ id: 'E1', valor: 5 }); } catch (x) { e2 = x.message; }
+          return { a: a, esc: esc, b: b, nuevas: nuevas, e: e, e2: e2 };
+        } finally { bloqueo_ = g.b; asegurarColumna_ = g.a; hojaMia_ = g.h; cabeceras_ = g.c; registroExistente_ = g.x; actualizarFila_ = g.u; anadirFila_ = g.n; }
+      })()`);
+      chk(V.esc.length === 1 && V.esc[0][0] === 4 && Object.keys(V.esc[0][1]).join() === 'INTENCIÓN_VS_REAL,COMENTARIO_REAL' && V.esc[0][1]['INTENCIÓN_VS_REAL'] === 8 && V.esc[0][1].COMENTARIO_REAL === 'fue ok', 'nota_valorar: con registro, solo INTENCIÓN_VS_REAL y COMENTARIO_REAL', JSON.stringify(V.esc));
+      chk(V.nuevas.length === 1 && V.nuevas[0].FECHA === '08/12/2026' && V.nuevas[0].ID_PLAN === 'E1' && !('HECHO' in V.nuevas[0]) && V.nuevas[0]['INTENCIÓN_VS_REAL'] === 3, 'nota_valorar: sin registro crea fila sin HECHO (no cambia «hecho por defecto»)', JSON.stringify(V.nuevas));
+      chk(/nota_valor_no_valido/.test(V.e) && V.e2 === 'faltan_datos', 'nota_valorar: valor fuera de 1–10 y falta de fecha se rechazan');
+      // volver a registrar el bloque no borra la valoración (guardarRegistro_ reescribe la fila entera)
+      const G = J(`(function () {
+        var g = { h: hojaMia_, c: cabeceras_, x: registroExistente_, u: actualizarFila_, base: guardarRegistroBase_ }, esc = [];
+        try {
+          hojaMia_ = function () { return {}; }; cabeceras_ = function () { return ['FECHA', 'ID_PLAN', 'INTENCIÓN_VS_REAL', 'COMENTARIO_REAL']; };
+          registroExistente_ = function () { return { _fila: 6, 'INTENCIÓN_VS_REAL': '8', COMENTARIO_REAL: 'bien' }; }; actualizarFila_ = function (h, f, o) { esc.push([f, o]); };
+          guardarRegistroBase_ = function (r) { return Object.assign({ _fila: 6 }, r); };
+          var out = guardarRegistro_({ FECHA: '08/12/2026', ID_PLAN: 'E1', HECHO: 'Sí' });
+          registroExistente_ = function () { return { _fila: 6 }; }; esc.length = 0; guardarRegistro_({ FECHA: '08/12/2026', ID_PLAN: 'E1', HECHO: 'Sí' });
+          return { out: out.HECHO, esc: esc, antes: 1 };
+        } finally { hojaMia_ = g.h; cabeceras_ = g.c; registroExistente_ = g.x; actualizarFila_ = g.u; guardarRegistroBase_ = g.base; }
+      })()`);
+      chk(G.out === 'Sí' && G.esc.length === 0, 'guardarRegistro_: sin valoración previa no escribe nada de más');
+      const G2 = J(`(function () {
+        var g = { h: hojaMia_, c: cabeceras_, x: registroExistente_, u: actualizarFila_, base: guardarRegistroBase_ }, esc = [];
+        try {
+          hojaMia_ = function () { return {}; }; cabeceras_ = function () { return ['FECHA', 'ID_PLAN', 'INTENCIÓN_VS_REAL', 'COMENTARIO_REAL']; };
+          registroExistente_ = function () { return { _fila: 6, 'INTENCIÓN_VS_REAL': '8', COMENTARIO_REAL: 'bien' }; }; actualizarFila_ = function (h, f, o) { esc.push([f, o]); };
+          guardarRegistroBase_ = function (r) { return Object.assign({ _fila: 6 }, r); };
+          guardarRegistro_({ FECHA: '08/12/2026', ID_PLAN: 'E1', HECHO: 'Parcial' }); return esc;
+        } finally { hojaMia_ = g.h; cabeceras_ = g.c; registroExistente_ = g.x; actualizarFila_ = g.u; guardarRegistroBase_ = g.base; }
+      })()`);
+      chk(G2.length === 1 && G2[0][0] === 6 && G2[0][1]['INTENCIÓN_VS_REAL'] === '8' && G2[0][1].COMENTARIO_REAL === 'bien', 'guardarRegistro_: volver a registrar el bloque conserva la valoración y el comentario', JSON.stringify(G2));
+      // esquema: NOTA al final de APP · PLAN; el análisis cuelga del cierre del domingo (usoSemanal) y se escribe en la pestaña oculta
+      const cab = J("ESQUEMA['APP · PLAN'].cab"), anch = J("ESQUEMA['APP · PLAN'].anchos");
+      chk(cab.indexOf('NOTA') > cab.indexOf('ALTERNATIVAS') && cab.indexOf('NOTA') === cab.lastIndexOf('NOTA') && anch.length === cab.length, 'APP · PLAN: columna NOTA nueva al final (con su ancho)', cab.slice(-4).join(' | '));
+      const U = J(`(function () {
+        var g = { n: notasSemanal_, b: usoSemanalBase_ }, ll = [];
+        try { notasSemanal_ = function () { ll.push('notas'); }; usoSemanalBase_ = function () { ll.push('uso'); return 'ok'; }; var r = usoSemanal(); notasSemanal_ = function () { throw new Error('x'); }; ll.push('|'); usoSemanal(); return { r: r, ll: ll }; }
+        finally { notasSemanal_ = g.n; usoSemanalBase_ = g.b; }
+      })()`);
+      chk(U.r === 'ok' && U.ll.join() === 'notas,uso,|,uso', 'domingo: usoSemanal hace antes el análisis de notas y, si falla, el de uso sigue', JSON.stringify(U));
+      const NS = J(`(function () {
+        var g = { l: listar_, h: notasHoja_, p: ponerConfig_ }, filas = [], cfg = [];
+        try {
+          listar_ = function (n) { return n === HOJAS.PLAN ? [{ ID: 'A', FECHA: '2026-12-08', 'TÍTULO': 'Snatch', ESTADO: 'PROGRAMADO', NOTA: 'partir series' }, { ID: 'B', FECHA: '2026-12-09', 'TÍTULO': 'Cancelado', ESTADO: 'CANCELADO', NOTA: 'x' }, { ID: 'C', FECHA: '2026-12-20', 'TÍTULO': 'Otra semana', ESTADO: 'PROGRAMADO', NOTA: 'y' }, { ID: 'D', FECHA: '2026-12-10', 'TÍTULO': 'Sin nota', ESTADO: 'PROGRAMADO', NOTA: '' }] : [{ ID_PLAN: 'A', 'INTENCIÓN_VS_REAL': '6', COMENTARIO_REAL: 'cambió' }]; };
+          notasHoja_ = function () { return { getLastRow: function () { return 1; }, getRange: function () { return { setNumberFormat: function () { return this; }, setValues: function (v) { filas.push(v[0]); return this; } }; }, isSheetHidden: function () { return false; }, hideSheet: function () { filas.push('oculta'); } }; };
+          ponerConfig_ = function (k, v) { cfg.push([k, v]); };
+          var t = notasSemanal_('2026-12-09'); return { t: t, filas: filas, cfg: cfg };
+        } finally { listar_ = g.l; notasHoja_ = g.h; ponerConfig_ = g.p; }
+      })()`);
+      chk(NS.filas[0][0] === '2026-12-07' && NS.filas[0][2] === 1 && NS.filas[0][3] === 1 && NS.filas[0][4] === 6 && /Snatch \(08\/12\) 6\/10/.test(NS.filas[0][5]) && NS.filas.includes('oculta') && NS.cfg[0][0] === 'notas_ultima', 'análisis semanal: una fila en «APP · NOTAS» (oculta) solo con la semana, sin canceladas', JSON.stringify(NS));
+    } catch (e) { fallo('v0.49 · notas por bloque (servidor) lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
+  }
+
   // 5. Front: sintaxis y funciones
   const srcs = fs.readdirSync(path.join(R, 'src')).filter(f => f.endsWith('.js'));
   const textos = {};
@@ -315,6 +399,46 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       });
     } catch (e) { aviso('timer: detectarTimer no es ejecutable fuera del navegador (' + e.message + '); casos de metcon omitidos'); }
   }
+
+  // 6b. v0.49 · front: menú único «Reorganizar semana» y notas por bloque
+  try {
+    const menu = textos['menu.js'] || '', pend = textos['pend.js'] || '', css = textos['styles.css'] !== undefined ? textos['styles.css'] : leer('src/styles.css');
+    const ids = [...menu.matchAll(/L\('(ir-[a-z-]+)'/g)].map(m => m[1]);
+    chk(ids.includes('ir-reorg') && ids.filter(i => i === 'ir-reorg').length === 1, 'menú: una sola entrada «Reorganizar semana»', ids.join(' '));
+    chk(!ids.some(i => /^ir-(reest|reprogramar|manual|molestia|extras|pendientes|competis)$/.test(i)) && !/getElementById\('ir-(reest|reprogramar|manual|molestia|extras|pendientes|competis)'\)/.test(menu), 'menú: quitadas las entradas antiguas (reestructurar, reprogramar, semana a mano, molestia, extras, pendientes, competis)');
+    chk(/function\s+abrirReorg\s*\(/.test(menu) && /function\s+renderReorg\s*\(/.test(menu) && /function\s+irReest\s*\(/.test(menu) && /function\s+renderReest\s*\(/.test(menu) && /function\s+abrirMolestia\s*\(/.test(menu), 'menú: renderReorg/abrirReorg nuevos y los alias internos siguen (renderReest, abrirMolestia)');
+    const ayudas = [['Intercambiar sesiones', /Intercambiar sesiones ⇄/], ['mover bloque', /Mover un bloque/], ['banco de pendientes', /Banco de pendientes/], ['mañanas / dobles', /bloqueDobles\('ro-dob'/], ['zona de molestia', /abrirMolestia\(\)/], ['viaje / material', /'r-viaje'.*'r-metcon'/s], ['taper / competición', /Competi · taper/], ['cargar / rellenar extras', /Cargar \/ rellenar extras/], ['reprogramar', /Reprogramar desde hoy/], ['semana a mano', /action: 'semana_manual'/], ['lo que no hice', /'r-reorg'/], ['incentivar', /'r-inc'/], ['lesión', /'r-lesion'/], ['competis', /Seguimiento de competis/], ['deshacer', /action: 'reest_deshacer'/]];
+    const falta = ayudas.filter(a => !a[1].test(menu)).map(a => a[0]);
+    chk(!falta.length, 'menú único: conserva todas las ayudas (mover, intercambiar, banco, dobles, molestia, viaje, taper, extras, a mano…)', 'faltan: ' + falta.join(', '));
+    const hubTxt = (menu.match(/function renderReorg[\s\S]*?\n  }\n/) || [''])[0];
+    chk(!/unificar/i.test(hubTxt) && (hubTxt.match(/bloqueDobles\(/g) || []).length === 1, 'menú único: sin duplicados (los dobles salen una sola vez)');
+    chk(/S\.vista === 'reorg'\) return renderReorg\(\)/.test(core) && /abrirReorg = perezoso\('menu', 'abrirReorg'\)/.test(core) && /abrirNota = perezoso\('pend', 'abrirNota'\)/.test(core), 'core.js: render y carga diferida de reorg y de la nota');
+    chk(!/rteUso\(/.test(pend) && /nota_plan\|nota_valorar/.test(core) && /accion:nota_plan/.test(leer('apps-script/modulos/36_uso.gs')) && /menu:reorg/.test(leer('apps-script/modulos/36_uso.gs')), 'telemetría: eventos nuevos (menu:reorg, nota_plan, nota_valorar) y el texto de la nota no entra en rte.uso');
+    chk(/function\s+abrirNota\s*\(/.test(pend) && /function\s+abrirNotaValor\s*\(/.test(pend) && /guardarFondo\(\{ action: 'nota_plan'/.test(pend) && /guardarFondo\(\{ action: 'nota_valorar'/.test(pend) && /¿Cómo fue respecto a tu intención\?/.test(pend) && /1 = nada que ver · 10 = exactamente lo planeado/.test(pend), 'notas: guardado diferido (guardarFondo) y pregunta «¿Cómo fue respecto a tu intención?» con sus extremos');
+    chk(/ERR_DATOS = \/\^\(nota_/.test(core) && /'plan'\]/.test(core.slice(core.indexOf('var CS_CAMPOS'), core.indexOf('var CS_CAMPOS') + 220)), 'notas: el error de validación deshace lo pintado y la nota entra en la caché local de la semana');
+    // el texto azul: un token por tema, con los tres selectores del contrato de temas
+    const tok = css.slice(css.indexOf(':root{--nota-azul:#1d4ed8'));
+    chk(/:root\{--nota-azul:#1d4ed8/.test(tok) && /prefers-color-scheme:dark\)\{:root:not\(\[data-theme="light"\]\)\{--nota-azul:#8ab4ff/.test(tok) && /:root\[data-theme="dark"\]\{--nota-azul:#8ab4ff/.test(tok) && /\.b-nota-t\{color:var\(--nota-azul\)/.test(tok), 'nota en azul: token claro y oscuro (automático y forzado)');
+    const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+    const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+    chk(cr('#1d4ed8', '#ffffff') >= 4.5 && cr('#8ab4ff', '#141518') >= 4.5, 'nota en azul: contraste ≥ 4,5 en claro (sobre #fff) y oscuro (sobre #141518)', cr('#1d4ed8', '#ffffff').toFixed(1) + ' / ' + cr('#8ab4ff', '#141518').toFixed(1));
+    // lógica pura de la pregunta: se extrae el bloque de core.js y se ejecuta
+    const a0 = core.indexOf('function idNotaDe('), b0 = core.indexOf('function htmlNotaVal(');
+    if (a0 < 0 || b0 < a0) fallo('core.js: no se localiza el bloque de valoración de notas (idNotaDe … htmlNotaVal)');
+    else {
+      const sb = vm.createContext({ S: { _nv: {}, data: { registro: [] } }, esc: x => String(x), norm: s => String(s || '').toUpperCase() });
+      vm.runInContext("function registroDe(iso, id) { return S.data.registro.filter(function (r) { return r.FECHA === iso && r.ID_PLAN === id; })[0] || null; }\n" + core.slice(a0, b0) + '\nthis.f = { notaToca: notaToca, valNota: valNota, idNotaDe: idNotaDe };', sb);
+      const f = sb.f, d = { hoy: '2026-12-09' }, B = o => Object.assign({ extra: true, id: 'E1', notaP: 'partir 5×3', estado: 'PROGRAMADO' }, o || {});
+      chk(f.notaToca(d, { iso: '2026-12-08' }, B(), null) === true, 'pregunta: bloque con nota cuyo día ya pasó → se pide');
+      chk(f.notaToca(d, { iso: '2026-12-09' }, B(), null) === false && f.notaToca(d, { iso: '2026-12-09' }, B(), { HECHO: 'Sí' }) === true, 'pregunta: hoy solo tras registrarlo (Sí / Parcial)');
+      chk(f.notaToca(d, { iso: '2026-12-10' }, B(), null) === false && f.notaToca(d, { iso: '2026-12-08' }, B({ notaP: '' }), null) === false, 'pregunta: futuro o sin nota → no se pide');
+      chk(f.notaToca(d, { iso: '2026-12-08' }, B(), { HECHO: 'No' }) === false && f.notaToca(d, { iso: '2026-12-08' }, B({ estado: 'NO HACER' }), null) === false, 'pregunta: «No hecho» o «No hacer» → no se pide');
+      sb.S.data.registro = [{ FECHA: '2026-12-08', ID_PLAN: 'E1', 'INTENCIÓN_VS_REAL': '7', COMENTARIO_REAL: 'ok' }];
+      chk(f.valNota('2026-12-08', 'E1').v === 7 && f.notaToca(d, { iso: '2026-12-08' }, B(), sb.S.data.registro[0]) === false, 'pregunta: ya valorado en el registro → no se vuelve a pedir');
+      sb.S.data.registro = []; sb.S._nv['2026-12-08|E1'] = { v: 4, c: 'x' };
+      chk(f.valNota('2026-12-08', 'E1').v === 4 && f.notaToca(d, { iso: '2026-12-08' }, B(), null) === false, 'pregunta: lo recién guardado (aún sin confirmar) cuenta como valorado');
+    }
+  } catch (e) { fallo('v0.49 · front (menú y notas) lanzó: ' + e.message); }
 
   // 7. Minificación con terser (en memoria, sin escribir)
   let terser = null; try { terser = require('terser'); } catch (e) {}

@@ -71,6 +71,7 @@ function configurarSin_() {
   reintentar_(function () { return ScriptApp.newTrigger('procesarDiferido').timeBased().everyMinutes(1).create(); }, 'disparador procesarDiferido');
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoMensual') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('usoMensual').timeBased().onMonthDay(1).atHour(3).nearMinute(10).inTimezone(CONFIG.ZONA).create(); }, 'disparador');
+  try { logc_('OK · v0.49 notas por bloque: ' + prepararNotas_()); } catch (e) { logc_('AVISO · v0.49 notas por bloque: ' + e); }
   try { logc_('OK · v0.48 uso de la app: ' + prepararUsoApp_()); } catch (e) { logc_('AVISO · v0.48 uso de la app: ' + e); }
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoDiario') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('usoDiario').timeBased().everyDays(1).atHour(4).nearMinute(45).inTimezone(CONFIG.ZONA).create(); }, 'disparador usoDiario');   // v0.48 · resumen de uso diario (el semanal va dentro de domingoNoche)

@@ -1461,3 +1461,26 @@ details.b-ia>span{padding-bottom:6px}
 .inf-t td:first-child{width:24px;text-align:center}
 .inf-t td:nth-child(2){width:42%}
 .inf-t .hint{font-size:12px}
+
+/* v0.49 · nota por bloque (texto azul legible en claro y oscuro) · intención vs real · menú «Reorganizar semana» */
+:root{--nota-azul:#1d4ed8;--nota-fondo:rgba(29,78,216,.08)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--nota-azul:#8ab4ff;--nota-fondo:rgba(138,180,255,.12)}}
+:root[data-theme="dark"]{--nota-azul:#8ab4ff;--nota-fondo:rgba(138,180,255,.12)}
+.b-nota{margin:2px 0 6px;padding:8px 10px;border-left:3px solid var(--nota-azul);background:var(--nota-fondo);border-radius:0 10px 10px 0}
+.b-nota-t{color:var(--nota-azul);font-size:15px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}
+.b-nota-l{font-family:var(--f-board);font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;margin-right:4px}
+.nt-eco{margin:6px 0;padding:8px 10px;border-left:3px solid var(--nota-azul);background:var(--nota-fondo);border-radius:0 10px 10px 0}
+.nt-chips{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.nt-chip{--c:var(--accent);height:44px}
+.nt-pide,.nt-res{display:flex;align-items:center;gap:10px;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0 4px;flex-wrap:wrap}
+.nt-q{display:flex;flex-direction:column;font-weight:600;font-size:15px;flex:1 1 200px}
+.nt-res{font-size:14px}
+.nt-l{color:var(--nota-azul);font-weight:700}
+.ro-tabs{margin:4px 0 10px}
+.ro-body{display:flex;flex-direction:column;gap:10px}
+.ro-op{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;min-height:56px}
+.ro-op:hover{border-color:var(--reest)}
+.ro-t{display:flex;flex-direction:column;gap:1px;min-width:0}
+.ro-t b{font-size:16px}
+.ro-op .go{margin-left:auto;color:var(--muted);font-size:22px}
+.ro-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
