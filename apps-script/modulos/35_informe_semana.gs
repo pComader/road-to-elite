@@ -19,7 +19,7 @@
 HOJAS.INFORME = 'APP · INFORME SEMANA';
 
 // ---------- 1 · objetivo por fase ----------
-var INF_OBJ_FASE_ = { 'MOT-Z2': 110, 'MOT-LARGA': 1, 'MOT-ERG': 40, 'MOT-CAL': 1, 'MOT-P': 1, 'HSPU-EST': 2, 'HSPU-FAT': 1, 'RMU-TEC': 1, 'RMU-COMP': 1, 'RMU-FAT': 1 };
+var INF_OBJ_FASE_ = { 'MOT-Z2': 110, 'MOT-LARGA': 1, 'MOT-ERG': 40, 'MOT-CAL': 1, 'MOT-P': 1, 'HSPU-EST': 2, 'HSPU-FAT': 1, 'RMU-TEC': 1, 'RMU-COMP': 1, 'RMU-FAT': 1, 'AGR-DED': 2 };
 var INF_TOPE_ = { 'MOT-Z2': 150, 'MOT-ERG': 60 };            // techo del objetivo con la progresión (+10 %/semana)
 var INF_VOL_ = /^(MOT-Z2|MOT-ERG)$/, INF_PROG_ = [1, 1.1, 1.21, 0.65];   // S1 · S2 +10 % · S3 +21 % · S4 descarga −35 %
 var INF_CAP_ = { W01: 90, W02: 50, W03: 45 };                 // minutos máximos de un bloque al alargarlo
@@ -135,9 +135,9 @@ function infPonerCiclo_(E, x, k, n, por, ev) {
   var hh = null; try { hh = fbHueco_(Object.assign({}, E, { permitidos: perm }), e, 'prog', null, E.yaFB || []); } catch (eh) { hh = null; }
   if (!hh) return null;
   var o = { ORIGEN: x.fam === 'metabolico' || x.fam === 'fuerza' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1) + ' · 2.ª exposición',
-    CONTENIDO: '2.ª EXPOSICIÓN DE LA SEMANA (misma S: calidad antes que carga)\n\n' + csContenido_(x, k, n), INTENSIDAD: x.fam === 'metabolico' || x.fat ? '🟠 Interferencia RPE 7' : x.fam === 'fuerza' ? '🟠 Fuerza · RPE 7–8,5' : '🟢 Técnico',
+    CONTENIDO: '2.ª EXPOSICIÓN DE LA SEMANA (misma S: calidad antes que carga)\n\n' + csContenido_(x, k, n, sumarDias(E.lunes, -7 * k)), INTENSIDAD: x.fam === 'metabolico' || x.fat ? '🟠 Interferencia RPE 7' : x.fam === 'fuerza' ? '🟠 Fuerza · RPE 7–8,5' : '🟢 Técnico',
     MIN: x.min, 'CÓDIGOS': x.c, 'POR QUÉ (cursiva)': por, 'CIENCIA (técnica · fisiología · biología)': x.ciencia || '', INTERFERENCIAS: '', CANTIDAD: '', _ds: true };
-  fbColocar_(E, o, e, hh); (E.yaFB = E.yaFB || []).push({ iso: hh.iso, pierna: !!x.pierna });
+  fbColocar_(E, o, e, hh); (E.yaFB = E.yaFB || []).push({ iso: hh.iso, pierna: !!x.pierna }); if (x.inicio) csAlInicio_(E, o);
   return { o: o, iso: hh.iso };
 }
 /** Microdosis A al final de la sesión de ese día y turno. */
@@ -171,6 +171,7 @@ function infRellenar_(E, out) {
   var porId = function (id) { return cobDe().filter(function (x) { return x.id === id; })[0]; };
   cobDe().filter(function (c) { return c.tier === 'SS'; }).sort(function (a, b) { return (a.D.medida === 'larga' ? 0 : 1) - (b.D.medida === 'larga' ? 0 : 1); }).forEach(function (c0) {   // la larga primero: sus minutos ya cuentan como Z2
     var c = porId(c0.id), D = c.D, vol = D.medida === 'z2' || D.medida === 'erg';
+    if (D.propio) return;   // agarre: sus propias reglas de colocación (2.1b)
     if (c.pObjProg >= 1) { item(c.id, 'SS', 'sí'); return; }
     var por = 'Dosis OBJETIVO SS ' + c.est + ' · ' + c.comp + ' (' + F.txt + '): programado ' + c.prog + ' de ' + c.obj + ' ' + c.ud + ' (suelo ' + c.min + '). ' + D.intens;
     if (c.fab > 0 && c.pFab >= 1) { item(c.id, 'SS', 'parcial', 'Fabrik lo cubre (no se apila)', 'cuando Fabrik no lo traiga'); return; }
@@ -211,6 +212,8 @@ function infRellenar_(E, out) {
     var c2 = porId(c.id);
     item(c.id, 'SS', c2.pObjProg >= 1 ? 'sí' : c2.prog > 0 ? 'parcial' : 'no', c2.pObjProg >= 1 ? '' : motivo || 'sin hueco', c2.pObjProg >= 1 ? '' : (motivo === 'descarga (S4)' ? 'vuelve el lun ' : 'semana del ') + infDdmm_(sig), puestos ? puestos + ' bloque(s) añadidos' : '');
   });
+  // 2.1b · v0.49 · agarre SS (37_agarre_potencia.gs): 2 exposiciones F/R al final de la sesión con la carga de agarre de la semana
+  try { agrRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eA) { Logger.log('Agarre: ' + eA); item('AGR-DED', 'SS', 'no', 'error: ' + eA, ''); }
   // 2.2 · S: 2 exposiciones por ciclo abierto
   var C = out && out.ciclos ? (out.ciclos.activas || []).map(function (a) { return { id: a.id, k: a.semana - 1, n: a.de, hecho: a.hecho }; }).concat((out.ciclos.nuevas || []).map(function (a) { return { id: a.id, k: 0, n: a.semanas, hecho: a.hecho }; })) : (E.ciclos || []);
   C.forEach(function (a) {
@@ -312,9 +315,10 @@ function infInforme_(lunes, P) {
     var porque = 'vs sem. ant. ' + infNum_(ant) + '→' + infNum_(c.prog) + ' (' + dif + ') · tendencia 3 sem. ' + tend + (vol ? ' · ' + F.txt : F.desc ? ' · S4: al mínimo' : '');
     if (prog !== 'sí') { var mo = motivoDe(c, D); porque = mo[0] + ' → ' + mo[1] + ' · ' + porque; }
     var nB = c.fuentes.length, nF = c.fuentes.filter(function (f) { return f.origen === 'FABRIK'; }).length;
+    var extraVol = D.medida === 'agarre' ? ' · ' + agrTextoCarga_(agrCargaSemana_(filas, lunes)) : '';   // v0.49 · carga de agarre de la semana (contable)
     out.push({ tier: 'SS', id: c.id, est: c.est + ' · ' + c.comp, prog: prog, icono: ico[prog],
-      vol: infUna_(infNum_(c.prog) + ' ' + c.ud + (nB ? ' en ' + nB + ' bloque' + (nB > 1 ? 's' : '') + (nF ? ' (' + nF + ' Fabrik)' : '') : '') + ' · ' + infIntensCorta_(D.intens), 110),
-      porque: infUna_(porque), objetivo: infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem' + (vol ? ' (' + F.txt + ')' : '') + ' · suelo ' + infNum_(c.min) + ' · RX 2027 → Elite 2028', 110) });
+      vol: infUna_(infNum_(c.prog) + ' ' + c.ud + (nB ? ' en ' + nB + ' bloque' + (nB > 1 ? 's' : '') + (nF ? ' (' + nF + ' Fabrik)' : '') : '') + (extraVol || ' · ' + infIntensCorta_(D.intens)), extraVol ? 140 : 110),
+      porque: infUna_(porque), objetivo: D.kpi ? infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem · KPI ' + D.kpi, 140) : infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem' + (vol ? ' (' + F.txt + ')' : '') + ' · suelo ' + infNum_(c.min) + ' · RX 2027 → Elite 2028', 110) });
   });
   // ciclos S abiertos esta semana
   var C = P.ciclos; if (!C) { try { C = csFilas_(true); } catch (e) { C = []; } }

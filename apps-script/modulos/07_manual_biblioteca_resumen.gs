@@ -519,6 +519,14 @@ var BIBLIO_BASE_ = [
     'R01|M07', 'Como metcon; no el día de jerk pesado.',
     'Pico glucolítico con barra + aclarado a umbral: lanzadera de lactato con el patrón de empuje.',
     '12′ si la semana es dura.', 'No', 'P4A', 'Hombro cargado.', 'reps por minuto', FUENTE_GUIA_],
+  // ---------------- v0.49 · EMOM DE REFERENCIA (benchmark con niveles; Pablo 08/12/2026) ----------------
+  // Lo programa el generador en el hueco Z6–Z8 cada 2–3 semanas (37_agarre_potencia.gs · emomRef*); el nivel vigente está en APP · CONFIG › emom_ref_nivel.
+  ['EMR', 'Z6–Z8', 'REF', 'EMOM de referencia · thruster + burpee + carrera/ergo (nivel 1)',
+    '4 RONDAS × (4′ trabajo + 2′ descanso) = 24′\nMIN 1: 15 THRUSTERS 42,5 kg\nMIN 2: 15 BURPEES TO TARGET (o sobre la barra)\nMIN 3: carrera a 19 km/h (o 12 cal remo/ski)\nMIN 4: carrera a 19 km/h (o 12 cal remo/ski)\nDESCANSO 120″\n\nSUBE DE NIVEL: 4 rondas completas con RPE ≤8 sin perder un minuto. Cada nivel cambia UNA variable (en este orden): +2,5 kg thruster → +1 burpee → +0,5 km/h (o +1 cal).',
+    'Benchmark de motor en formato de competición: mide si el motor y la barra aguantan el ritmo con pulsaciones altas y si mejoran nivel a nivel.',
+    'R01', 'En el hueco Z6–Z8 de la semana (cuenta como intenso: máx. 2 por semana y ≥48 h entre ellos), fresco y nunca la víspera de la calidad de carrera.',
+    'Esfuerzo mixto Z6–Z8 con descanso incompleto: tolerancia glucolítica, aclarado de lactato en los 2′ y economía del thruster y del burpee en fatiga. Una sola variable por nivel: el cambio se puede medir.',
+    'Si la semana es dura: 3 rondas al mismo nivel (no cuenta para subir).', 'No', '', 'Pierna cargada o calidad de carrera al día siguiente.', 'Rondas completas (0–4), minutos perdidos y RPE', 'Decisión de Pablo 08/12/2026'],
   // ---------------- CALIDAD Z4 · UMBRAL (VT2) ----------------
   ['Q4A', 'CALIDAD Z4', 'Z4', 'Cruise intervals 3×8′ a ritmo T / 2′ trote',
     '12′ fáciles + 3×15″ progresivos\n3 × 8′ a ritmo umbral (T) / 2′ trote\n8–10′ suaves',
@@ -617,7 +625,7 @@ function metconDuro_(lunes) {
 }
 /** Elige la variante Z6–Z8 de la biblioteca para el protocolo que pide el plan (P1–P4). */
 function elegirZ68_(protocolo, lunes, excluir) {
-  var lista = biblioteca_().filter(function (r) { return r.TIPO === 'Z6–Z8' && (!protocolo || r.PROTOCOLO === protocolo) && r.ID !== excluir; });
+  var lista = biblioteca_().filter(function (r) { return r.TIPO === 'Z6–Z8' && (!protocolo || r.PROTOCOLO === protocolo) && r.ID !== excluir && (protocolo === 'REF' || r.PROTOCOLO !== 'REF'); });   // v0.49 · el EMOM de referencia solo entra por su calendario
   if (!lista.length) return null;
   var w = pesoCarencias_(lunes);
   var punt = function (r) { return codigosDe_(r['CARENCIAS (códigos)']).reduce(function (a, c) { return a + (c === 'R01' ? 0 : (w[c] || 0)); }, 0); };
