@@ -825,7 +825,7 @@
       if (primera && res && !res.ok && res.error === 'accion_desconocida') return api({ action: 'inicio', semana: semana || null });
       return res;
     }).then(function (res) {
-      S.cargando = false;
+      S.cargando = false; if (primera) S._arrancado = true;
       // v0.41 · el arranque trae también los avisos de Gabi y las marcas: no hacen falta otras dos llamadas
       if (res && res.ok && res.gabi && Array.isArray(res.gabi.avisos)) S._gabi = res.gabi.avisos;
       // v0.46 · nada ha cambiado desde la copia: se da por fresca y no se repinta
@@ -873,7 +873,7 @@
       }
       revisarVideos(sem.videosVer || '');
     }).catch(function (e) {
-      S.cargando = false;
+      S.cargando = false; if (primera) S._arrancado = true;
       var l0 = semana || lunesIso(hoyLocal());
       if (esFalloRed(e)) {
         if (S.data && S.data.semana === l0) { var rr = csMem(l0); S.aviso = 'Sin conexión' + (rr ? ' · copia del ' + horaCorta(rr.t) : ''); render(); return; }
@@ -2066,7 +2066,8 @@
     if (!S._evObj && navigator.onLine) { S._evObj = 'cargando'; api({ action: 'eventos' }).then(ok).then(function (r) { S._evObj = (r.eventos || []).filter(function (e) { return /^(Competición|HYROX)$/.test(e.TIPO || '') && !e.OBJETIVO && aIso(e.INICIO) >= d.hoy && !/Ignorado|Pendiente de aprobar/.test(e.ESTADO || ''); }); if (document.getElementById('day')) render(); }).catch(function () { S._evObj = null; }); }
     if ((d.pausa || []).length) av(L, '⏸', 'En pausa', '<p>Esperan en pendientes, no caducan:</p>' + d.pausa.map(function (p) { return esc(p.nombre) + ' <button class="btn-ghost sm" type="button" data-reanudar="' + esc(p.codigo) + '">Reanudar</button>'; }).join(' · '), 'pausa');
     // Avisos y notas de Gabi (app Fabrik Program): salen aquí hasta marcarlos como leídos; también en Menú › Avisos de Gabi
-    if (!S._gabi && navigator.onLine) { S._gabi = 'cargando'; api({ action: 'avisos_gabi' }).then(ok).then(function (r) { S._gabi = r.avisos || []; if (document.getElementById('day')) render(); }).catch(function () { S._gabi = null; }); }
+    // Revisión 2026-12 · hasta que vuelve el primer «arranque» no se piden aparte: ya los trae (antes salían dos sincronizaciones con Gabi a la vez)
+    if (!S._gabi && navigator.onLine && S._arrancado) { S._gabi = 'cargando'; api({ action: 'avisos_gabi' }).then(ok).then(function (r) { S._gabi = r.avisos || []; if (document.getElementById('day')) render(); }).catch(function () { S._gabi = null; }); }
     var gabiNo = Array.isArray(S._gabi) ? S._gabi.filter(function (a) { return !a.leido; }) : [];
     gabiNo.slice(0, 3).forEach(function (a) {
       av(L, '📣', 'Gabi · ' + (a.titulo || 'aviso'), (a.mensaje ? '<p>' + esc(a.mensaje).replace(/\n/g, '<br>') + '</p>' : '') +
