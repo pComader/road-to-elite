@@ -96,7 +96,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const R1 = vm.runInContext("(function(){ var c = dsCobertura_('2026-12-07', __p1, [], {}); var R = dsResumen_(c, null, '2026-12-07'); var z = c.filter(function (x) { return x.id === 'MOT-Z2'; })[0], e = c.filter(function (x) { return x.id === 'HSPU-EST'; })[0];" +
         " var d = dsCobertura_('2026-12-28', [], [], {}).filter(function (x) { return x.id === 'MOT-Z2'; })[0]; return { ss: R.ss.prog, pil: R.ss.pilares.map(function (p) { return p.est + ':' + Math.round(p.prog * 100); }).join(' '), zObj: z.obj, zMin: z.min, eObj: e.obj, eP: e.pProg, dObj: d.obj, dMin: d.min }; })()", ctx);
       chk(R1.zObj === 121 && R1.zMin === 90 && R1.eObj === 2 && R1.eP === 1, 'dosis objetivo: Z2 121′ en S2 (+10 %), suelo 90′ intacto; HSPU calidad objetivo 2 (mínimo 1 cumplido)', JSON.stringify(R1));
-      chk(Math.abs(R1.ss - (0.9 + 0.75 + 1 + 0) / 4) < 0.01 && /Agarre:0/.test(R1.pil), '% SS = media de Motor/HSPU/RMU/Agarre (4.º pilar, v0.49) contra el OBJETIVO (no contra el mínimo)', R1.pil + ' · ' + R1.ss);
+      chk(Math.abs(R1.ss - (0.9 + 0.75 + 1 + 0 + 0) / 5) < 0.01 && /Agarre:0/.test(R1.pil) && /Low back:0/.test(R1.pil), '% SS = media de Motor/HSPU/RMU/Agarre/Low back (v0.49.2) contra el OBJETIVO (no contra el mínimo)', R1.pil + ' · ' + R1.ss);
       chk(R1.dObj === 71.5 && R1.dMin === 71.5, 'S4 de descarga: Z2 −35 % (objetivo y suelo de la semana)', R1.dObj + ' / ' + R1.dMin);
       // 2 · relleno: candado, Fabrik, ocultos y reestructura intocables; tope HSPU 70; máx. 2 intensos; S 2 exposiciones; A 3 microdosis
       vm.runInContext(String.raw`
@@ -134,7 +134,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       ctx.__ic = [{ ESTADO: 'Activa', 'CÓDIGO': 'S-JERK', INICIO: '2026-12-07', SEMANAS: '3', 'SE COMPLETA': '2026-12-27', S1: 'Plan · 07/12' }];
       const I = vm.runInContext("infInforme_('2026-12-09', { plan: __ip, reg: [], ciclos: __ic, motivos: __im })", ctx);
       const hs = I.filas.find(x => x.id === 'HSPU-EST'), sj = I.filas.find(x => x.id === 'S-JERK');
-      chk(I.filas.filter(x => x.tier === 'SS').length === 11 && I.filas.some(x => x.id === 'AGR-DED') && sj && sj.prog === 'sí', 'informe: 11 filas SS (agarre incluido, v0.49) + el ciclo S abierto (2 exposiciones = sí)', I.filas.map(x => x.id + ':' + x.prog).join(' '));
+      chk(I.filas.filter(x => x.tier === 'SS').length === 12 && I.filas.some(x => x.id === 'AGR-DED') && I.filas.some(x => x.id === 'LUM-DED') && sj && sj.prog === 'sí', 'informe: 12 filas SS (agarre y low back incluidos, v0.49.2) + el ciclo S abierto (2 exposiciones = sí)', I.filas.map(x => x.id + ':' + x.prog).join(' '));
       chk(hs && hs.prog !== 'sí' && /tope HSPU 70 → semana del 14\/12/.test(hs.porque), 'informe: si no está programado da motivo y cuándo entra', hs && hs.porque);
       chk(I.filas.every(x => ['est', 'prog', 'vol', 'porque', 'objetivo'].every(k => x[k] && !/\n/.test(x[k]))), 'informe: una línea por celda');
       const I2 = vm.runInContext("infInforme_('2026-12-28', { plan: [], reg: [], ciclos: [], motivos: {} })", ctx);
@@ -242,7 +242,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       // 3 · informe: agarre como 4.º pilar SS con su carga y KPI
       ctx.__agI = ctx.__agP.concat(AG.nv.map((x, i) => ({ ID: 'ag' + i, FECHA: x.iso, TURNO: 'PM', ESTADO: 'BORRADOR', ORIGEN: 'EXTRA', 'CÓDIGOS': 'M59', 'TÍTULO': x.t, MIN: x.min, CONTENIDO: x.c })));
       const IA = J("(function () { var I = infInforme_('2026-12-09', { plan: __agI, reg: [], ciclos: [], motivos: {} }); return { f: I.filas.filter(function (x) { return x.id === 'AGR-DED'; })[0], pil: I.pilares.map(function (p) { return p.est; }) }; })()");
-      chk(IA.f && IA.f.prog === 'sí' && /carga de agarre \d+ u\/sem/.test(IA.f.vol) && /KPI/.test(IA.f.objetivo) && IA.pil.join() === 'Motor,HSPU,RMU,Agarre', 'v0.49: informe SS/S con la fila de agarre (carga de la semana y KPI) y 4 pilares SS', JSON.stringify(IA));
+      chk(IA.f && IA.f.prog === 'sí' && /carga de agarre \d+ u\/sem/.test(IA.f.vol) && /KPI/.test(IA.f.objetivo) && IA.pil.join() === 'Motor,HSPU,RMU,Agarre,Low back', 'v0.49: informe SS/S con la fila de agarre (carga de la semana y KPI) y 5 pilares SS', JSON.stringify(IA));
       // 4 · potencia absorbe la pliometría
       const v = (id, r) => { ctx.__r = r; return J("dsValorFila_(dsCatalogo_().filter(function (d) { return d.id === '" + id + "'; })[0], __r)"); };
       const pF = v('S-POT', Fm('p1', '2026-12-08', 'B · POWER\n4X3 BOX JUMP\n3X5 BROAD JUMP')), pM = v('S-POT', Fm('p2', '2026-12-08', 'C · METCON\nAMRAP 12\n10 BOX JUMPS\n10 BURPEES')),
@@ -473,6 +473,19 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const c = JSON.parse(vm.runInContext("JSON.stringify({ n: CS_POR_['S-OHSCG'].s.length, c: CS_POR_['S-OHSCG'].c, comp: !!dsComp_('M74', {}) })", ctx));
       chk(c.n === 3 && c.c === 'M74' && c.comp, 'v0.49.1: ciclo de 3 semanas del OHS agarre cerrado y bloque M74 colocable', JSON.stringify(c));
     } catch (e) { fallo('v0.49.1 · OHS agarre cerrado lanzó: ' + e.message); }
+  }
+  // 4f. v0.49.2 · Low back SS (Pablo 09/12)
+  if (cargado && esFn('lumCargaFila_')) {
+    try {
+      const d = JSON.parse(vm.runInContext("JSON.stringify(DOSIS_BASE_.filter(function (x) { return x.id === 'LUM-DED'; }).map(function (x) { return { tier: x.tier, min: x.min, obj: x.obj, cods: x.cods }; })[0] || null)", ctx));
+      chk(d && d.tier === 'SS' && d.min === 2 && d.obj === 2 && d.cods === 'M75', 'v0.49.2: low back es SS con 2 exposiciones (M75)', JSON.stringify(d));
+      const u = vm.runInContext("lumCargaFila_({ ORIGEN: 'FABRIK', ESTADO: 'PROGRAMADO', 'TÍTULO': 'B · ACCESORIOS', CONTENIDO: 'B · ACCESORIOS\\n3 X 10 GOOD MORNING\\n3 X 15 GHD SIT UPS' }).u", ctx);
+      chk(u >= 40, 'v0.49.2: carga lumbar cuenta good morning y GHD del contenido de Fabrik', u);
+      const L = vm.runInContext("lumContenido_('L', 1, 1, 'x').txt", ctx), R = vm.runInContext("lumContenido_('R', 2, 1).txt", ctx), F = vm.runInContext("lumContenido_('F', 1, 1).txt", ctx);
+      chk(/McGill/.test(L) && /40″/.test(R) && /Jefferson/.test(F) && /3\/10/.test(F), 'v0.49.2: contenidos L/R/F con progresión, sin flexión cargada y regla de dolor');
+      const tx = vm.runInContext("lumTextoCarga_({ total: 50, pico: { iso: '', u: 0 }, umbral: 40, saturados: [] })", ctx);
+      chk(/carga lumbar 50/.test(tx), 'v0.49.2: texto de carga lumbar para el informe', tx);
+    } catch (e) { fallo('v0.49.2 · low back lanzó: ' + e.message); }
   }
   // 5. Front: sintaxis y funciones
   const srcs = fs.readdirSync(path.join(R, 'src')).filter(f => f.endsWith('.js'));

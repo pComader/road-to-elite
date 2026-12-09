@@ -63,6 +63,10 @@ var DOSIS_BASE_ = [
     kpi: 'Colgado a 1 mano 20″ +10 kg · dead hang 2 manos ≥120″ · farmer 2 × 32 kg 60 m sin soltar · 2027: el agarre deja de cortar series en C2B/T2B/RMU/DL de WOD · 2028: colgado a 1 mano 30″ +10 kg',
     fuente: 'Decisión de Pablo 08/12/2026 (agarre pasa a SS). Isometría de flexores de dedos y antebrazo con progresión de carga/tiempo; extensores para equilibrio y poleas sin fallo (práctica de escalada).' },
   // S (BIBLIA §4)
+  { id: 'LUM-DED', tier: 'SS', est: 'Low back', comp: 'Dedicado R/F (8–10′)', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'lumbar', propio: true, cods: 'M75', ded: 'M75', acc: 'M75',
+    intens: '2 exposiciones de 8–10′ al final de la sesión, ≥48 h entre ellas: R (isométrico de extensores, bird dog) y F (back extension, reverse hyper, good morning ligero) alternas; sin flexión lumbar cargada; columna neutra. Si el día o la víspera traen carga lumbar alta (peso muerto, haltero, sentadilla pesados, GHD, sandbag): solo McGill/ligero. Dolor >3/10 corta.',
+    fab: 'Sí si un bloque de fuerza o accesorios de Fabrik (no metcon) trae back extension, reverse hyper o good morning. Peso muerto, haltero, sentadilla, GHD y sandbag son CARGA lumbar, no dosis.',
+    fuente: 'Decisión de Pablo 09/12/2026 (low back pasa a SS: clave de la transferencia y la estabilidad de la fuerza; trabajarlo con mucho cuidado).', kpi: '2027: Sorensen ≥150″ y back extension +20 kg × 10 controlada · 2028: Sorensen ≥180″' },
   { id: 'S-JERK', tier: 'S', est: 'Jerk', comp: 'Jerk pesado', per: 'Semana', ud: 'exposición', min: 1, opt: 1, tope: 2, umb: 80, medida: 'pct', re: 'SPLIT JERK|\\bJERK\\b', no: 'PUSH JERK|DB|KB|DUAL', cods: 'W34|W23|W24|M17', parcial: { FB08: 0.5, FB09: 0.5 }, acc: 'M68|M61',
     intens: 'Singles o dobles ≥80 % del jerk con corte por calidad (recepción estable).', fab: 'Sí si el haltero de Fabrik llega a ≥80 %.', fuente: 'Everett / Catalyst; Soriano 2022 (BS + press estricto explican el 94 % del split jerk).' },
   { id: 'S-SNATCH', tier: 'S', est: 'Snatch', comp: 'Snatch ≥70 %', per: 'Semana', ud: 'exposición', min: 2, opt: 3, tope: 3, umb: 70, medida: 'pct', re: 'SNATCH', no: 'DB|KB|DUAL|MUSCLE SNATCH|HANG DB', cods: 'W20|M10|M63', acc: 'M50|M10|M47',
@@ -93,6 +97,7 @@ var DOSIS_BASE_ = [
 ];
 // Bloques dedicados y accesorios que el catálogo de estímulos no trae con contenido
 var DS_COMP_ = {
+  M75: ['Low back · dedicado (SS)', 9, 'Isométrico de extensores o back extension controlada + bird dog · al final de la sesión, columna neutra, sin flexión cargada.', '🟢 Calidad', 'EXTRA', 'Segundos, kg, reps y molestia lumbar (0 = nada · 10 = dolor máximo)'],
   M74: ['OHS agarre cerrado · estabilidad OH', 10, 'Overhead squat con agarre cerrado (clean grip) con pausa abajo y tempo controlado; ver el ciclo S para series y carga.', '🟢 Estabilidad', 'TÉCNICA', 'Kg, reps, pausa y profundidad (1 = muy por encima del paralelo · 10 = rango completo controlado)'],
   M30C: ['RMU · fuerza de componentes', 12, 'Dominada estricta lastrada 4 × 3 (RIR 2) + fondo en anillas lastrado 4 × 3 (RIR 2) · 2′. Rango completo; sin fallo.', '🟢 Fuerza', 'TÉCNICA', 'Kg y reps de cada serie'],
   M69: ['Tríceps · resistencia de bloqueo', 6, '3 × 20 pushdown con banda + 2 × 15 tate press DB · al FINAL de la sesión, nunca antes de HSPU, jerk o press. Sin fallo.', '🟢 Calidad', 'EXTRA', 'Reps y banda'],
@@ -102,7 +107,7 @@ var DS_COMP_ = {
   M59: ['Agarre · dedicado (SS)', 8, 'Dead hang lastrado 3 × 10–15″ + farmer pesado 3 × 30 m + extensores con banda 2 × 20 · al final de la sesión, sin fallo en el cierre de dedos.', '🟢 Calidad', 'EXTRA', 'Segundos, kg y metros de cada serie']
 };
 var DS_HSPU_REPS_ = { W17: 21, W15: 24, W16: 20, W31: 18, OP1: 12 };   // reps EXTRA tipo por bloque cuando el texto no trae cifras
-var DS_FATIGA_ = /^(W31|M49|M48|M01|C0\d|M54|M55)$/, DS_FINAL_ = /^(M59|M69)$/;
+var DS_FATIGA_ = /^(W31|M49|M48|M01|C0\d|M54|M55)$/, DS_FINAL_ = /^(M59|M69|M75)$/;
 var DS_ACC_MAX_ = 3, DS_OBJETIVOS_ = {   // objetivos 2027 (RX consolidado) y 2028 (Elite) · BIBLIA §1 y entrada 29/11; la marca actual sale de APP · MARCAS
   'S-JERK': { mov: 'SPLIT JERK', o27: 125, o28: 135 }, 'S-SNATCH': { mov: 'SNATCH', o27: 110, o28: 118 },
   'S-PINO': { cfg: 'hsw_metros_fatiga', o27: 40, o28: 60 }, 'S-DUWB': { cfg: 'test_duwb_seg', o27: 360, o28: 300, menor: true },
@@ -231,6 +236,10 @@ function dsValorFila_(D, r) {
       if (!fab) return out(tiene || /AGARRE/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de agarre' : '');
       if (fat) return out(0);
       return out(L.some(function (l) { return /DEAD ?HANG|PLATE PINCH|TOWEL HANG|FARMER|FALSE GRIP HANG|COLGADO/.test(l); }) ? 1 : 0, 'agarre dedicado en un bloque de Fabrik');
+    case 'lumbar':   // v0.49.2 · dosis dedicada (la carga lumbar de peso muerto, haltero, GHD… se mide aparte: lumCargaFila_)
+      if (!fab) return out(tiene || /LOW BACK|LUMBAR/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de low back' : '');
+      if (fat) return out(0);
+      return out(L.some(function (l) { return /BACK EXTENSION|HIP EXTENSION|REVERSE HYPER|GOOD ?MORNING/.test(l); }) ? 1 : 0, 'low back dedicado en un bloque de Fabrik');
     case 'duwb':
       if (!fab) return out(tiene ? 1 : 0);
       return out(DS_RE_.du.test(txt) && DS_RE_.wb.test(txt) && fat ? 1 : 0, 'metcon con DU y WB/thruster');
@@ -542,7 +551,7 @@ function dsPoner_(E, c, por, opts) {
   var E2 = Object.assign({}, E, { permitidos: perm }), h = null, run = MB_CARRERA_.test(comp.cods[0]);
   if (run) {   // carrera y ergo: solo mañanas (Endurance de mañana), con la puntuación clásica de huecos
     try { h = puntuarHuecos_(E.candDe({ 'TÍTULO': comp.nombre, CONTENIDO: comp.contenido, 'CÓDIGOS': comp.cods.join('|'), MIN: comp.min, ORIGEN: 'CARRERA' }), E.ctx).filter(function (x) { return x.turno === 'AM' && perm[x.iso]; })[0] || null; } catch (eR) { h = null; }
-  } else if (c === 'M59' && typeof agrHueco_ === 'function') h = agrHueco_(E, perm);
+  } else if ((c === 'M59' || c === 'M75') && typeof agrHueco_ === 'function') h = agrHueco_(E, perm);
   else { try { h = fbHueco_(E2, e, opts.modo || 'comp', null, E.yaFB || []); } catch (eH) { h = null; } }
   if (!h) return null;
   var o = { ORIGEN: comp.origen || (MB_CARRERA_.test(comp.cods[0]) ? 'CARRERA' : 'EXTRA'), 'TÍTULO': (opts.titulo || 'DOSIS · ' + comp.nombre), CONTENIDO: (opts.cabecera ? opts.cabecera + '\n\n' : '') + comp.contenido + '\n\nRegistra: ' + (comp.registra || 'series, reps, kg y RPE'),
@@ -551,7 +560,7 @@ function dsPoner_(E, c, por, opts) {
   if (DS_FINAL_.test(c)) {   // agarre y tríceps: al final de la sesión (nunca antes de anillas, barra, cuerda o HSPU)
     var ords = E.plan.concat(E.nuevos).filter(function (r) { return r !== o && celdaIso_(r.FECHA) === h.iso && r.TURNO === o.TURNO && !DS_EXCL_.test(String(r.ESTADO || '')); }).map(function (r) { return ordenNum_(r.ORDEN); });
     if (ords.length) o.ORDEN = Math.round((Math.max.apply(null, ords) + 0.6) * 100) / 100;
-    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)']).replace(/antes de la clase \(la clase siempre lo último\);? ?/, '') + (c === 'M59' ? ' Al final de la sesión (tras la clase si la hay).' : ' Al final de la sesión (día sin metcon de tarde).');
+    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)']).replace(/antes de la clase \(la clase siempre lo último\);? ?/, '') + ((c === 'M59' || c === 'M75') ? ' Al final de la sesión (tras la clase si la hay).' : ' Al final de la sesión (día sin metcon de tarde).');
   }
   return { o: o, iso: h.iso, dentro: '' };
 }
@@ -782,6 +791,7 @@ var CARENCIAS_S49_ = [
   // v0.49 · Pablo 08/12: agarre pasa a SS y potencia (absorbe pliometría) a S
   { tier: 'SS', est: 'Agarre', carencia: 'Agarre · deja de cortar series en C2B/T2B/RMU/DL', hoy: '', o27: 'Colgado a 1 mano 20″ +10 kg · dead hang ≥120″ · farmer 2 × 32 kg 60 m; el agarre no corta series de WOD', o28: 'Colgado a 1 mano 30″ +10 kg', corto: 'Agarre', re: /AGARRE|GRIP/i },
   { tier: 'S', est: 'Potencia / explosividad', carencia: 'Potencia · vertical y rotacional', hoy: '', o27: 'CMJ, salto horizontal y lanzamiento rotacional por encima de tu marca de inicio (test cada 3 semanas)', o28: '', corto: 'Potencia', re: /POTENCIA|EXPLOSIV/i },
+  { tier: 'SS', est: 'Low back', carencia: 'Low back · estabilidad y transferencia de la fuerza', hoy: 'Línea base: Sorensen en la S1', o27: 'Sorensen ≥150″ · back extension +20 kg × 10 controlada', o28: 'Sorensen ≥180″', corto: 'Low back', re: /LOW BACK|LUMBAR/i },
   // v0.49.1 · Pablo 09/12: OHS agarre cerrado (estabilidad OH, OH doble KB/DB y halterofilia)
   { tier: 'S', est: 'OHS agarre cerrado', carencia: 'Estabilidad OH · OHS agarre cerrado', hoy: 'Medir en la S1: anchura de agarre y profundidad', o27: 'OHS agarre cerrado 3 × 3 con pausa 2″ al 50 % del snatch, rango completo', o28: 'OHS agarre cerrado al 60–65 % del snatch', corto: 'OHS cerrado', re: /OHS|OVERHEAD SQUAT/i },
 ];

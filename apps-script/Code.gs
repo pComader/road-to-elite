@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.49.1',
+  VERSION: '0.49.2',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -2779,6 +2779,7 @@ var EST_BASE = [
   ['T03', 'Thruster DB ≥30 kg', 'DB THRUSTER|DUAL DB THRUSTER', 'EXTRA', 'PM', 10, '🟠 Fuerza-resistencia', '4×8 dual DB thruster 2×30 kg · 2′', 'Thruster con mancuernas pesadas.', 'Fisiología: estabilidad unilateral bajo carga.', 'No el día de pierna pesada.', 'PIERNA HOMBRO', 'PIERNA', 'Kg y reps'],
   ['M44', 'OHS doble mancuerna', 'DUAL DB OVERHEAD SQUAT|DOUBLE DB OHS|2 DB OHS', 'TÉCNICA', 'PM', 8, '🟢 Estabilidad', '4×6 OHS con 2 DB · 90″', 'Estabilidad OH con dos mancuernas.', 'Fisiología: control escapular bilateral independiente.', 'No tras HSPU en fatiga.', 'HOMBRO PIERNA', 'HOMBRO', 'Kg por DB'],
   ['M74', 'OHS agarre cerrado · estabilidad OH', '(CLOSE|CLEAN|NARROW)[- ]?GRIP (OVERHEAD SQUAT|OHS)|OHS (AGARRE )?(CERRADO|ESTRECHO)', 'TÉCNICA', 'PM', 10, '🟢 Estabilidad', '4×5 OHS agarre cerrado con pausa 2″ (PVC/barra vacía) + Sots press 3×5', 'Estabilidad OH para snatch, jerk y OH con KB/DB.', 'Técnica: extensión torácica y escápula en rango final.', 'No el mismo día que HSPU/HSW en volumen.', 'HOMBRO', 'HOMBRO', 'Kg, reps y profundidad'],
+  ['M75', 'Low back · dedicado', 'BACK EXTENSION|REVERSE HYPER|GOOD ?MORNING|SORENSEN|LOW BACK', 'EXTRA', 'PM', 9, '🟢 Calidad', 'Isométrico de extensores 3 × 30″ + bird dog 2 × 6+6', 'Estabilidad lumbar: transferencia de fuerza.', 'Fisiología: resistencia de erectores y control del tronco.', 'Nunca antes de bisagra o haltero pesado.', 'LUMBAR CORE', 'CORE', 'Segundos, kg y molestia lumbar'],
   ['M58', 'OH una mancuerna', 'SINGLE[- ]ARM (DB )?OVERHEAD|SINGLE ARM OH|WAITER', 'TÉCNICA', 'PM', 8, '🟢 Estabilidad', '3×(6+6 single-arm DB OHS + 20 m waiter walk por brazo)', 'Antirrotación y escápula con una DB.', 'Fisiología: core antirrotación y estabilidad glenohumeral.', 'No tras HSPU en fatiga.', 'HOMBRO CORE', 'HOMBRO', 'Kg y reps por lado'],
   ['M13', 'OH lunges', 'OVERHEAD LUNGE|OH LUNGE|OH WALKING LUNGE', 'EXTRA', 'PM', 8, '🟢 Calidad', '3×10 m OH walking lunge (barra o DB)', 'Pierna unilateral con estabilidad OH.', 'Fisiología: control lumbopélvico y escapular simultáneo.', 'No el día de pierna pesada.', 'PIERNA HOMBRO', 'PIERNA', 'Material, kg y metros'],
   ['M45', 'Sentadilla búlgara', 'BULGAR|SPLIT SQUAT', 'EXTRA', 'PM', 10, '🟢 Calidad', '3×8+8 búlgara con DB · 90″', 'Fuerza unilateral y simetría.', 'Fisiología: glúteo medio y cuádriceps con baja carga axial.', 'No el día antes de calidad de carrera.', 'PIERNA', 'PIERNA', 'Kg y reps por pierna'],
@@ -13267,6 +13268,10 @@ var DOSIS_BASE_ = [
     kpi: 'Colgado a 1 mano 20″ +10 kg · dead hang 2 manos ≥120″ · farmer 2 × 32 kg 60 m sin soltar · 2027: el agarre deja de cortar series en C2B/T2B/RMU/DL de WOD · 2028: colgado a 1 mano 30″ +10 kg',
     fuente: 'Decisión de Pablo 08/12/2026 (agarre pasa a SS). Isometría de flexores de dedos y antebrazo con progresión de carga/tiempo; extensores para equilibrio y poleas sin fallo (práctica de escalada).' },
   // S (BIBLIA §4)
+  { id: 'LUM-DED', tier: 'SS', est: 'Low back', comp: 'Dedicado R/F (8–10′)', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'lumbar', propio: true, cods: 'M75', ded: 'M75', acc: 'M75',
+    intens: '2 exposiciones de 8–10′ al final de la sesión, ≥48 h entre ellas: R (isométrico de extensores, bird dog) y F (back extension, reverse hyper, good morning ligero) alternas; sin flexión lumbar cargada; columna neutra. Si el día o la víspera traen carga lumbar alta (peso muerto, haltero, sentadilla pesados, GHD, sandbag): solo McGill/ligero. Dolor >3/10 corta.',
+    fab: 'Sí si un bloque de fuerza o accesorios de Fabrik (no metcon) trae back extension, reverse hyper o good morning. Peso muerto, haltero, sentadilla, GHD y sandbag son CARGA lumbar, no dosis.',
+    fuente: 'Decisión de Pablo 09/12/2026 (low back pasa a SS: clave de la transferencia y la estabilidad de la fuerza; trabajarlo con mucho cuidado).', kpi: '2027: Sorensen ≥150″ y back extension +20 kg × 10 controlada · 2028: Sorensen ≥180″' },
   { id: 'S-JERK', tier: 'S', est: 'Jerk', comp: 'Jerk pesado', per: 'Semana', ud: 'exposición', min: 1, opt: 1, tope: 2, umb: 80, medida: 'pct', re: 'SPLIT JERK|\\bJERK\\b', no: 'PUSH JERK|DB|KB|DUAL', cods: 'W34|W23|W24|M17', parcial: { FB08: 0.5, FB09: 0.5 }, acc: 'M68|M61',
     intens: 'Singles o dobles ≥80 % del jerk con corte por calidad (recepción estable).', fab: 'Sí si el haltero de Fabrik llega a ≥80 %.', fuente: 'Everett / Catalyst; Soriano 2022 (BS + press estricto explican el 94 % del split jerk).' },
   { id: 'S-SNATCH', tier: 'S', est: 'Snatch', comp: 'Snatch ≥70 %', per: 'Semana', ud: 'exposición', min: 2, opt: 3, tope: 3, umb: 70, medida: 'pct', re: 'SNATCH', no: 'DB|KB|DUAL|MUSCLE SNATCH|HANG DB', cods: 'W20|M10|M63', acc: 'M50|M10|M47',
@@ -13297,6 +13302,7 @@ var DOSIS_BASE_ = [
 ];
 // Bloques dedicados y accesorios que el catálogo de estímulos no trae con contenido
 var DS_COMP_ = {
+  M75: ['Low back · dedicado (SS)', 9, 'Isométrico de extensores o back extension controlada + bird dog · al final de la sesión, columna neutra, sin flexión cargada.', '🟢 Calidad', 'EXTRA', 'Segundos, kg, reps y molestia lumbar (0 = nada · 10 = dolor máximo)'],
   M74: ['OHS agarre cerrado · estabilidad OH', 10, 'Overhead squat con agarre cerrado (clean grip) con pausa abajo y tempo controlado; ver el ciclo S para series y carga.', '🟢 Estabilidad', 'TÉCNICA', 'Kg, reps, pausa y profundidad (1 = muy por encima del paralelo · 10 = rango completo controlado)'],
   M30C: ['RMU · fuerza de componentes', 12, 'Dominada estricta lastrada 4 × 3 (RIR 2) + fondo en anillas lastrado 4 × 3 (RIR 2) · 2′. Rango completo; sin fallo.', '🟢 Fuerza', 'TÉCNICA', 'Kg y reps de cada serie'],
   M69: ['Tríceps · resistencia de bloqueo', 6, '3 × 20 pushdown con banda + 2 × 15 tate press DB · al FINAL de la sesión, nunca antes de HSPU, jerk o press. Sin fallo.', '🟢 Calidad', 'EXTRA', 'Reps y banda'],
@@ -13306,7 +13312,7 @@ var DS_COMP_ = {
   M59: ['Agarre · dedicado (SS)', 8, 'Dead hang lastrado 3 × 10–15″ + farmer pesado 3 × 30 m + extensores con banda 2 × 20 · al final de la sesión, sin fallo en el cierre de dedos.', '🟢 Calidad', 'EXTRA', 'Segundos, kg y metros de cada serie']
 };
 var DS_HSPU_REPS_ = { W17: 21, W15: 24, W16: 20, W31: 18, OP1: 12 };   // reps EXTRA tipo por bloque cuando el texto no trae cifras
-var DS_FATIGA_ = /^(W31|M49|M48|M01|C0\d|M54|M55)$/, DS_FINAL_ = /^(M59|M69)$/;
+var DS_FATIGA_ = /^(W31|M49|M48|M01|C0\d|M54|M55)$/, DS_FINAL_ = /^(M59|M69|M75)$/;
 var DS_ACC_MAX_ = 3, DS_OBJETIVOS_ = {   // objetivos 2027 (RX consolidado) y 2028 (Elite) · BIBLIA §1 y entrada 29/11; la marca actual sale de APP · MARCAS
   'S-JERK': { mov: 'SPLIT JERK', o27: 125, o28: 135 }, 'S-SNATCH': { mov: 'SNATCH', o27: 110, o28: 118 },
   'S-PINO': { cfg: 'hsw_metros_fatiga', o27: 40, o28: 60 }, 'S-DUWB': { cfg: 'test_duwb_seg', o27: 360, o28: 300, menor: true },
@@ -13435,6 +13441,10 @@ function dsValorFila_(D, r) {
       if (!fab) return out(tiene || /AGARRE/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de agarre' : '');
       if (fat) return out(0);
       return out(L.some(function (l) { return /DEAD ?HANG|PLATE PINCH|TOWEL HANG|FARMER|FALSE GRIP HANG|COLGADO/.test(l); }) ? 1 : 0, 'agarre dedicado en un bloque de Fabrik');
+    case 'lumbar':   // v0.49.2 · dosis dedicada (la carga lumbar de peso muerto, haltero, GHD… se mide aparte: lumCargaFila_)
+      if (!fab) return out(tiene || /LOW BACK|LUMBAR/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de low back' : '');
+      if (fat) return out(0);
+      return out(L.some(function (l) { return /BACK EXTENSION|HIP EXTENSION|REVERSE HYPER|GOOD ?MORNING/.test(l); }) ? 1 : 0, 'low back dedicado en un bloque de Fabrik');
     case 'duwb':
       if (!fab) return out(tiene ? 1 : 0);
       return out(DS_RE_.du.test(txt) && DS_RE_.wb.test(txt) && fat ? 1 : 0, 'metcon con DU y WB/thruster');
@@ -13746,7 +13756,7 @@ function dsPoner_(E, c, por, opts) {
   var E2 = Object.assign({}, E, { permitidos: perm }), h = null, run = MB_CARRERA_.test(comp.cods[0]);
   if (run) {   // carrera y ergo: solo mañanas (Endurance de mañana), con la puntuación clásica de huecos
     try { h = puntuarHuecos_(E.candDe({ 'TÍTULO': comp.nombre, CONTENIDO: comp.contenido, 'CÓDIGOS': comp.cods.join('|'), MIN: comp.min, ORIGEN: 'CARRERA' }), E.ctx).filter(function (x) { return x.turno === 'AM' && perm[x.iso]; })[0] || null; } catch (eR) { h = null; }
-  } else if (c === 'M59' && typeof agrHueco_ === 'function') h = agrHueco_(E, perm);
+  } else if ((c === 'M59' || c === 'M75') && typeof agrHueco_ === 'function') h = agrHueco_(E, perm);
   else { try { h = fbHueco_(E2, e, opts.modo || 'comp', null, E.yaFB || []); } catch (eH) { h = null; } }
   if (!h) return null;
   var o = { ORIGEN: comp.origen || (MB_CARRERA_.test(comp.cods[0]) ? 'CARRERA' : 'EXTRA'), 'TÍTULO': (opts.titulo || 'DOSIS · ' + comp.nombre), CONTENIDO: (opts.cabecera ? opts.cabecera + '\n\n' : '') + comp.contenido + '\n\nRegistra: ' + (comp.registra || 'series, reps, kg y RPE'),
@@ -13755,7 +13765,7 @@ function dsPoner_(E, c, por, opts) {
   if (DS_FINAL_.test(c)) {   // agarre y tríceps: al final de la sesión (nunca antes de anillas, barra, cuerda o HSPU)
     var ords = E.plan.concat(E.nuevos).filter(function (r) { return r !== o && celdaIso_(r.FECHA) === h.iso && r.TURNO === o.TURNO && !DS_EXCL_.test(String(r.ESTADO || '')); }).map(function (r) { return ordenNum_(r.ORDEN); });
     if (ords.length) o.ORDEN = Math.round((Math.max.apply(null, ords) + 0.6) * 100) / 100;
-    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)']).replace(/antes de la clase \(la clase siempre lo último\);? ?/, '') + (c === 'M59' ? ' Al final de la sesión (tras la clase si la hay).' : ' Al final de la sesión (día sin metcon de tarde).');
+    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)']).replace(/antes de la clase \(la clase siempre lo último\);? ?/, '') + ((c === 'M59' || c === 'M75') ? ' Al final de la sesión (tras la clase si la hay).' : ' Al final de la sesión (día sin metcon de tarde).');
   }
   return { o: o, iso: h.iso, dentro: '' };
 }
@@ -13986,6 +13996,7 @@ var CARENCIAS_S49_ = [
   // v0.49 · Pablo 08/12: agarre pasa a SS y potencia (absorbe pliometría) a S
   { tier: 'SS', est: 'Agarre', carencia: 'Agarre · deja de cortar series en C2B/T2B/RMU/DL', hoy: '', o27: 'Colgado a 1 mano 20″ +10 kg · dead hang ≥120″ · farmer 2 × 32 kg 60 m; el agarre no corta series de WOD', o28: 'Colgado a 1 mano 30″ +10 kg', corto: 'Agarre', re: /AGARRE|GRIP/i },
   { tier: 'S', est: 'Potencia / explosividad', carencia: 'Potencia · vertical y rotacional', hoy: '', o27: 'CMJ, salto horizontal y lanzamiento rotacional por encima de tu marca de inicio (test cada 3 semanas)', o28: '', corto: 'Potencia', re: /POTENCIA|EXPLOSIV/i },
+  { tier: 'SS', est: 'Low back', carencia: 'Low back · estabilidad y transferencia de la fuerza', hoy: 'Línea base: Sorensen en la S1', o27: 'Sorensen ≥150″ · back extension +20 kg × 10 controlada', o28: 'Sorensen ≥180″', corto: 'Low back', re: /LOW BACK|LUMBAR/i },
   // v0.49.1 · Pablo 09/12: OHS agarre cerrado (estabilidad OH, OH doble KB/DB y halterofilia)
   { tier: 'S', est: 'OHS agarre cerrado', carencia: 'Estabilidad OH · OHS agarre cerrado', hoy: 'Medir en la S1: anchura de agarre y profundidad', o27: 'OHS agarre cerrado 3 × 3 con pausa 2″ al 50 % del snatch, rango completo', o28: 'OHS agarre cerrado al 60–65 % del snatch', corto: 'OHS cerrado', re: /OHS|OVERHEAD SQUAT/i },
 ];
@@ -15987,7 +15998,7 @@ function pintarCarreraSemanas_() {
 HOJAS.INFORME = 'APP · INFORME SEMANA';
 
 // ---------- 1 · objetivo por fase ----------
-var INF_OBJ_FASE_ = { 'MOT-Z2': 110, 'MOT-LARGA': 1, 'MOT-ERG': 40, 'MOT-CAL': 1, 'MOT-P': 1, 'HSPU-EST': 2, 'HSPU-FAT': 1, 'RMU-TEC': 1, 'RMU-COMP': 1, 'RMU-FAT': 1, 'AGR-DED': 2 };
+var INF_OBJ_FASE_ = { 'MOT-Z2': 110, 'MOT-LARGA': 1, 'MOT-ERG': 40, 'MOT-CAL': 1, 'MOT-P': 1, 'HSPU-EST': 2, 'HSPU-FAT': 1, 'RMU-TEC': 1, 'RMU-COMP': 1, 'RMU-FAT': 1, 'AGR-DED': 2, 'LUM-DED': 2 };
 var INF_TOPE_ = { 'MOT-Z2': 150, 'MOT-ERG': 60 };            // techo del objetivo con la progresión (+10 %/semana)
 var INF_VOL_ = /^(MOT-Z2|MOT-ERG)$/, INF_PROG_ = [1, 1.1, 1.21, 0.65];   // S1 · S2 +10 % · S3 +21 % · S4 descarga −35 %
 var INF_CAP_ = { W01: 90, W02: 50, W03: 45 };                 // minutos máximos de un bloque al alargarlo
@@ -16182,6 +16193,8 @@ function infRellenar_(E, out) {
   });
   // 2.1b · v0.49 · agarre SS (37_agarre_potencia.gs): 2 exposiciones F/R al final de la sesión con la carga de agarre de la semana
   try { agrRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eA) { Logger.log('Agarre: ' + eA); item('AGR-DED', 'SS', 'no', 'error: ' + eA, ''); }
+  // 2.1c · v0.49.2 · low back SS (40_lumbar.gs): 2 exposiciones R/F al final de la sesión con la carga lumbar de la semana
+  try { lumRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eL) { Logger.log('Low back: ' + eL); item('LUM-DED', 'SS', 'no', 'error: ' + eL, ''); }
   // 2.2 · S: 2 exposiciones por ciclo abierto
   var C = out && out.ciclos ? (out.ciclos.activas || []).map(function (a) { return { id: a.id, k: a.semana - 1, n: a.de, hecho: a.hecho }; }).concat((out.ciclos.nuevas || []).map(function (a) { return { id: a.id, k: 0, n: a.semanas, hecho: a.hecho }; })) : (E.ciclos || []);
   C.forEach(function (a) {
@@ -16283,7 +16296,7 @@ function infInforme_(lunes, P) {
     var porque = 'vs sem. ant. ' + infNum_(ant) + '→' + infNum_(c.prog) + ' (' + dif + ') · tendencia 3 sem. ' + tend + (vol ? ' · ' + F.txt : F.desc ? ' · S4: al mínimo' : '');
     if (prog !== 'sí') { var mo = motivoDe(c, D); porque = mo[0] + ' → ' + mo[1] + ' · ' + porque; }
     var nB = c.fuentes.length, nF = c.fuentes.filter(function (f) { return f.origen === 'FABRIK'; }).length;
-    var extraVol = D.medida === 'agarre' ? ' · ' + agrTextoCarga_(agrCargaSemana_(filas, lunes)) : '';   // v0.49 · carga de agarre de la semana (contable)
+    var extraVol = D.medida === 'agarre' ? ' · ' + agrTextoCarga_(agrCargaSemana_(filas, lunes)) : D.medida === 'lumbar' ? ' · ' + lumTextoCarga_(lumCargaSemana_(filas, lunes)) : '';   // v0.49 · carga de agarre de la semana (contable)
     out.push({ tier: 'SS', id: c.id, est: c.est + ' · ' + c.comp, prog: prog, icono: ico[prog],
       vol: infUna_(infNum_(c.prog) + ' ' + c.ud + (nB ? ' en ' + nB + ' bloque' + (nB > 1 ? 's' : '') + (nF ? ' (' + nF + ' Fabrik)' : '') : '') + (extraVol || ' · ' + infIntensCorta_(D.intens)), extraVol ? 140 : 110),
       porque: infUna_(porque), objetivo: D.kpi ? infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem · KPI ' + D.kpi, 140) : infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem' + (vol ? ' (' + F.txt + ')' : '') + ' · suelo ' + infNum_(c.min) + ' · RX 2027 → Elite 2028', 110) });
@@ -17181,4 +17194,126 @@ function prepararNotas_() {
   asegurarColumna_(HOJAS.PLAN, NOTA_COL_); asegurarColumna_(HOJAS.REGISTRO, NOTA_INT_); asegurarColumna_(HOJAS.REGISTRO, NOTA_COM_);
   var sh = notasHoja_(); try { if (!sh.isSheetHidden()) sh.hideSheet(); } catch (e) {}
   return 'columnas NOTA (PLAN) e INTENCIÓN_VS_REAL / COMENTARIO_REAL (REGISTRO) y pestaña oculta «' + NOTAS_HOJA_ + '»';
+}
+// ===================== v0.49.2 · LOW BACK / LUMBAR (SS) · Pablo 09/12/2026 =====================
+/*
+ * «Clave de la transferencia total y de la estabilidad de la fuerza. Hay que trabajarlo con mucho cuidado.»
+ * Mismo esquema que el agarre (37): la mejora se garantiza por dosis suficiente y progresión, con control de saturación.
+ *   · Carga lumbar (contable) por día, leída del CONTENIDO de Fabrik y de los extras: peso muerto ≥75 % (×1,5 por rep), clean/snatch ≥75 % (×1),
+ *     back squat ≥75 % (×1), front squat ≥75 % (×0,5), good morning (×1), sandbag (×1), back/hip extension ajena (×0,5), GHD sit-up y KB swing (×0,3).
+ *     Umbral por día: APP · CONFIG › lumbar_umbral_dia (40). Si el día o la víspera lo pasan → el bloque es solo isométrico suave / McGill (L).
+ *   · Dedicado: 2 exposiciones/semana de 8–10′, AL FINAL de la sesión (los erectores nunca llegan fatigados a la barra), ≥48 h entre ellas,
+ *     nunca la víspera de peso muerto pesado / haltero pesado ni el mismo día antes de ellos. R (resistencia isométrica) y F (fuerza dinámica sin
+ *     flexión cargada) alternas; progresión semanal y S4 de descarga. Sin flexión lumbar cargada (Jefferson curl) hasta tener línea base sin dolor.
+ *   · Seguridad: columna neutra; dolor >3/10 corta y la siguiente exposición pasa a L.
+ *   · KPI: Sorensen (isométrico de extensores en banco) 2027 ≥150″ · 2028 ≥180″; back extension con +20 kg × 10 controlada. Línea base: test en la S1.
+ * Repo público: sin datos de salud; marcas y registros se leen del Sheet.
+ */
+var LUM_RE_ = {
+  gm: /GOOD ?MORNINGS?|BUENOS D[IÍ]AS/,
+  ext: /BACK EXTENSIONS?|HIP EXTENSIONS?|REVERSE HYPER|HIPEREXTENSI|EXTENSI[OÓ]N LUMBAR/,
+  sandbag: /SANDBAG/,
+  ghd: /GHD SIT[- ]?UPS?|\bGHD\b/,
+  swing: /KB SWING|KETTLEBELL SWING|\bSWINGS?\b/
+};
+var LUM_PESO_ = { pesado: 1, gm: 1, sandbag: 1, ext: 0.5, ghd: 0.3, swing: 0.3 };
+function lumUmbral_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return dsNum_(c.lumbar_umbral_dia, 40) || 40; }
+/** Carga lumbar de una fila: { u, det }. El bloque dedicado (M75) no cuenta como carga. */
+function lumCargaFila_(r) {
+  var det = { pesado: 0, gm: 0, sandbag: 0, ext: 0, ghd: 0, swing: 0 }, fab = dsEsFab_(r);
+  if (DS_EXCL_.test(String(r.ESTADO || '')) || /^(MOVILIDAD|CLASE)$/.test(norm(r.ORIGEN).trim())) return { u: 0, det: det };
+  if (fab && /PARA LA CLASE/.test(norm(String(r.CONTENIDO || '').slice(0, 60)))) return { u: 0, det: det };
+  if (!fab && codigosDe_(r['CÓDIGOS']).indexOf('M75') >= 0) return { u: 0, det: det };
+  dsxSecciones_(dsxLineas_(r)).forEach(function (s) {
+    s.lineas.forEach(function (t0) {
+      var t = dsxSinEtiqueta_(t0), mult = s.mult, inl = t.match(/^(\d+)(?:\s*-\s*\d+)?\s*[X×]\s*\(/);
+      if (inl) { mult = +inl[1]; t = t.replace(/^\d+(?:\s*-\s*\d+)?\s*[X×]\s*\(/, '').replace(/\)\s*$/, ''); }
+      t.split(/\s\+\s|\s·\s|,\s/).forEach(function (pz0) {
+        var pz = dsxSinEtiqueta_(pz0.trim());
+        if (LUM_RE_.gm.test(pz)) det.gm += agrCant_(pz, mult);
+        else if (LUM_RE_.ext.test(pz)) det.ext += agrCant_(pz, mult);
+        else if (LUM_RE_.sandbag.test(pz)) det.sandbag += agrCant_(pz, mult);
+        else if (LUM_RE_.ghd.test(pz)) det.ghd += agrCant_(pz, mult);
+        else if (LUM_RE_.swing.test(pz)) det.swing += agrCant_(pz, mult);
+      });
+    });
+  });
+  try {
+    det.pesado += 1.5 * dsxPesadas_(dsxCargaFila_(r, DSX_LIFT_.DL, false), 75);
+    det.pesado += dsxPesadas_(dsxCargaFila_(r, DSX_LIFT_.CL, false), 75) + dsxPesadas_(dsxCargaFila_(r, AGR_SNATCH_, false), 75) + dsxPesadas_(dsxCargaFila_(r, DSX_LIFT_.BS, false), 75);
+    det.pesado += 0.5 * dsxPesadas_(dsxCargaFila_(r, DSX_LIFT_.FS, false), 75);
+  } catch (e) {}
+  var u = Object.keys(det).reduce(function (a, k) { return a + det[k] * LUM_PESO_[k]; }, 0);
+  return { u: Math.round(u), det: det };
+}
+function lumCargaSemana_(filas, lunes) {
+  var dias = {}, U = lumUmbral_(), fin = lunes ? sumarDias(lunes, 6) : '9999';
+  (filas || []).forEach(function (r) { var d = celdaIso_(r.FECHA); if (!d || (lunes && (d < sumarDias(lunes, -1) || d > fin))) return; var x = lumCargaFila_(r).u; if (x) dias[d] = (dias[d] || 0) + x; });
+  var pico = { iso: '', u: 0 }, total = 0;
+  Object.keys(dias).forEach(function (d) { if (lunes && d < lunes) return; total += dias[d]; if (dias[d] > pico.u) pico = { iso: d, u: dias[d] }; });
+  return { dias: dias, total: total, pico: pico, umbral: U, saturados: Object.keys(dias).filter(function (d) { return dias[d] >= U && (!lunes || d >= lunes); }).sort() };
+}
+function lumTextoCarga_(C) {
+  return 'carga lumbar ' + C.total + ' u/sem' + (C.pico.iso ? ' (pico ' + diaDe_(C.pico.iso).slice(0, 3).toLowerCase() + ' ' + C.pico.u + ')' : '') + ' · umbral ' + C.umbral + '/día' + (C.saturados.length ? ' · saturado ' + C.saturados.map(function (d) { return diaDe_(d).slice(0, 3).toLowerCase(); }).join(', ') : '');
+}
+/** ¿Bisagra o haltero pesado? (el lumbar dedicado nunca va la víspera ni el mismo día antes). */
+function lumCritico_(r) {
+  if (DS_EXCL_.test(String(r.ESTADO || ''))) return '';
+  try {
+    if (dsxPesadas_(dsxCargaFila_(r, DSX_LIFT_.DL, false), 75) >= 5) return 'peso muerto pesado';
+    if (dsxPesadas_(dsxCargaFila_(r, DSX_LIFT_.CL, false), 80) + dsxPesadas_(dsxCargaFila_(r, AGR_SNATCH_, false), 80) >= 6) return 'haltero pesado';
+    if (dsxPesadas_(dsxCargaFila_(r, DSX_LIFT_.BS, false), 80) >= 8) return 'sentadilla pesada';
+  } catch (e) {}
+  if (!dsEsFab_(r) && codigosDe_(r['CÓDIGOS']).some(function (c) { return /^(FB01|FB02|FB03|M72|M70)$/.test(c); })) return 'fuerza pesada';
+  return '';
+}
+function lumDiasProhibidos_(filas) {
+  var ev = {}, por = {};
+  (filas || []).forEach(function (r) {
+    var q = lumCritico_(r); if (!q) return; var d = celdaIso_(r.FECHA), v = sumarDias(d, -1);
+    ev[v] = 1; por[v] = 'víspera de ' + q;
+    if (norm(r.TURNO) !== 'AM') { ev[d] = 1; por[d] = 'mismo día, antes de ' + q; }
+  });
+  return { ev: ev, por: por };
+}
+function lumTipo_(lunes, idx) { var w = Math.max(0, Math.round((Date.parse(lunes) - Date.parse('2026-12-14')) / 6048e5)); return (w + idx) % 2 === 0 ? 'R' : 'F'; }
+/** Contenido: R (isométrico de resistencia) / F (fuerza dinámica sin flexión cargada) / L (ligero, McGill), semana k (1–4) y ciclo. */
+function lumContenido_(tipo, k, ciclo, motivoL) {
+  var c = Math.max(1, ciclo || 1), kk = Math.min(4, Math.max(1, k)), seg = ['Columna neutra, glúteo apretado, sin hiperextender. Dolor >3/10 corta y la siguiente exposición es ligera.'];
+  if (tipo === 'L') return { t: 'Low back · ligero (McGill)', min: 8, txt: 'LOW BACK · LIGERO (carga lumbar alta ' + (motivoL || 'el día o la víspera') + ')\nMcGill: curl-up 3 × 10″ · plancha lateral 3 × 10″ por lado · bird dog 3 × 6+6 con 5″ de pausa (pirámide descendente 5-3-1 si va bien).\nNada de carga: el objetivo es resistencia del tronco sin sumar fatiga a los erectores.\n' + seg[0] };
+  if (tipo === 'R') {
+    var b = 30 + 10 * (c - 1), h = [b, b + 10, b + 20, 30][kk - 1];
+    return { t: 'Low back · R (resistencia isométrica)', min: 8, txt: 'LOW BACK · R · S' + kk + ' de 4 (sube: +10″ por semana)\n' + (kk === 4 ? 'DESCARGA (S4): ' : '') + 'Isométrico de extensores en banco de back extension (o GHD) a 0° 3 × ' + h + '″ · 60″ entre series\nBird dog 2 × 6+6 con 5″ de pausa\n' + seg[0] };
+  }
+  var F = [['Back extension 3 × 10 sin carga, 2″ arriba', 'reverse hyper ligero 2 × 12 (o hip thrust 2 × 10)'],
+    ['Back extension 3 × 10 con +5 kg (disco al pecho)', 'reverse hyper 2 × 12'],
+    ['Back extension 3 × 8 con +10 kg', 'good morning con barra ligera 2 × 8 @RPE 6, rango controlado'],
+    ['DESCARGA (S4): back extension 2 × 10 sin carga', 'bird dog 2 × 6+6']][kk - 1];
+  var pl = c > 1 ? ' (ciclo ' + c + ': parte de la carga de la S3 anterior +2,5–5 kg)' : '';
+  return { t: 'Low back · F (fuerza sin flexión cargada)', min: 9, txt: 'LOW BACK · F · S' + kk + ' de 4 (sube: +5 kg por semana)' + pl + '\n' + F[0] + ' · 90″\n' + F[1] + ' · 60″\nTempo 2″ arriba / 2″ abajo. Sin flexión lumbar cargada (nada de Jefferson curl) hasta tener línea base sin dolor.\n' + seg[0] };
+}
+/** Coloca las 2 exposiciones de low back (lo llama infRellenar_ tras el agarre). Mismo X que agrRellenar_. */
+function lumRellenar_(E, X) {
+  var c = X.cobDe().filter(function (x) { return x.id === 'LUM-DED'; })[0]; if (!c) return null;
+  var D = c.D, U = lumUmbral_(), F = X.F || { k: 1, desc: false }, obj = Math.max(D.min, dsNum_(c.obj, D.min));
+  var dias = {}; c.fuentes.forEach(function (f) { if (f.v >= 1) dias[f.iso] = 1; });
+  var n0 = Object.keys(dias).length, puestos = [], motivo = '', ciclo = Math.floor(Math.max(0, Math.round((Date.parse(E.lunes) - Date.parse('2026-12-14')) / 6048e5)) / 4) + 1;
+  if (c.pFab >= 1) { X.item('LUM-DED', 'SS', 'sí', 'Fabrik lo cubre (no se apila)', ''); return { puestos: [], motivo: 'Fabrik' }; }
+  for (var i = n0; i < obj; i++) {
+    var s = X.est(); if (s.min + 8 > X.P.max) { motivo = 'tope presupuesto ' + X.P.max + '′'; break; }
+    var proh = lumDiasProhibidos_(s.f), ev = Object.assign({}, proh.ev, infCerca_(dias));
+    var por = 'Dosis SS · Low back (' + (i + 1) + '.ª de ' + obj + ', ' + (F.desc ? 'S4 de descarga' : 'S' + F.k + '/4') + '): al final de la sesión, ≥48 h de la otra y nunca la víspera de peso muerto, haltero o sentadilla pesados ni el mismo día antes. ' + D.fuente;
+    var h = X.poner(E, 'M75', por, { propio: true, completo: true, evitar: ev, titulo: 'DOSIS SS · Low back', etiqueta: 'dosis SS low back' });
+    if (!h || !h.o) { motivo = Object.keys(proh.ev).length ? 'víspera de bisagra/haltero pesado o ≥48 h' : 'sin hueco'; break; }
+    var C = lumCargaSemana_(X.filasDe().filter(function (r) { return r !== h.o; }), E.lunes), hoyU = C.dias[h.iso] || 0, ayerU = C.dias[sumarDias(h.iso, -1)] || 0;
+    var tipo = hoyU >= U || ayerU >= U ? 'L' : lumTipo_(E.lunes, i), K = lumContenido_(tipo, F.desc ? 4 : F.k, ciclo, hoyU >= U ? 'el mismo día (' + hoyU + ' ≥ ' + U + ')' : 'la víspera (' + ayerU + ' ≥ ' + U + ')');
+    h.o['TÍTULO'] = 'DOSIS SS · ' + K.t; h.o.CONTENIDO = K.txt + '\n\nKPI: ' + D.kpi + '\n\nRegistra: segundos, kg y reps de cada serie y molestia lumbar (0 = nada · 10 = dolor máximo)'; h.o.MIN = K.min; h.o['CÓDIGOS'] = 'M75';
+    h.o['POR QUÉ (cursiva)'] = por + ' Carga lumbar ese día ' + hoyU + ' y la víspera ' + ayerU + ' (umbral ' + U + ').'; h.o._inf = 'SS'; h.o._ds = true; h.o._lum = tipo;
+    try { infAlFinal_(E, h.o); } catch (eF) {}
+    dias[h.iso] = 1; puestos.push(tipo + ' ' + diaDe_(h.iso).slice(0, 3).toLowerCase()); X.R.anadidos.push(h.o);
+    E.log.push('Dosis SS · low back ' + tipo + ' → ' + diaDe_(h.iso).slice(0, 3).toLowerCase());
+  }
+  var nT = Object.keys(dias).length;
+  X.item('LUM-DED', 'SS', nT >= obj ? 'sí' : nT ? 'parcial' : 'no', nT >= obj ? '' : motivo || 'sin hueco', nT >= obj ? '' : 'semana del ' + infDdmm_(X.sig), puestos.join(', '));
+  return { puestos: puestos, motivo: motivo };
 }
