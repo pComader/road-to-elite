@@ -485,6 +485,10 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(/McGill/.test(L) && /40″/.test(R) && /Jefferson/.test(F) && /3\/10/.test(F), 'v0.49.2: contenidos L/R/F con progresión, sin flexión cargada y regla de dolor');
       const tx = vm.runInContext("lumTextoCarga_({ total: 50, pico: { iso: '', u: 0 }, umbral: 40, saturados: [] })", ctx);
       chk(/carga lumbar 50/.test(tx), 'v0.49.2: texto de carga lumbar para el informe', tx);
+      const cmp = JSON.parse(vm.runInContext("JSON.stringify([lumComplemento_('2026-12-14', 0, 1), lumComplemento_('2026-12-14', 1, 1), lumComplemento_('2026-12-21', 0, 2), lumComplemento_('2026-12-21', 1, 2)].map(function (x) { return x.foco; }))", ctx));
+      const RC = vm.runInContext("lumContenido_('R', 1, 1, '', lumComplemento_('2026-12-14', 0, 1)).txt", ctx);
+      const sinCore = vm.runInContext("DOSIS_BASE_.some(function (x) { return x.id === 'A-CORE'; })", ctx);
+      chk(new Set(cmp).size === 4 && /Columna · Lateral/.test(RC) && !sinCore, 'v0.49.3: low back cubre toda la musculatura de la columna (4 complementos rotatorios) y absorbe A-CORE', JSON.stringify(cmp));
     } catch (e) { fallo('v0.49.2 · low back lanzó: ' + e.message); }
   }
   // 5. Front: sintaxis y funciones

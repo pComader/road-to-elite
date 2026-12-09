@@ -9,6 +9,9 @@
  *     nunca la víspera de peso muerto pesado / haltero pesado ni el mismo día antes de ellos. R (resistencia isométrica) y F (fuerza dinámica sin
  *     flexión cargada) alternas; progresión semanal y S4 de descarga. Sin flexión lumbar cargada (Jefferson curl) hasta tener línea base sin dolor.
  *   · Seguridad: columna neutra; dolor >3/10 corta y la siguiente exposición pasa a L.
+ *   · v0.49.3 (Pablo 09/12): incluye TODA la musculatura que rodea la columna. Cada exposición = parte de extensores (R/F) + 1 complemento
+ *     rotatorio: lateral (cuadrado lumbar, oblicuos), antirrotación, antiextensión (transverso, recto) y torácica (extensores torácicos).
+ *     El core de la capa A (A-CORE) queda absorbido aquí.
  *   · KPI: Sorensen (isométrico de extensores en banco) 2027 ≥150″ · 2028 ≥180″; back extension con +20 kg × 10 controlada. Línea base: test en la S1.
  * Repo público: sin datos de salud; marcas y registros se leen del Sheet.
  */
@@ -81,19 +84,30 @@ function lumDiasProhibidos_(filas) {
 }
 function lumTipo_(lunes, idx) { var w = Math.max(0, Math.round((Date.parse(lunes) - Date.parse('2026-12-14')) / 6048e5)); return (w + idx) % 2 === 0 ? 'R' : 'F'; }
 /** Contenido: R (isométrico de resistencia) / F (fuerza dinámica sin flexión cargada) / L (ligero, McGill), semana k (1–4) y ciclo. */
-function lumContenido_(tipo, k, ciclo, motivoL) {
+/** v0.49.3 · Complemento de la musculatura que rodea la columna, rotatorio por semana y exposición. */
+var LUM_COMP_ = [
+  ['Lateral (cuadrado lumbar, oblicuos)', ['Plancha lateral 3 × 20″ por lado', 'Plancha lateral 3 × 30″ por lado', 'Suitcase carry 3 × 20 m por lado (KB pesada) + plancha lateral 2 × 30″', 'Plancha lateral 2 × 20″ por lado']],
+  ['Antirrotación (oblicuos, transverso)', ['Pallof press 3 × 8+8 con banda', 'Pallof press 3 × 10+10, 2″ de pausa', 'Pallof hold 3 × 20″ por lado en media rodilla', 'Pallof press 2 × 8+8 ligero']],
+  ['Antiextensión (transverso, recto abdominal)', ['Dead bug 3 × 6+6 lento', 'Dead bug con banda 3 × 8+8', 'Rueda abdominal de rodillas 3 × 6 (sin arquear)', 'Dead bug 2 × 6+6']],
+  ['Torácica (extensores torácicos, escápula)', ['Y-T-W en banco inclinado 2 × 8 cada letra (discos ligeros)', 'Extensión torácica en banco 3 × 10 + Y-T 2 × 8', 'Y-T-W 3 × 8 con 1–2 kg', 'Y-T-W 2 × 8 sin carga']]
+];
+function lumComplemento_(lunes, idx, k) {
+  var w = Math.max(0, Math.round((Date.parse(lunes || '2026-12-14') - Date.parse('2026-12-14')) / 6048e5)), C = LUM_COMP_[(w * 2 + (idx || 0)) % LUM_COMP_.length];
+  return { foco: C[0], txt: C[1][Math.min(4, Math.max(1, k)) - 1] };
+}
+function lumContenido_(tipo, k, ciclo, motivoL, comp) {
   var c = Math.max(1, ciclo || 1), kk = Math.min(4, Math.max(1, k)), seg = ['Columna neutra, glúteo apretado, sin hiperextender. Dolor >3/10 corta y la siguiente exposición es ligera.'];
   if (tipo === 'L') return { t: 'Low back · ligero (McGill)', min: 8, txt: 'LOW BACK · LIGERO (carga lumbar alta ' + (motivoL || 'el día o la víspera') + ')\nMcGill: curl-up 3 × 10″ · plancha lateral 3 × 10″ por lado · bird dog 3 × 6+6 con 5″ de pausa (pirámide descendente 5-3-1 si va bien).\nNada de carga: el objetivo es resistencia del tronco sin sumar fatiga a los erectores.\n' + seg[0] };
   if (tipo === 'R') {
     var b = 30 + 10 * (c - 1), h = [b, b + 10, b + 20, 30][kk - 1];
-    return { t: 'Low back · R (resistencia isométrica)', min: 8, txt: 'LOW BACK · R · S' + kk + ' de 4 (sube: +10″ por semana)\n' + (kk === 4 ? 'DESCARGA (S4): ' : '') + 'Isométrico de extensores en banco de back extension (o GHD) a 0° 3 × ' + h + '″ · 60″ entre series\nBird dog 2 × 6+6 con 5″ de pausa\n' + seg[0] };
+    return { t: 'Low back · R (resistencia isométrica)', min: 8, txt: 'LOW BACK · R · S' + kk + ' de 4 (sube: +10″ por semana)\n' + (kk === 4 ? 'DESCARGA (S4): ' : '') + 'Isométrico de extensores en banco de back extension (o GHD) a 0° 3 × ' + h + '″ · 60″ entre series\nBird dog 2 × 6+6 con 5″ de pausa\n' + (comp ? 'Columna · ' + comp.foco + ': ' + comp.txt + '\n' : '') + seg[0] };
   }
   var F = [['Back extension 3 × 10 sin carga, 2″ arriba', 'reverse hyper ligero 2 × 12 (o hip thrust 2 × 10)'],
     ['Back extension 3 × 10 con +5 kg (disco al pecho)', 'reverse hyper 2 × 12'],
     ['Back extension 3 × 8 con +10 kg', 'good morning con barra ligera 2 × 8 @RPE 6, rango controlado'],
     ['DESCARGA (S4): back extension 2 × 10 sin carga', 'bird dog 2 × 6+6']][kk - 1];
   var pl = c > 1 ? ' (ciclo ' + c + ': parte de la carga de la S3 anterior +2,5–5 kg)' : '';
-  return { t: 'Low back · F (fuerza sin flexión cargada)', min: 9, txt: 'LOW BACK · F · S' + kk + ' de 4 (sube: +5 kg por semana)' + pl + '\n' + F[0] + ' · 90″\n' + F[1] + ' · 60″\nTempo 2″ arriba / 2″ abajo. Sin flexión lumbar cargada (nada de Jefferson curl) hasta tener línea base sin dolor.\n' + seg[0] };
+  return { t: 'Low back · F (fuerza sin flexión cargada)', min: 9, txt: 'LOW BACK · F · S' + kk + ' de 4 (sube: +5 kg por semana)' + pl + '\n' + F[0] + ' · 90″\n' + F[1] + ' · 60″\n' + (comp ? 'Columna · ' + comp.foco + ': ' + comp.txt + '\n' : '') + 'Tempo 2″ arriba / 2″ abajo. Sin flexión lumbar cargada (nada de Jefferson curl) hasta tener línea base sin dolor.\n' + seg[0] };
 }
 /** Coloca las 2 exposiciones de low back (lo llama infRellenar_ tras el agarre). Mismo X que agrRellenar_. */
 function lumRellenar_(E, X) {
@@ -109,7 +123,7 @@ function lumRellenar_(E, X) {
     var h = X.poner(E, 'M75', por, { propio: true, completo: true, evitar: ev, titulo: 'DOSIS SS · Low back', etiqueta: 'dosis SS low back' });
     if (!h || !h.o) { motivo = Object.keys(proh.ev).length ? 'víspera de bisagra/haltero pesado o ≥48 h' : 'sin hueco'; break; }
     var C = lumCargaSemana_(X.filasDe().filter(function (r) { return r !== h.o; }), E.lunes), hoyU = C.dias[h.iso] || 0, ayerU = C.dias[sumarDias(h.iso, -1)] || 0;
-    var tipo = hoyU >= U || ayerU >= U ? 'L' : lumTipo_(E.lunes, i), K = lumContenido_(tipo, F.desc ? 4 : F.k, ciclo, hoyU >= U ? 'el mismo día (' + hoyU + ' ≥ ' + U + ')' : 'la víspera (' + ayerU + ' ≥ ' + U + ')');
+    var tipo = hoyU >= U || ayerU >= U ? 'L' : lumTipo_(E.lunes, i), K = lumContenido_(tipo, F.desc ? 4 : F.k, ciclo, hoyU >= U ? 'el mismo día (' + hoyU + ' ≥ ' + U + ')' : 'la víspera (' + ayerU + ' ≥ ' + U + ')', lumComplemento_(E.lunes, i, F.desc ? 4 : F.k));
     h.o['TÍTULO'] = 'DOSIS SS · ' + K.t; h.o.CONTENIDO = K.txt + '\n\nKPI: ' + D.kpi + '\n\nRegistra: segundos, kg y reps de cada serie y molestia lumbar (0 = nada · 10 = dolor máximo)'; h.o.MIN = K.min; h.o['CÓDIGOS'] = 'M75';
     h.o['POR QUÉ (cursiva)'] = por + ' Carga lumbar ese día ' + hoyU + ' y la víspera ' + ayerU + ' (umbral ' + U + ').'; h.o._inf = 'SS'; h.o._ds = true; h.o._lum = tipo;
     try { infAlFinal_(E, h.o); } catch (eF) {}
@@ -120,3 +134,14 @@ function lumRellenar_(E, X) {
   X.item('LUM-DED', 'SS', nT >= obj ? 'sí' : nT ? 'parcial' : 'no', nT >= obj ? '' : motivo || 'sin hueco', nT >= obj ? '' : 'semana del ' + infDdmm_(X.sig), puestos.join(', '));
   return { puestos: puestos, motivo: motivo };
 }
+
+// ---------- v0.49.3 · el core de la capa A queda dentro de Low back (SS) ----------
+(function () { for (var i = DOSIS_BASE_.length - 1; i >= 0; i--) if (DOSIS_BASE_[i].id === 'A-CORE') DOSIS_BASE_.splice(i, 1); })();
+var prepararDosisV0492_ = prepararDosis_;
+prepararDosis_ = function () {
+  var c = leerConfig_(), n = 0;
+  if (c.lumbar_umbral_dia === undefined) { ponerConfig_('lumbar_umbral_dia', '40', 'v0.49.2 · umbral de carga lumbar por día (1,5 por rep ≥75 % de peso muerto; 1 por rep ≥75 % de clean, snatch o back squat, good morning y sandbag; 0,5 front squat y back extension; 0,3 GHD y swing). Si el día o la víspera lo pasan, el low back dedicado es ligero (McGill).'); n++; }
+  var msg = prepararDosisV0492_(), m2 = 0;
+  try { listarHoja_(HOJAS.DOSIS).forEach(function (r) { if (String(r.ID).trim() === 'A-CORE' && !/^NO$/i.test(String(r.ACTIVA || '').trim())) { actualizarFila_(HOJAS.DOSIS, r._fila, { ACTIVA: 'No' }); m2++; } }); } catch (e) {}
+  return msg + (n ? ' · clave lumbar_umbral_dia' : '') + (m2 ? ' · A-CORE desactivada (el core va dentro de Low back, SS)' : '');
+};

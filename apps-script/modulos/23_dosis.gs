@@ -63,10 +63,10 @@ var DOSIS_BASE_ = [
     kpi: 'Colgado a 1 mano 20″ +10 kg · dead hang 2 manos ≥120″ · farmer 2 × 32 kg 60 m sin soltar · 2027: el agarre deja de cortar series en C2B/T2B/RMU/DL de WOD · 2028: colgado a 1 mano 30″ +10 kg',
     fuente: 'Decisión de Pablo 08/12/2026 (agarre pasa a SS). Isometría de flexores de dedos y antebrazo con progresión de carga/tiempo; extensores para equilibrio y poleas sin fallo (práctica de escalada).' },
   // S (BIBLIA §4)
-  { id: 'LUM-DED', tier: 'SS', est: 'Low back', comp: 'Dedicado R/F (8–10′)', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'lumbar', propio: true, cods: 'M75', ded: 'M75', acc: 'M75',
-    intens: '2 exposiciones de 8–10′ al final de la sesión, ≥48 h entre ellas: R (isométrico de extensores, bird dog) y F (back extension, reverse hyper, good morning ligero) alternas; sin flexión lumbar cargada; columna neutra. Si el día o la víspera traen carga lumbar alta (peso muerto, haltero, sentadilla pesados, GHD, sandbag): solo McGill/ligero. Dolor >3/10 corta.',
+  { id: 'LUM-DED', tier: 'SS', est: 'Low back', comp: 'Columna completa R/F (8–10′): extensores, multífidos, cuadrado lumbar, oblicuos, transverso y torácica', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'lumbar', propio: true, cods: 'M75', ded: 'M75', acc: 'M75',
+    intens: '2 exposiciones de 8–10′ al final de la sesión, ≥48 h entre ellas: parte de extensores R (isométrico, bird dog) o F (back extension, reverse hyper, good morning ligero) alternas + 1 complemento rotatorio de la musculatura que rodea la columna (lateral: plancha lateral/suitcase carry · antirrotación: Pallof · antiextensión: dead bug/rueda · torácica: Y-T-W/extensión torácica); sin flexión lumbar cargada; columna neutra. Si el día o la víspera traen carga lumbar alta (peso muerto, haltero, sentadilla pesados, GHD, sandbag): solo McGill/ligero. Dolor >3/10 corta.',
     fab: 'Sí si un bloque de fuerza o accesorios de Fabrik (no metcon) trae back extension, reverse hyper o good morning. Peso muerto, haltero, sentadilla, GHD y sandbag son CARGA lumbar, no dosis.',
-    fuente: 'Decisión de Pablo 09/12/2026 (low back pasa a SS: clave de la transferencia y la estabilidad de la fuerza; trabajarlo con mucho cuidado).', kpi: '2027: Sorensen ≥150″ y back extension +20 kg × 10 controlada · 2028: Sorensen ≥180″' },
+    fuente: 'Decisión de Pablo 09/12/2026 (low back pasa a SS: clave de la transferencia y la estabilidad de la fuerza; trabajarlo con mucho cuidado).', kpi: '2027: Sorensen ≥150″, back extension +20 kg × 10 controlada y plancha lateral 90″ por lado · 2028: Sorensen ≥180″ y plancha lateral 120″ por lado' },
   { id: 'S-JERK', tier: 'S', est: 'Jerk', comp: 'Jerk pesado', per: 'Semana', ud: 'exposición', min: 1, opt: 1, tope: 2, umb: 80, medida: 'pct', re: 'SPLIT JERK|\\bJERK\\b', no: 'PUSH JERK|DB|KB|DUAL', cods: 'W34|W23|W24|M17', parcial: { FB08: 0.5, FB09: 0.5 }, acc: 'M68|M61',
     intens: 'Singles o dobles ≥80 % del jerk con corte por calidad (recepción estable).', fab: 'Sí si el haltero de Fabrik llega a ≥80 %.', fuente: 'Everett / Catalyst; Soriano 2022 (BS + press estricto explican el 94 % del split jerk).' },
   { id: 'S-SNATCH', tier: 'S', est: 'Snatch', comp: 'Snatch ≥70 %', per: 'Semana', ud: 'exposición', min: 2, opt: 3, tope: 3, umb: 70, medida: 'pct', re: 'SNATCH', no: 'DB|KB|DUAL|MUSCLE SNATCH|HANG DB', cods: 'W20|M10|M63', acc: 'M50|M10|M47',
@@ -239,7 +239,7 @@ function dsValorFila_(D, r) {
     case 'lumbar':   // v0.49.2 · dosis dedicada (la carga lumbar de peso muerto, haltero, GHD… se mide aparte: lumCargaFila_)
       if (!fab) return out(tiene || /LOW BACK|LUMBAR/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de low back' : '');
       if (fat) return out(0);
-      return out(L.some(function (l) { return /BACK EXTENSION|HIP EXTENSION|REVERSE HYPER|GOOD ?MORNING/.test(l); }) ? 1 : 0, 'low back dedicado en un bloque de Fabrik');
+      return out(L.some(function (l) { return /BACK EXTENSION|HIP EXTENSION|REVERSE HYPER|GOOD ?MORNING|PALLOF|DEAD BUG|SIDE PLANK|PLANCHA LATERAL|SUITCASE|BIRD DOG|AB WHEEL|ROLLOUT/.test(l); }) ? 1 : 0, 'trabajo de columna dedicado en un bloque de Fabrik');
     case 'duwb':
       if (!fab) return out(tiene ? 1 : 0);
       return out(DS_RE_.du.test(txt) && DS_RE_.wb.test(txt) && fat ? 1 : 0, 'metcon con DU y WB/thruster');
@@ -791,7 +791,7 @@ var CARENCIAS_S49_ = [
   // v0.49 · Pablo 08/12: agarre pasa a SS y potencia (absorbe pliometría) a S
   { tier: 'SS', est: 'Agarre', carencia: 'Agarre · deja de cortar series en C2B/T2B/RMU/DL', hoy: '', o27: 'Colgado a 1 mano 20″ +10 kg · dead hang ≥120″ · farmer 2 × 32 kg 60 m; el agarre no corta series de WOD', o28: 'Colgado a 1 mano 30″ +10 kg', corto: 'Agarre', re: /AGARRE|GRIP/i },
   { tier: 'S', est: 'Potencia / explosividad', carencia: 'Potencia · vertical y rotacional', hoy: '', o27: 'CMJ, salto horizontal y lanzamiento rotacional por encima de tu marca de inicio (test cada 3 semanas)', o28: '', corto: 'Potencia', re: /POTENCIA|EXPLOSIV/i },
-  { tier: 'SS', est: 'Low back', carencia: 'Low back · estabilidad y transferencia de la fuerza', hoy: 'Línea base: Sorensen en la S1', o27: 'Sorensen ≥150″ · back extension +20 kg × 10 controlada', o28: 'Sorensen ≥180″', corto: 'Low back', re: /LOW BACK|LUMBAR/i },
+  { tier: 'SS', est: 'Low back', carencia: 'Low back y musculatura de la columna · estabilidad y transferencia de la fuerza', hoy: 'Línea base: Sorensen y plancha lateral en la S1', o27: 'Sorensen ≥150″ · back extension +20 kg × 10 · plancha lateral 90″/lado', o28: 'Sorensen ≥180″ · plancha lateral 120″/lado', corto: 'Low back', re: /LOW BACK|LUMBAR/i },
   // v0.49.1 · Pablo 09/12: OHS agarre cerrado (estabilidad OH, OH doble KB/DB y halterofilia)
   { tier: 'S', est: 'OHS agarre cerrado', carencia: 'Estabilidad OH · OHS agarre cerrado', hoy: 'Medir en la S1: anchura de agarre y profundidad', o27: 'OHS agarre cerrado 3 × 3 con pausa 2″ al 50 % del snatch, rango completo', o28: 'OHS agarre cerrado al 60–65 % del snatch', corto: 'OHS cerrado', re: /OHS|OVERHEAD SQUAT/i },
 ];
