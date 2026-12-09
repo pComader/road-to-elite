@@ -463,6 +463,17 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
     } catch (e) { fallo('v0.49 · notas por bloque (servidor) lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
   }
 
+  // 4e. v0.49.1 · OHS agarre cerrado (S, Pablo 09/12)
+  if (cargado && esFn('dsComp_')) {
+    try {
+      const d = JSON.parse(vm.runInContext("JSON.stringify(DOSIS_BASE_.filter(function (x) { return x.id === 'S-OHSCG'; }).map(function (x) { return { tier: x.tier, min: x.min, opt: x.opt, cods: x.cods, re: x.re }; })[0] || null)", ctx));
+      chk(d && d.tier === 'S' && d.min === 1 && d.opt === 2 && d.cods === 'M74', 'v0.49.1: S-OHSCG en el catálogo S (2 exposiciones, suelo 1, M74)', JSON.stringify(d));
+      const re = new RegExp(d.re);
+      chk(re.test('5 X 3 CLOSE GRIP OVERHEAD SQUAT') && re.test('CLEAN GRIP OHS') && !re.test('OVERHEAD SQUAT 5X3') && !re.test('SNATCH GRIP OHS'), 'v0.49.1: detecta OHS agarre cerrado y no el OHS de snatch');
+      const c = JSON.parse(vm.runInContext("JSON.stringify({ n: CS_POR_['S-OHSCG'].s.length, c: CS_POR_['S-OHSCG'].c, comp: !!dsComp_('M74', {}) })", ctx));
+      chk(c.n === 3 && c.c === 'M74' && c.comp, 'v0.49.1: ciclo de 3 semanas del OHS agarre cerrado y bloque M74 colocable', JSON.stringify(c));
+    } catch (e) { fallo('v0.49.1 · OHS agarre cerrado lanzó: ' + e.message); }
+  }
   // 5. Front: sintaxis y funciones
   const srcs = fs.readdirSync(path.join(R, 'src')).filter(f => f.endsWith('.js'));
   const textos = {};
