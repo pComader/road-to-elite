@@ -125,7 +125,14 @@ function agrContenido_(tipo, k, ciclo, motivoL) {
   var base = Math.min(180, 120 + 20 * (c - 1)), acc = [base, Math.min(180, base + 20), Math.min(180, base + 40), 90][Math.min(4, Math.max(1, k)) - 1];
   var seg = function (s) { return Math.floor(s / 60) + '′' + (s % 60 ? (s % 60) + '″' : ''); };
   var R = [['farmer pesado 3 × 30 m'], ['towel hang 2 × 20″'], ['farmer pesado 3 × 40 m'], ['farmer ligero 2 × 30 m']][Math.min(4, Math.max(1, k)) - 1];
-  return { t: 'Agarre · R (resistencia específica WOD)', min: 9, txt: 'AGARRE · R · S' + k + ' de 4 (sube: +15–20″ acumulados por semana)\n' + (k === 4 ? 'DESCARGA (S4): ' : '') + 'Colgado acumulado ' + seg(acc) + ' en series (p. ej. ' + Math.max(3, Math.round(acc / 40)) + ' series) · 60″ entre series\n' + R[0] + '\n' + ext };
+  // v0.49.4 · Pablo 10/12: en R entra una progresión EXIGENTE de T2B (agarre en fatiga: mantenerse en la barra + core indirecto). Colgado acumulado más corto para no saturar.
+  var kk = Math.min(4, Math.max(1, k)), r = c - 1, T2B = [
+    'T2B · EMOM 6′ × ' + (5 + r) + ' sin soltar la barra (UB)',
+    'T2B · EMOM 8′ × ' + (6 + r) + ' UB',
+    'T2B en fatiga · 3 × (10 cal + máx. T2B UB) · 2′ entre rondas · no sueltes hasta perder el ritmo',
+    'DESCARGA (S4): T2B · EMOM 4′ × ' + (5 + r) + ' UB'][kk - 1];
+  var acc2 = Math.round(acc * 0.6);
+  return { t: 'Agarre · R (resistencia WOD + T2B)', min: 10, txt: 'AGARRE · R · S' + k + ' de 4 (sube: +1 rep de T2B por minuto y +15–20″ de colgado por semana)\n' + T2B + '\nColgado acumulado ' + seg(acc2) + ' en series · 60″ entre series\n' + R[0] + '\n' + ext + '\nNota: la progresión de T2B trabaja el core de forma indirecta, pero el agarre es lo que más sufre al seguir en la barra con fatiga: es la parte clave de este bloque.' };
 }
 /**
  * Coloca las 2 exposiciones de agarre (lo llama infRellenar_ tras el resto de SS). X = { filasDe, cobDe, poner, item, F, P, est, sig, R }.

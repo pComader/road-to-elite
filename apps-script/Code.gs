@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.49.3',
+  VERSION: '0.49.4',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -13265,7 +13265,7 @@ var DOSIS_BASE_ = [
   { id: 'AGR-DED', tier: 'SS', est: 'Agarre', comp: 'Dedicado F/R (6–10′)', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'agarre', propio: true, cods: 'M59', ded: 'M59',
     intens: '2 exposiciones de 6–10′ al final de la sesión, ≥48 h entre ellas: F (dead hang lastrado, falso agarre, plate pinch) y R (colgado acumulado, towel hang, farmer pesado), alternas; 1–2 series de extensores con banda; sin fallo en el cierre de dedos. Si el día o la víspera traen carga alta de agarre: solo extensores/ligero.',
     fab: 'Sí si un bloque de fuerza o accesorios de Fabrik (no metcon) trae dead hang, plate pinch, towel hang o farmer. Lo demás (C2B, T2B, RMU, DL, swings, remo) es CARGA de agarre, no dosis.',
-    kpi: 'Colgado a 1 mano 20″ +10 kg · dead hang 2 manos ≥120″ · farmer 2 × 32 kg 60 m sin soltar · 2027: el agarre deja de cortar series en C2B/T2B/RMU/DL de WOD · 2028: colgado a 1 mano 30″ +10 kg',
+    kpi: 'T2B UB tras 10 cal (referencia en la S1, sube cada ciclo) · colgado a 1 mano 20″ +10 kg · dead hang 2 manos ≥120″ · farmer 2 × 32 kg 60 m sin soltar · 2027: el agarre deja de cortar series en C2B/T2B/RMU/DL de WOD · 2028: colgado a 1 mano 30″ +10 kg',
     fuente: 'Decisión de Pablo 08/12/2026 (agarre pasa a SS). Isometría de flexores de dedos y antebrazo con progresión de carga/tiempo; extensores para equilibrio y poleas sin fallo (práctica de escalada).' },
   // S (BIBLIA §4)
   { id: 'LUM-DED', tier: 'SS', est: 'Low back', comp: 'Columna completa R/F (8–10′): extensores, multífidos, cuadrado lumbar, oblicuos, transverso y torácica', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'lumbar', propio: true, cods: 'M75', ded: 'M75', acc: 'M75',
@@ -16803,7 +16803,14 @@ function agrContenido_(tipo, k, ciclo, motivoL) {
   var base = Math.min(180, 120 + 20 * (c - 1)), acc = [base, Math.min(180, base + 20), Math.min(180, base + 40), 90][Math.min(4, Math.max(1, k)) - 1];
   var seg = function (s) { return Math.floor(s / 60) + '′' + (s % 60 ? (s % 60) + '″' : ''); };
   var R = [['farmer pesado 3 × 30 m'], ['towel hang 2 × 20″'], ['farmer pesado 3 × 40 m'], ['farmer ligero 2 × 30 m']][Math.min(4, Math.max(1, k)) - 1];
-  return { t: 'Agarre · R (resistencia específica WOD)', min: 9, txt: 'AGARRE · R · S' + k + ' de 4 (sube: +15–20″ acumulados por semana)\n' + (k === 4 ? 'DESCARGA (S4): ' : '') + 'Colgado acumulado ' + seg(acc) + ' en series (p. ej. ' + Math.max(3, Math.round(acc / 40)) + ' series) · 60″ entre series\n' + R[0] + '\n' + ext };
+  // v0.49.4 · Pablo 10/12: en R entra una progresión EXIGENTE de T2B (agarre en fatiga: mantenerse en la barra + core indirecto). Colgado acumulado más corto para no saturar.
+  var kk = Math.min(4, Math.max(1, k)), r = c - 1, T2B = [
+    'T2B · EMOM 6′ × ' + (5 + r) + ' sin soltar la barra (UB)',
+    'T2B · EMOM 8′ × ' + (6 + r) + ' UB',
+    'T2B en fatiga · 3 × (10 cal + máx. T2B UB) · 2′ entre rondas · no sueltes hasta perder el ritmo',
+    'DESCARGA (S4): T2B · EMOM 4′ × ' + (5 + r) + ' UB'][kk - 1];
+  var acc2 = Math.round(acc * 0.6);
+  return { t: 'Agarre · R (resistencia WOD + T2B)', min: 10, txt: 'AGARRE · R · S' + k + ' de 4 (sube: +1 rep de T2B por minuto y +15–20″ de colgado por semana)\n' + T2B + '\nColgado acumulado ' + seg(acc2) + ' en series · 60″ entre series\n' + R[0] + '\n' + ext + '\nNota: la progresión de T2B trabaja el core de forma indirecta, pero el agarre es lo que más sufre al seguir en la barra con fatiga: es la parte clave de este bloque.' };
 }
 /**
  * Coloca las 2 exposiciones de agarre (lo llama infRellenar_ tras el resto de SS). X = { filasDe, cobDe, poner, item, F, P, est, sig, R }.

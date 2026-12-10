@@ -60,7 +60,7 @@ var DOSIS_BASE_ = [
   { id: 'AGR-DED', tier: 'SS', est: 'Agarre', comp: 'Dedicado F/R (6–10′)', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'agarre', propio: true, cods: 'M59', ded: 'M59',
     intens: '2 exposiciones de 6–10′ al final de la sesión, ≥48 h entre ellas: F (dead hang lastrado, falso agarre, plate pinch) y R (colgado acumulado, towel hang, farmer pesado), alternas; 1–2 series de extensores con banda; sin fallo en el cierre de dedos. Si el día o la víspera traen carga alta de agarre: solo extensores/ligero.',
     fab: 'Sí si un bloque de fuerza o accesorios de Fabrik (no metcon) trae dead hang, plate pinch, towel hang o farmer. Lo demás (C2B, T2B, RMU, DL, swings, remo) es CARGA de agarre, no dosis.',
-    kpi: 'Colgado a 1 mano 20″ +10 kg · dead hang 2 manos ≥120″ · farmer 2 × 32 kg 60 m sin soltar · 2027: el agarre deja de cortar series en C2B/T2B/RMU/DL de WOD · 2028: colgado a 1 mano 30″ +10 kg',
+    kpi: 'T2B UB tras 10 cal (referencia en la S1, sube cada ciclo) · colgado a 1 mano 20″ +10 kg · dead hang 2 manos ≥120″ · farmer 2 × 32 kg 60 m sin soltar · 2027: el agarre deja de cortar series en C2B/T2B/RMU/DL de WOD · 2028: colgado a 1 mano 30″ +10 kg',
     fuente: 'Decisión de Pablo 08/12/2026 (agarre pasa a SS). Isometría de flexores de dedos y antebrazo con progresión de carga/tiempo; extensores para equilibrio y poleas sin fallo (práctica de escalada).' },
   // S (BIBLIA §4)
   { id: 'LUM-DED', tier: 'SS', est: 'Low back', comp: 'Columna completa R/F (8–10′): extensores, multífidos, cuadrado lumbar, oblicuos, transverso y torácica', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'lumbar', propio: true, cods: 'M75', ded: 'M75', acc: 'M75',

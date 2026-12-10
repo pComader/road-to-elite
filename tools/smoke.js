@@ -216,8 +216,8 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const dd = AG.nv.map(x => x.iso);
       chk(AG.pr.join() === '2026-12-08,2026-12-09,2026-12-10,2026-12-11', 'v0.49: agarre prohibido la víspera de RMU/cuerda y el mismo día antes de ellos', AG.pr.join());
       chk(AG.nv.length === 2 && !dd.some(d => AG.pr.includes(d)) && Math.abs(Date.parse(dd[1]) - Date.parse(dd[0])) >= 2 * 864e5 && AG.it && AG.it.e === 'sí', 'v0.49: 2 exposiciones de agarre, ≥48 h entre ellas y fuera de la víspera de RMU/cuerda', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo])));
-      chk(AG.nv[0].iso === '2026-12-07' && AG.nv[0].tipo === 'L' && /LIGERO/.test(AG.nv[0].c) && AG.nv[1].tipo === 'R' && /2′20″/.test(AG.nv[1].c) && /Extensores/.test(AG.nv[1].c), 'v0.49: saturación de agarre (día con 175 ≥ 70) → solo extensores/ligero; la otra es R con su progresión (S2 +20″)', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo, x.c.split('\n')[0]])));
-      chk(J("[agrTipo_('2026-12-07', 0), agrTipo_('2026-12-07', 1), agrTipo_('2026-12-14', 0)]").join() === 'F,R,R' && /\+2,5 kg/.test(J("agrContenido_('F', 3, 1).txt")) && /DESCARGA/.test(J("agrContenido_('F', 4, 1).txt")) && /2′40″/.test(J("agrContenido_('R', 3, 1).txt")),
+      chk(AG.nv[0].iso === '2026-12-07' && AG.nv[0].tipo === 'L' && /LIGERO/.test(AG.nv[0].c) && AG.nv[1].tipo === 'R' && /1′24″/.test(AG.nv[1].c) && /T2B/.test(AG.nv[1].c) && /Extensores/.test(AG.nv[1].c), 'v0.49: saturación de agarre (día con 175 ≥ 70) → solo extensores/ligero; la otra es R con su progresión (S2 +20″)', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo, x.c.split('\n')[0]])));
+      chk(J("[agrTipo_('2026-12-07', 0), agrTipo_('2026-12-07', 1), agrTipo_('2026-12-14', 0)]").join() === 'F,R,R' && /\+2,5 kg/.test(J("agrContenido_('F', 3, 1).txt")) && /DESCARGA/.test(J("agrContenido_('F', 4, 1).txt")) && /1′36″/.test(J("agrContenido_('R', 3, 1).txt")),
         'v0.49: F y R alternas (cambia la que abre cada semana), progresión semanal (+5″ / +2,5 kg · +20″ acumulados) y S4 de descarga');
       // 2b · semana típica con dsPoner_ real: metcon de Fabrik todas las tardes, RMU y cuerda el martes (microbloque) → el agarre cabe 2 veces (tras la clase)
       const TW = J(String.raw`(function () {
@@ -473,6 +473,13 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const c = JSON.parse(vm.runInContext("JSON.stringify({ n: CS_POR_['S-OHSCG'].s.length, c: CS_POR_['S-OHSCG'].c, comp: !!dsComp_('M74', {}) })", ctx));
       chk(c.n === 3 && c.c === 'M74' && c.comp, 'v0.49.1: ciclo de 3 semanas del OHS agarre cerrado y bloque M74 colocable', JSON.stringify(c));
     } catch (e) { fallo('v0.49.1 · OHS agarre cerrado lanzó: ' + e.message); }
+  }
+  // 4e2. v0.49.4 · T2B exigente dentro del agarre R
+  if (cargado && esFn('agrContenido_')) {
+    try {
+      const r1 = vm.runInContext("agrContenido_('R', 1, 1).txt", ctx), r3 = vm.runInContext("agrContenido_('R', 3, 1).txt", ctx), r1c2 = vm.runInContext("agrContenido_('R', 1, 2).txt", ctx);
+      chk(/EMOM 6′ × 5/.test(r1) && /10 cal \+ máx\. T2B/.test(r3) && /EMOM 6′ × 6/.test(r1c2) && /core de forma indirecta/.test(r1), 'v0.49.4: agarre R lleva progresión de T2B (S1→S3 en fatiga, +1 rep por ciclo) y la nota');
+    } catch (e) { fallo('v0.49.4 · T2B en agarre lanzó: ' + e.message); }
   }
   // 4f. v0.49.2 · Low back SS (Pablo 09/12)
   if (cargado && esFn('lumCargaFila_')) {
