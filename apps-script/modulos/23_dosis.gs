@@ -60,16 +60,20 @@ var DOSIS_BASE_ = [
   { id: 'AGR-DED', tier: 'SS', est: 'Agarre', comp: 'Dedicado F/R (6–10′)', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'agarre', propio: true, cods: 'M59', ded: 'M59',
     intens: '2 exposiciones de 6–10′ al final de la sesión, ≥48 h entre ellas: F (dead hang lastrado, falso agarre, plate pinch) y R (colgado acumulado, towel hang, farmer pesado), alternas; 1–2 series de extensores con banda; sin fallo en el cierre de dedos. Si el día o la víspera traen carga alta de agarre: solo extensores/ligero.',
     fab: 'Sí si un bloque de fuerza o accesorios de Fabrik (no metcon) trae dead hang, plate pinch, towel hang o farmer. Lo demás (C2B, T2B, RMU, DL, swings, remo) es CARGA de agarre, no dosis.',
-    kpi: 'Colgado a 1 mano 20″ +10 kg · dead hang 2 manos ≥120″ · farmer 2 × 32 kg 60 m sin soltar · 2027: el agarre deja de cortar series en C2B/T2B/RMU/DL de WOD · 2028: colgado a 1 mano 30″ +10 kg',
+    kpi: 'T2B UB tras 10 cal (referencia en la S1, sube cada ciclo) · colgado a 1 mano 20″ +10 kg · dead hang 2 manos ≥120″ · farmer 2 × 32 kg 60 m sin soltar · 2027: el agarre deja de cortar series en C2B/T2B/RMU/DL de WOD · 2028: colgado a 1 mano 30″ +10 kg',
     fuente: 'Decisión de Pablo 08/12/2026 (agarre pasa a SS). Isometría de flexores de dedos y antebrazo con progresión de carga/tiempo; extensores para equilibrio y poleas sin fallo (práctica de escalada).' },
   // S (BIBLIA §4)
+  { id: 'LUM-DED', tier: 'SS', est: 'Low back', comp: 'Columna completa R/F (8–10′): extensores, multífidos, cuadrado lumbar, oblicuos, transverso y torácica', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'lumbar', propio: true, cods: 'M75', ded: 'M75', acc: 'M75',
+    intens: '2 exposiciones de 8–10′ al final de la sesión, ≥48 h entre ellas: parte de extensores R (isométrico, bird dog) o F (back extension, reverse hyper, good morning ligero) alternas + 1 complemento rotatorio de la musculatura que rodea la columna (lateral: plancha lateral/suitcase carry · antirrotación: Pallof · antiextensión: dead bug/rueda · torácica: Y-T-W/extensión torácica); sin flexión lumbar cargada; columna neutra. Si el día o la víspera traen carga lumbar alta (peso muerto, haltero, sentadilla pesados, GHD, sandbag): solo McGill/ligero. Dolor >3/10 corta.',
+    fab: 'Sí si un bloque de fuerza o accesorios de Fabrik (no metcon) trae back extension, reverse hyper o good morning. Peso muerto, haltero, sentadilla, GHD y sandbag son CARGA lumbar, no dosis.',
+    fuente: 'Decisión de Pablo 09/12/2026 (low back pasa a SS: clave de la transferencia y la estabilidad de la fuerza; trabajarlo con mucho cuidado).', kpi: '2027: Sorensen ≥150″, back extension +20 kg × 10 controlada y plancha lateral 90″ por lado · 2028: Sorensen ≥180″ y plancha lateral 120″ por lado' },
   { id: 'S-JERK', tier: 'S', est: 'Jerk', comp: 'Jerk pesado', per: 'Semana', ud: 'exposición', min: 1, opt: 1, tope: 2, umb: 80, medida: 'pct', re: 'SPLIT JERK|\\bJERK\\b', no: 'PUSH JERK|DB|KB|DUAL', cods: 'W34|W23|W24|M17', parcial: { FB08: 0.5, FB09: 0.5 }, acc: 'M68|M61',
     intens: 'Singles o dobles ≥80 % del jerk con corte por calidad (recepción estable).', fab: 'Sí si el haltero de Fabrik llega a ≥80 %.', fuente: 'Everett / Catalyst; Soriano 2022 (BS + press estricto explican el 94 % del split jerk).' },
   { id: 'S-SNATCH', tier: 'S', est: 'Snatch', comp: 'Snatch ≥70 %', per: 'Semana', ud: 'exposición', min: 2, opt: 3, tope: 3, umb: 70, medida: 'pct', re: 'SNATCH', no: 'DB|KB|DUAL|MUSCLE SNATCH|HANG DB', cods: 'W20|M10|M63', acc: 'M50|M10|M47',
     intens: '2 exposiciones de snatch ≥70 % (Fabrik suele traer 3) + balance >85 % cuando toque.', fab: 'Sí si el haltero de Fabrik llega a ≥70 %.', fuente: 'BIBLIA §4.2; DN-27-08/15/17.' },
   { id: 'S-PINO', tier: 'S', est: 'Pino', comp: 'Pino · HSW · pirueta', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 3, umb: 0, medida: 'presente', re: 'HANDSTAND|HSW|HS ?WALK|PIRUETA|PIROUETTE|FREESTANDING|FREE HSPU', enMetcon: 0.5, cods: 'W32|W33|W25|W26|W27|W28', acc: 'M56',
     intens: '2 exposiciones de 10–15′ en fresco (metros sin caída, piruetas, free HSPU, hold).', fab: 'Sí en un bloque de skill; dentro de un metcon cuenta a medias.', fuente: 'BIBLIA §4.4.' },
-  { id: 'S-DUWB', tier: 'S', est: 'DU + WB/thruster', comp: 'DU + WB/thruster', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 3, umb: 0, medida: 'duwb', cods: 'C01|T01|T02|T03|M64', acc: 'M35|M32',
+  { id: 'S-DUWB', tier: 'S', est: 'DU · WB · thruster · burpee', comp: 'Combinación DU · WB · thruster · burpee (≥2 en el mismo bloque)', per: 'Semana', ud: 'exposición', min: 1, opt: 2, tope: 2, umb: 0, medida: 'duwb', cods: 'C01|T01|T02|T03|M64|M35', acc: 'M35|M32',
     intens: '3–4 × (20 WB + 40 DU) / 1′ o escalera de thrusters + DU; una variable sube cada vez.', fab: 'Sí si un metcon trae DU y WB o thrusters.', fuente: 'BIBLIA §4.5.' },
   { id: 'S-SANDBAG', tier: 'S', est: 'Sandbag', comp: 'Sandbag', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 3, umb: 0, medida: 'presente', re: 'SANDBAG|SAND BAG|SLAM ?BALL', enMetcon: 1, cods: 'M57', acc: 'M64',
     intens: 'Carga al hombro con control, alternando hombros (no al fallo; lumbar por respuesta a 24–48 h).', fab: 'Sí si Fabrik trae sandbag o slamball.', fuente: 'BIBLIA §4.6.' },
@@ -79,6 +83,8 @@ var DOSIS_BASE_ = [
     intens: 'C2B en fatiga de WOD (tras cal de ergo) con tandas fijas: acumular 20–30 → series de 10–15 sin romper → 2 × 15–20 con 6–8″ (objetivo 2 × 20–30); 1 serie corta estricta al inicio en S1; se corta si el kip se rompe.', fab: 'Sí si Fabrik trae C2B; dentro de un metcon cuenta como fatiga.', fuente: 'Decisiones de Pablo 07/12/2026 (C2B pasa a S) y 08/12/2026 (foco en fatiga: 2 tandas de 20–30 con 6–8″); BIBLIA §4 (skill de tirón en fatiga).', kpi: '2027: 2 × 20 C2B con 6–8″ de descanso tras metcon · 2028: 2 × 30' },
   { id: 'S-PISTOL', tier: 'S', est: 'Pistol squat', comp: 'Pistol squat', per: 'Semana', ud: 'exposición', min: 1, opt: 2, tope: 3, obj: 2, umb: 0, medida: 'presente', re: 'PISTOL', enMetcon: 0.5, cods: 'M19|FB13', acc: 'M19',
     intens: '4 × 5+5 por pierna con bajada controlada; a cajón mientras moleste la rodilla o la cintilla (dolor >3/10 corta).', fab: 'Sí si Fabrik trae pistols; dentro de un metcon cuenta a medias.', fuente: 'Decisión de Pablo 07/12/2026 (pistol pasa de A a S); BIBLIA §5 (búlgara y pistols no se sustituyen).' },
+  { id: 'S-OHSCG', tier: 'S', est: 'OHS agarre cerrado', comp: 'Overhead squat agarre cerrado', per: 'Semana', ud: 'exposición', min: 1, opt: 2, tope: 3, obj: 2, umb: 0, medida: 'presente', re: '(CLOSE|CLEAN|NARROW)[- ]?GRIP (OVERHEAD SQUAT|OHS)|OHS (AGARRE )?(CERRADO|ESTRECHO)', enMetcon: 0, cods: 'M74', acc: 'M74',
+    intens: 'Series cortas (1–5 reps) con pausa abajo y tempo controlado; carga moderada, nunca a costa de rango ni de bloqueo escapular. Una exposición ligera de activación antes del haltero y otra de fuerza al final de la sesión.', fab: 'Sí si Fabrik trae OHS con agarre cerrado; el OHS con agarre de snatch no cuenta.', fuente: 'Decisión de Pablo 09/12/2026 (estabilidad OH, OH doble KB/DB y halterofilia); Catalyst Athletics (clean-grip overhead squat).', kpi: '2027: OHS agarre cerrado 3 × 3 con pausa 2″ al 50 % del snatch · 2028: al 60–65 % del snatch' },
   // A (BIBLIA §5): microdosis y accesorios
   { id: 'A-OH1', tier: 'A', est: 'OH 1 DB', comp: 'OH una mancuerna', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 2, medida: 'presente', re: 'SINGLE[- ]ARM (DB )?OVERHEAD|SINGLE ARM OH|WAITER', enMetcon: 0.5, cods: 'M58', intens: 'Calidad, sin fallo, ambos brazos.', fab: 'Sí si trae OH a una mano.', fuente: 'BIBLIA §5.' },
   { id: 'A-OH2', tier: 'A', est: 'OH 2 DB', comp: 'OH dos mancuernas', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 2, medida: 'presente', re: 'DUAL DB OVERHEAD SQUAT|DOUBLE DB OHS|2 DB OHS', enMetcon: 0.5, cods: 'M44', intens: 'Pausa abajo 2″, carga moderada.', fab: 'Sí si trae OHS con 2 DB.', fuente: 'BIBLIA §5.' },
@@ -91,6 +97,8 @@ var DOSIS_BASE_ = [
 ];
 // Bloques dedicados y accesorios que el catálogo de estímulos no trae con contenido
 var DS_COMP_ = {
+  M75: ['Low back · dedicado (SS)', 9, 'Isométrico de extensores o back extension controlada + bird dog · al final de la sesión, columna neutra, sin flexión cargada.', '🟢 Calidad', 'EXTRA', 'Segundos, kg, reps y molestia lumbar (0 = nada · 10 = dolor máximo)'],
+  M74: ['OHS agarre cerrado · estabilidad OH', 10, 'Overhead squat con agarre cerrado (clean grip) con pausa abajo y tempo controlado; ver el ciclo S para series y carga.', '🟢 Estabilidad', 'TÉCNICA', 'Kg, reps, pausa y profundidad (1 = muy por encima del paralelo · 10 = rango completo controlado)'],
   M30C: ['RMU · fuerza de componentes', 12, 'Dominada estricta lastrada 4 × 3 (RIR 2) + fondo en anillas lastrado 4 × 3 (RIR 2) · 2′. Rango completo; sin fallo.', '🟢 Fuerza', 'TÉCNICA', 'Kg y reps de cada serie'],
   M69: ['Tríceps · resistencia de bloqueo', 6, '3 × 20 pushdown con banda + 2 × 15 tate press DB · al FINAL de la sesión, nunca antes de HSPU, jerk o press. Sin fallo.', '🟢 Calidad', 'EXTRA', 'Reps y banda'],
   W02: ['Z2 · carrera', 35, '30–35′ continuos muy conversacionales (RPE 2–3), llano y sin bajadas.', '🔵 Z2', 'CARRERA', 'km, tiempo, FC media y rodilla (0–10)'],
@@ -99,11 +107,11 @@ var DS_COMP_ = {
   M59: ['Agarre · dedicado (SS)', 8, 'Dead hang lastrado 3 × 10–15″ + farmer pesado 3 × 30 m + extensores con banda 2 × 20 · al final de la sesión, sin fallo en el cierre de dedos.', '🟢 Calidad', 'EXTRA', 'Segundos, kg y metros de cada serie']
 };
 var DS_HSPU_REPS_ = { W17: 21, W15: 24, W16: 20, W31: 18, OP1: 12 };   // reps EXTRA tipo por bloque cuando el texto no trae cifras
-var DS_FATIGA_ = /^(W31|M49|M48|M01|C0\d|M54|M55)$/, DS_FINAL_ = /^(M59|M69)$/;
+var DS_FATIGA_ = /^(W31|M49|M48|M01|C0\d|M54|M55)$/, DS_FINAL_ = /^(M59|M69|M75)$/;
 var DS_ACC_MAX_ = 3, DS_OBJETIVOS_ = {   // objetivos 2027 (RX consolidado) y 2028 (Elite) · BIBLIA §1 y entrada 29/11; la marca actual sale de APP · MARCAS
   'S-JERK': { mov: 'SPLIT JERK', o27: 125, o28: 135 }, 'S-SNATCH': { mov: 'SNATCH', o27: 110, o28: 118 },
   'S-PINO': { cfg: 'hsw_metros_fatiga', o27: 40, o28: 60 }, 'S-DUWB': { cfg: 'test_duwb_seg', o27: 360, o28: 300, menor: true },
-  'S-SANDBAG': {}, 'S-CUERDA': {}, 'S-C2B': {}, 'S-PISTOL': {}
+  'S-SANDBAG': {}, 'S-CUERDA': {}, 'S-C2B': {}, 'S-PISTOL': {}, 'S-OHSCG': {}
 };
 
 function dsActiva_() { var v = ''; try { v = String(leerConfig_().dosis_activa || '').trim(); } catch (e) {} return !/^(NO|FALSE|0|OFF)$/i.test(v); }
@@ -170,7 +178,7 @@ function dsSeries_(lineas, re) {
 var DS_RE_ = {
   hspu: /HSPU|HANDSTAND PUSH/, hspuEstr: /STRICT|ESTRICT|DEFICIT|DÉFICIT|NEGATIV|TEMPO/, kip: /KIPPING|KIP\b/,
   rmu: /RING MUSCLE|\bRMU\b|RING\/BAR MUSCLE|MUSCLE[- ]?UPS? \(RING|TRANSICI|TRANSITION/, rmuComp: /WEIGHTED (STRICT )?PULL|STRICT PULL[- ]?UP|RING DIPS?|FALSE GRIP|DOMINADAS? LASTRAD|FONDOS?.*ANILLAS/,
-  z2: /ZONA 2|ZONE 2|\bZ2\b|AEROBIC|CONVERSACIONAL/, erg: /SKI|ROW|BIKE|ERG|REMO|ASS/, du: /DOUBLE UNDER|\bDUS?\b/, wb: /WALL ?BALL|THRUSTER/
+  z2: /ZONA 2|ZONE 2|\bZ2\b|AEROBIC|CONVERSACIONAL/, erg: /SKI|ROW|BIKE|ERG|REMO|ASS/, du: /DOUBLE UNDER|\bDUS?\b/, wb: /WALL ?BALL|THRUSTER/, wbx: /WALL ?BALL/, thr: /THRUSTER/, bur: /BURPEE/
 };
 /** Valor que aporta UNA fila del plan a un componente: { v (en la unidad del componente), conf, nota }. */
 function dsValorFila_(D, r) {
@@ -228,9 +236,14 @@ function dsValorFila_(D, r) {
       if (!fab) return out(tiene || /AGARRE/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de agarre' : '');
       if (fat) return out(0);
       return out(L.some(function (l) { return /DEAD ?HANG|PLATE PINCH|TOWEL HANG|FARMER|FALSE GRIP HANG|COLGADO/.test(l); }) ? 1 : 0, 'agarre dedicado en un bloque de Fabrik');
+    case 'lumbar':   // v0.49.2 · dosis dedicada (la carga lumbar de peso muerto, haltero, GHD… se mide aparte: lumCargaFila_)
+      if (!fab) return out(tiene || /LOW BACK|LUMBAR/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de low back' : '');
+      if (fat) return out(0);
+      return out(L.some(function (l) { return /BACK EXTENSION|HIP EXTENSION|REVERSE HYPER|GOOD ?MORNING|PALLOF|DEAD BUG|SIDE PLANK|PLANCHA LATERAL|SUITCASE|BIRD DOG|AB WHEEL|ROLLOUT/.test(l); }) ? 1 : 0, 'trabajo de columna dedicado en un bloque de Fabrik');
     case 'duwb':
       if (!fab) return out(tiene ? 1 : 0);
-      return out(DS_RE_.du.test(txt) && DS_RE_.wb.test(txt) && fat ? 1 : 0, 'metcon con DU y WB/thruster');
+      var n4 = [DS_RE_.du, DS_RE_.wbx, DS_RE_.thr, DS_RE_.bur].filter(function (re) { return re.test(txt); }).length;   // v0.49.8 · combinación DU · WB · thruster · burpee
+      return out(fat && n4 >= 2 ? 1 : 0, 'metcon con ' + n4 + ' de 4 (DU, WB, thruster, burpee)');
     default:   // presente
       if (!fab) return out(tiene || new RegExp(D.re || '^$').test(txt) && D.tier === 'A' ? 1 : 0);
       var ok = L.some(function (l) { return new RegExp(D.re).test(l); });
@@ -467,9 +480,9 @@ var CICLOS_S_ = [
   { id: 'S-PINO', n: 'Pino · HSW', fam: 'invertido', c: 'W32|W33', min: 12, op: ['inversiones'], var: 'metros sin caída', kpi: '40 m de HSW en tramos de 10 m (≤1′ cada uno) · aciertos de pirueta por lado',
     s: ['HSW 6 × 10 m + hold libre 3 × 30″ · fresco.', 'HSW 5 × 15 m + pirueta 3 + 3 por lado.', 'Test propio: 40 m en tramos de 10 m (≤1′ cada uno) + piruetas (KPI).'],
     ciencia: 'Técnica: alternar semanas de más metros y más skill (BIBLIA §4.4). Fisiología: control escapular y equilibrio en fresco.' },
-  { id: 'S-DUWB', n: 'DU + WB', fam: 'metabolico', c: 'C01|M64', min: 10, op: ['ejercicio_intenso', 'impacto_carrera'], var: 'DU por tanda con la misma calidad', kpi: 'En WOD: 100 DU + 30 WB (o 15 thrusters a 42,5 kg) sin romper (2027) · 120 DU (o 30 triples / 30 doble crossover) + 50 WB (o 30 thrusters a 42,5 / 12 a 60 kg) (2028)',
-    s: ['3 × (60 DU + 20 WB) / 1′ · RPE 7, tandas fijas.', '3 × (80 DU + 25 WB) / 1′ · misma calidad (o 12 thrusters a 42,5 kg en vez de los WB).', 'KPI: 3 rondas de 100 DU + 30 WB (o 15 thrusters a 42,5 kg) por tiempo; anota tandas rotas de DU y de WB (sustituye a una exposición).'],
-    ciencia: 'Fisiología: interferencia de antebrazos y aire; una sola variable sube cada vez (BIBLIA §4.5).' },
+  { id: 'S-DUWB', n: 'DU · WB · thruster · burpee', fam: 'metabolico', c: 'C01|M64', min: 12, op: ['ejercicio_intenso', 'impacto_carrera'], var: 'reps por tanda sin romper con la misma calidad', kpi: 'En WOD: 100 DU + 30 WB + 15 thrusters 42,5 kg + 15 burpees over bar sin romper tandas (2027) · 120 DU + 50 WB + 30 thrusters 42,5 + 20 burpees (2028)',
+    s: ['4 × (30 DU + 12 WB + 6 burpees over bar) / 1′ · RPE 7, tandas fijas y transiciones rápidas.', '4 × (40 DU + 8 thrusters 42,5 kg + 8 burpees over bar) / 1′ · misma calidad, sin romper las tandas.', 'KPI: 3 rondas por tiempo de 50 DU + 15 WB + 10 thrusters 42,5 kg + 10 burpees over bar; anota tandas rotas de cada movimiento.'],
+    ciencia: 'Fisiología: la combinación de los 4 (Pablo 10/12: «rompedores») junta salto, empuje de pierna-hombro y suelo: aire, antebrazo y gemelo a la vez. Una sola variable sube cada vez. Rodilla: DU suaves y aterrizaje blando; dolor >3/10 corta.' },
   { id: 'S-SANDBAG', n: 'Sandbag', fam: 'metabolico', c: 'M57', min: 10, op: ['ejercicio_intenso'], var: 'reps touch and go con control', kpi: 'En WOD: 10 sandbag al hombro touch and go con 70 kg (2027) · con 90 kg (2028); lumbar a 24–48 h ≤3/10',
     s: ['Sandbag al hombro 5 × 3 alternando hombros, carga que permita colocar con control (≈60–70 kg) · 90″.', 'EMOM 8′: 4 sandbag al hombro touch and go (70 kg) · alternando hombros.', 'KPI: 10 cal bike + 10 sandbag al hombro touch and go con 70 kg, sin dejar el saco quieto en el suelo.'],
     ciencia: 'Biología: lumbar por respuesta a 24–48 h; no juntar con DL o trineo pesados en 48 h (BIBLIA §4.3).' },
@@ -484,7 +497,10 @@ var CICLOS_S_ = [
     ciencia: 'Técnica: kip corto y cadera alta; en fatiga se mantiene la tanda fija antes de subir. Fisiología: resistencia de dorsal y agarre con pulsaciones altas (especificidad del WOD: llegar a la barra con 6–8″ de pausa). Una sola variable (reps sin romper con la misma pausa). Biología: tendón de hombro y codo: no la víspera de BMU, RMU o tirón pesado.' },
   { id: 'S-PISTOL', n: 'Pistol squat', fam: 'pierna', c: 'M19', min: 11, op: ['ejercicio_intenso'], pierna: true, var: 'asistencia/contrapeso', kpi: '10+10 sin contrapeso, en rango completo y sin molestia de rodilla',
     s: ['Pistol a cajón 4 × 5+5 por pierna con bajada de 3″ (cajón a la altura que permita rango sin dolor).', 'Pistol con contrapeso ligero 4 × 5+5 por pierna (disco o KB al pecho; menos asistencia que la S1).', 'Pistol libre 3 × máx. de calidad por pierna, sin rebote (KPI: 10+10 sin contrapeso).'],
-    ciencia: 'Fisiología: fuerza excéntrica de cuádriceps y control de cadera y tobillo en rango completo. Una sola variable (asistencia o contrapeso) para medir el avance. Regla de rodilla/cintilla: a cajón mientras moleste; dolor >3/10 corta la serie. No la víspera de la calidad de carrera.' }
+    ciencia: 'Fisiología: fuerza excéntrica de cuádriceps y control de cadera y tobillo en rango completo. Una sola variable (asistencia o contrapeso) para medir el avance. Regla de rodilla/cintilla: a cajón mientras moleste; dolor >3/10 corta la serie. No la víspera de la calidad de carrera.' },
+  { id: 'S-OHSCG', n: 'OHS agarre cerrado', fam: 'haltero', c: 'M74', min: 10, op: ['ejercicio_moderado'], var: 'rango → carga (primero profundidad y agarre, luego kg)', kpi: 'OHS agarre cerrado 3 × 3 con pausa 2″ en rango completo; 2027 al 50 % del snatch, 2028 al 60–65 %',
+    s: ['Posición: OHS agarre cerrado con PVC o barra vacía 4 × 5, bajada 3″ + pausa 2″ abajo (talones elevados si hace falta para el rango) + Sots press 3 × 5 ligero. Registra: anchura de agarre y profundidad.', 'Rango sin ayudas: barra vacía 4 × 3 con pausa 3″, zapatilla plana y agarre más cerrado que la S1 + press tras nuca agarre cerrado 3 × 5. Si la S1 salió limpia: +5–10 kg.', 'Carga: complejo press tras nuca + 2 OHS agarre cerrado 5 × (1+2) con pausa 2″, +5 kg sobre la S2 si el rango se mantiene (KPI: carga a 3 × 3 con pausa).'],
+    ciencia: 'Técnica: el agarre cerrado exige más extensión torácica, rotación escapular hacia arriba y control del tronco que el de snatch: transfiere a la recepción del snatch y del jerk y al OH con KB/DB (Catalyst). Fisiología: fuerza isométrica de la espalda alta y del hombro en rango final. Una sola variable: primero rango (profundidad, agarre), después carga. Biología: hombro derecho y lumbar; dolor >3/10 o pinzamiento corta; no el mismo día que HSPU/HSW en volumen.' }
 ];
 var CS_POR_ = {}; CICLOS_S_.forEach(function (x) { CS_POR_[x.id] = x; });
 function csFilas_(sim) { try { if (sim && !motorLibro_().getSheetByName(HOJAS.CICLOS_S)) return []; hojaMotorUso_(HOJAS.CICLOS_S); return listarHoja_(HOJAS.CICLOS_S); } catch (e) { return []; } }
@@ -536,7 +552,7 @@ function dsPoner_(E, c, por, opts) {
   var E2 = Object.assign({}, E, { permitidos: perm }), h = null, run = MB_CARRERA_.test(comp.cods[0]);
   if (run) {   // carrera y ergo: solo mañanas (Endurance de mañana), con la puntuación clásica de huecos
     try { h = puntuarHuecos_(E.candDe({ 'TÍTULO': comp.nombre, CONTENIDO: comp.contenido, 'CÓDIGOS': comp.cods.join('|'), MIN: comp.min, ORIGEN: 'CARRERA' }), E.ctx).filter(function (x) { return x.turno === 'AM' && perm[x.iso]; })[0] || null; } catch (eR) { h = null; }
-  } else if (c === 'M59' && typeof agrHueco_ === 'function') h = agrHueco_(E, perm);
+  } else if ((c === 'M59' || c === 'M75') && typeof agrHueco_ === 'function') h = agrHueco_(E, perm);
   else { try { h = fbHueco_(E2, e, opts.modo || 'comp', null, E.yaFB || []); } catch (eH) { h = null; } }
   if (!h) return null;
   var o = { ORIGEN: comp.origen || (MB_CARRERA_.test(comp.cods[0]) ? 'CARRERA' : 'EXTRA'), 'TÍTULO': (opts.titulo || 'DOSIS · ' + comp.nombre), CONTENIDO: (opts.cabecera ? opts.cabecera + '\n\n' : '') + comp.contenido + '\n\nRegistra: ' + (comp.registra || 'series, reps, kg y RPE'),
@@ -545,7 +561,7 @@ function dsPoner_(E, c, por, opts) {
   if (DS_FINAL_.test(c)) {   // agarre y tríceps: al final de la sesión (nunca antes de anillas, barra, cuerda o HSPU)
     var ords = E.plan.concat(E.nuevos).filter(function (r) { return r !== o && celdaIso_(r.FECHA) === h.iso && r.TURNO === o.TURNO && !DS_EXCL_.test(String(r.ESTADO || '')); }).map(function (r) { return ordenNum_(r.ORDEN); });
     if (ords.length) o.ORDEN = Math.round((Math.max.apply(null, ords) + 0.6) * 100) / 100;
-    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)']).replace(/antes de la clase \(la clase siempre lo último\);? ?/, '') + (c === 'M59' ? ' Al final de la sesión (tras la clase si la hay).' : ' Al final de la sesión (día sin metcon de tarde).');
+    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)']).replace(/antes de la clase \(la clase siempre lo último\);? ?/, '') + ((c === 'M59' || c === 'M75') ? ' Al final de la sesión (tras la clase si la hay).' : ' Al final de la sesión (día sin metcon de tarde).');
   }
   return { o: o, iso: h.iso, dentro: '' };
 }
@@ -775,7 +791,10 @@ var CARENCIAS_S49_ = [
   { est: 'Pistol squat', carencia: 'Pistol squat · 10+10 sin contrapeso', hoy: 'A cajón mientras moleste la rodilla', o27: '10+10 pistols sin contrapeso y sin molestia', o28: '', corto: 'Pistol', re: /PISTOL/i },
   // v0.49 · Pablo 08/12: agarre pasa a SS y potencia (absorbe pliometría) a S
   { tier: 'SS', est: 'Agarre', carencia: 'Agarre · deja de cortar series en C2B/T2B/RMU/DL', hoy: '', o27: 'Colgado a 1 mano 20″ +10 kg · dead hang ≥120″ · farmer 2 × 32 kg 60 m; el agarre no corta series de WOD', o28: 'Colgado a 1 mano 30″ +10 kg', corto: 'Agarre', re: /AGARRE|GRIP/i },
-  { tier: 'S', est: 'Potencia / explosividad', carencia: 'Potencia · vertical y rotacional', hoy: '', o27: 'CMJ, salto horizontal y lanzamiento rotacional por encima de tu marca de inicio (test cada 3 semanas)', o28: '', corto: 'Potencia', re: /POTENCIA|EXPLOSIV/i }
+  { tier: 'S', est: 'Potencia / explosividad', carencia: 'Potencia · vertical y rotacional', hoy: '', o27: 'CMJ, salto horizontal y lanzamiento rotacional por encima de tu marca de inicio (test cada 3 semanas)', o28: '', corto: 'Potencia', re: /POTENCIA|EXPLOSIV/i },
+  { tier: 'SS', est: 'Low back', carencia: 'Low back y musculatura de la columna · estabilidad y transferencia de la fuerza', hoy: 'Línea base: Sorensen y plancha lateral en la S1', o27: 'Sorensen ≥150″ · back extension +20 kg × 10 · plancha lateral 90″/lado', o28: 'Sorensen ≥180″ · plancha lateral 120″/lado', corto: 'Low back', re: /LOW BACK|LUMBAR/i },
+  // v0.49.1 · Pablo 09/12: OHS agarre cerrado (estabilidad OH, OH doble KB/DB y halterofilia)
+  { tier: 'S', est: 'OHS agarre cerrado', carencia: 'Estabilidad OH · OHS agarre cerrado', hoy: 'Medir en la S1: anchura de agarre y profundidad', o27: 'OHS agarre cerrado 3 × 3 con pausa 2″ al 50 % del snatch, rango completo', o28: 'OHS agarre cerrado al 60–65 % del snatch', corto: 'OHS cerrado', re: /OHS|OVERHEAD SQUAT/i },
 ];
 function sembrarCarenciasS49_() {
   focoHoja_(); var filas = listar_(HOJAS.CARENCIAS), n = 0;

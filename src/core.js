@@ -362,12 +362,18 @@
    * Estados: SUSTITUIDO no se pinta · NO HACER se pinta tachado · PROPUESTA / PROPUESTA · NO HACER se ven como propuesta.
    */
   function refFabrik(r) { var m = norm(r.FABRIK_REF || r['FABRIK_DÍA'] || '').replace(/\s+/g, ' ').trim().match(/^([A-Z]+)(?:\s*[·.:\- ]\s*(\d+))?$/); return m ? { dia: m[1], n: m[2] ? Number(m[2]) : null } : null; }
+  /** v0.49.8 · Pablo 10/12: el feedback solo se pide en bloques de estímulos SS o S (nunca en warm-ups ni en la capa A). */
+  function pideFb(b) {
+    if (b.tierFb != null) return /^(SS|S)$/.test(b.tierFb);
+    return !/WARM[- ]?UP|CALENTAMIENTO|ACTIVACI/i.test(String(b.titulo || b.bloque || '')) && !/MOVILIDAD/i.test(String(b.origen || ''));
+  }
   function infoPlan(b, r) {
     if (!r) return b;
     b.porque = r['POR QUÉ (cursiva)'] || b.porque || ''; b.ciencia = r['CIENCIA (técnica · fisiología · biología)'] || b.ciencia || '';
     b.interf = r.INTERFERENCIAS || b.interf || ''; b.estado = r.ESTADO || ''; b.cambio = r.CAMBIO_ID || ''; b.filaPlan = r._fila;
     if (r.ID) b.idPlan = r.ID;
     b.alternativas = r.ALTERNATIVAS || ''; b.editado = /editado/.test(r.GENERADO || '');
+    b.tierFb = r._tier != null ? String(r._tier) : null;   // v0.49.8 · SS / S / A / '' (warm-up): solo SS y S piden feedback
     b.notaP = r.NOTA || '';   // v0.49 · nota de Pablo en el bloque (columna NOTA de APP · PLAN); b.nota es la del coach
     return b;
   }
@@ -1887,7 +1893,7 @@
     var fila = '<div class="reg-row' + (imp ? ' imp' : '') + '">' + est + '<span class="grow"></span>' + (off || r || imp ? '' : '<button type="button" class="btn-ghost sm" data-nohacer="' + nh + '">No hacer</button>') + corregir + rapido +
       (off ? '' : botonNota(x, b)) + '<button type="button" class="btn-ghost sm" data-reg="' + dato + '">' + (r ? 'Editar' : 'Registrar') + '</button></div>';
     var rate = '';
-    if (!off && x.iso <= d.hoy) {   // como en la app de Gabi: solo se valora el día de hoy y los anteriores
+    if (!off && x.iso <= d.hoy && pideFb(b)) {   // como en la app de Gabi: solo se valora el día de hoy y los anteriores · v0.49.8: solo SS/S
       var rpe = r ? String(r.RPE || '') : '', dat = r ? String(r['DATOS (parciales/vatios)'] || '').trim() : '', tieneRes = !!leerResultado(dat);
       var chips = '<div class="chips" role="group" aria-label="RPE del 1 al 10">';
       for (var k = 1; k <= 10; k++) chips += '<button type="button" class="rpe-chip' + (String(k) === rpe ? ' on' : '') + '" style="--c:' + rpeColor(String(k)) + '" data-rpe-rap="' + k + '" aria-pressed="' + (String(k) === rpe) + '">' + k + '</button>';

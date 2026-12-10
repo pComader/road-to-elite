@@ -19,7 +19,7 @@
 HOJAS.INFORME = 'APP · INFORME SEMANA';
 
 // ---------- 1 · objetivo por fase ----------
-var INF_OBJ_FASE_ = { 'MOT-Z2': 110, 'MOT-LARGA': 1, 'MOT-ERG': 40, 'MOT-CAL': 1, 'MOT-P': 1, 'HSPU-EST': 2, 'HSPU-FAT': 1, 'RMU-TEC': 1, 'RMU-COMP': 1, 'RMU-FAT': 1, 'AGR-DED': 2 };
+var INF_OBJ_FASE_ = { 'MOT-Z2': 110, 'MOT-LARGA': 1, 'MOT-ERG': 40, 'MOT-CAL': 1, 'MOT-P': 1, 'HSPU-EST': 2, 'HSPU-FAT': 1, 'RMU-TEC': 1, 'RMU-COMP': 1, 'RMU-FAT': 1, 'AGR-DED': 2, 'LUM-DED': 2 };
 var INF_TOPE_ = { 'MOT-Z2': 150, 'MOT-ERG': 60 };            // techo del objetivo con la progresión (+10 %/semana)
 var INF_VOL_ = /^(MOT-Z2|MOT-ERG)$/, INF_PROG_ = [1, 1.1, 1.21, 0.65];   // S1 · S2 +10 % · S3 +21 % · S4 descarga −35 %
 var INF_CAP_ = { W01: 90, W02: 50, W03: 45 };                 // minutos máximos de un bloque al alargarlo
@@ -214,6 +214,8 @@ function infRellenar_(E, out) {
   });
   // 2.1b · v0.49 · agarre SS (37_agarre_potencia.gs): 2 exposiciones F/R al final de la sesión con la carga de agarre de la semana
   try { agrRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eA) { Logger.log('Agarre: ' + eA); item('AGR-DED', 'SS', 'no', 'error: ' + eA, ''); }
+  // 2.1c · v0.49.2 · low back SS (40_lumbar.gs): 2 exposiciones R/F al final de la sesión con la carga lumbar de la semana
+  try { lumRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eL) { Logger.log('Low back: ' + eL); item('LUM-DED', 'SS', 'no', 'error: ' + eL, ''); }
   // 2.2 · S: 2 exposiciones por ciclo abierto
   var C = out && out.ciclos ? (out.ciclos.activas || []).map(function (a) { return { id: a.id, k: a.semana - 1, n: a.de, hecho: a.hecho }; }).concat((out.ciclos.nuevas || []).map(function (a) { return { id: a.id, k: 0, n: a.semanas, hecho: a.hecho }; })) : (E.ciclos || []);
   C.forEach(function (a) {
@@ -315,7 +317,7 @@ function infInforme_(lunes, P) {
     var porque = 'vs sem. ant. ' + infNum_(ant) + '→' + infNum_(c.prog) + ' (' + dif + ') · tendencia 3 sem. ' + tend + (vol ? ' · ' + F.txt : F.desc ? ' · S4: al mínimo' : '');
     if (prog !== 'sí') { var mo = motivoDe(c, D); porque = mo[0] + ' → ' + mo[1] + ' · ' + porque; }
     var nB = c.fuentes.length, nF = c.fuentes.filter(function (f) { return f.origen === 'FABRIK'; }).length;
-    var extraVol = D.medida === 'agarre' ? ' · ' + agrTextoCarga_(agrCargaSemana_(filas, lunes)) : '';   // v0.49 · carga de agarre de la semana (contable)
+    var extraVol = D.medida === 'agarre' ? ' · ' + agrTextoCarga_(agrCargaSemana_(filas, lunes)) : D.medida === 'lumbar' ? ' · ' + lumTextoCarga_(lumCargaSemana_(filas, lunes)) : '';   // v0.49 · carga de agarre de la semana (contable)
     out.push({ tier: 'SS', id: c.id, est: c.est + ' · ' + c.comp, prog: prog, icono: ico[prog],
       vol: infUna_(infNum_(c.prog) + ' ' + c.ud + (nB ? ' en ' + nB + ' bloque' + (nB > 1 ? 's' : '') + (nF ? ' (' + nF + ' Fabrik)' : '') : '') + (extraVol || ' · ' + infIntensCorta_(D.intens)), extraVol ? 140 : 110),
       porque: infUna_(porque), objetivo: D.kpi ? infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem · KPI ' + D.kpi, 140) : infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem' + (vol ? ' (' + F.txt + ')' : '') + ' · suelo ' + infNum_(c.min) + ' · RX 2027 → Elite 2028', 110) });
@@ -342,7 +344,7 @@ function infInforme_(lunes, P) {
 function infFilasHoja_(I) {
   var W = 5, filas = [], tipos = {}, f = function (r, t) { r = r.slice(0, W); while (r.length < W) r.push(''); filas.push(r); if (t) tipos[filas.length] = t; };
   f(['INFORME SS / S · semana ' + infDdmm_(I.lunes) + '–' + infDdmm_(I.hasta), '', '', '', 'Actualizado ' + I.generado], 'titulo');
-  f(['% SS contra el objetivo de fase ' + I.pctSS + ' % (' + I.pilares.map(function (p) { return p.est + ' ' + p.pct; }).join(' · ') + ') · ' + I.fase.txt + ' · HSPU EXTRA ' + I.hspu + '/' + I.hspuTope + ' · intensos ' + I.intensos + '/2 · extras ' + I.extrasMin + '′ (presupuesto ' + I.presupuesto.min + '–' + I.presupuesto.max + '′)' + (I.a ? ' · A ' + (I.a.como || I.a.estado) : '')], 'nota');
+  f(['% SS contra el objetivo de fase ' + I.pctSS + ' % (' + I.pilares.map(function (p) { return p.est + ' ' + p.pct; }).join(' · ') + ') · ' + I.fase.txt + (function () { try { var t = faseTexto_(faseFabrik_(I.lunes || lunes)); return t ? ' · ' + t : ''; } catch (e) { return ''; } })() + ' · HSPU EXTRA ' + I.hspu + '/' + I.hspuTope + ' · intensos ' + I.intensos + '/2 · extras ' + I.extrasMin + '′ (presupuesto ' + I.presupuesto.min + '–' + I.presupuesto.max + '′)' + (I.a ? ' · A ' + (I.a.como || I.a.estado) : '')], 'nota');
   f(['Estímulo', 'Programado', 'Volumen · intensidad', 'Por qué esa dosis', 'Objetivo'], 'cab');
   I.filas.forEach(function (r) { f([r.tier + ' · ' + r.est, r.icono + ' ' + r.prog, r.vol, r.porque, r.objetivo]); });
   return { filas: filas, tipos: tipos, W: W };
