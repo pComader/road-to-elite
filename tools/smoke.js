@@ -494,7 +494,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const m = vm.runInContext("[faseModoDe_('ACUMULACIÓN'), faseModoDe_('TRANSFORMACIÓN'), faseModoDe_('REALIZACIÓN'), faseModoDe_('')].join()", ctx);
       chk(m === 'duro,suave,suave,normal', 'v0.49.6: modo por fase (acumulación duro · transformación/realización suave)', m);
       const r = JSON.parse(vm.runInContext(`(function () {
-        var orig = faseFabrik_; faseFabrik_ = function () { return { nombre: 'TRANSFORMACIÓN', semana: 2, de: 4, modo: 'suave' }; };
+        var orig = faseFabrik_; faseFabrik_ = function () { return { nombre: 'REALIZACIÓN', semana: 2, de: 4, modo: 'suave' }; };
         var E = { lunes: '2026-12-14', log: [], nuevos: [
           { ID: 'a', FECHA: '2026-12-15', ORIGEN: 'EXTRA', INTENSIDAD: '🟠 Interferencia', 'TÍTULO': 'DU + WB en fatiga', 'CÓDIGOS': 'M33' },
           { ID: 'b', FECHA: '2026-12-15', ORIGEN: 'TÉCNICA', INTENSIDAD: '🟢 Técnico', 'TÍTULO': 'Pino', 'CÓDIGOS': 'W33' },
