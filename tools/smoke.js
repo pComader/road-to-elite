@@ -505,6 +505,8 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
         var D = { id: 'S-C2B' }; return JSON.stringify({ ids: E.nuevos.map(function (o) { return o.ID; }).join(''), q: q.length });
       })()`, ctx));
       chk(r.ids === 'bde' && r.q === 2, 'v0.49.6: en fase suave fuera fatiga/interferencia y Z6–Z8 añadidos; se quedan técnica, Z2 y la progresión dirigida', JSON.stringify(r));
+      const z = vm.runInContext("[faseZ68Ok_({ nombre: 'TRANSFORMACIÓN', semana: 2, modo: 'suave' }), faseZ68Ok_({ nombre: 'TRANSFORMACIÓN', semana: 4, modo: 'suave' }), faseZ68Ok_({ nombre: 'REALIZACIÓN', semana: 1, modo: 'suave' })].join()", ctx);
+      chk(z === 'true,false,false', 'v0.49.7: Z6–Z8 se mantienen en transformación S1–S3 (no en S4 ni en realización)', z);
     } catch (e) { fallo('v0.49.6 · fase Fabrik lanzó: ' + e.message); }
   }
   // 4f. v0.49.2 · Low back SS (Pablo 09/12)

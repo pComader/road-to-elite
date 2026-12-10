@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.49.6',
+  VERSION: '0.49.7',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -17403,7 +17403,8 @@ infRellenar_ = function (E, out) { var r = infRellenarV0495_(E, out); try { prog
  * Fase: la pestaña OBJETIVOS CICLO de FABRIK (solo lectura). Modo por fase (APP · CONFIG › fase_modo_<FASE>, sin tildes):
  *   ACUMULACION → duro · TRANSFORMACION → suave · REALIZACION → suave · sin fase → normal.
  *   suave: fuera los extras de fatiga/interferencia y los Z6–Z8 añadidos (Fabrik ya da la interferencia); el EMOM de referencia espera
- *          a la acumulación; los ciclos S que saturan piernas/hombros o son de fatiga bajan de prioridad y suben los técnicos.
+ *          a la acumulación. EXCEPCIÓN (Pablo 10/12): en las 3 primeras semanas de TRANSFORMACIÓN los Z6–Z8 (y el EMOM) sí se añaden;
+ *          la 4.ª y la realización, no; los ciclos S que saturan piernas/hombros o son de fatiga bajan de prioridad y suben los técnicos.
  *   duro:  suben de prioridad los ciclos de fatiga e interferencia; Motor con su calidad y su Z6–Z8 (y el EMOM de referencia).
  * Nunca toca Fabrik ni filas con candado. El Motor Z2 no se recorta.
  */
@@ -17427,6 +17428,7 @@ function faseModoDe_(nombre) {
   var v = String(c['fase_modo_' + n] || '').trim().toLowerCase();
   return /^(duro|suave|normal)$/.test(v) ? v : (FASE_MODO_DEF_[n] || 'normal');
 }
+function faseZ68Ok_(F) { return F && F.modo === 'suave' && norm(F.nombre || '').replace(/[^A-Z]/g, '') === 'TRANSFORMACION' && +F.semana >= 1 && +F.semana <= 3; }
 function faseTexto_(F) { return F && F.nombre ? 'Fabrik · ' + F.nombre.toLowerCase() + (F.semana ? ' S' + F.semana + '/' + F.de : '') + ' → extras ' + (F.modo === 'suave' ? 'de baja fatiga (técnica, isométricos, calidad)' : F.modo === 'duro' ? 'de fatiga e interferencia (momento de las carencias más exigentes)' : 'normales') : ''; }
 
 // 1) Prioridad de ciclos S según la fase
@@ -17444,7 +17446,7 @@ dsPrioridad_ = function (D, lunes, plan, reg, vig, cfg, cobSem) {
 // 2) EMOM de referencia: solo fuera de las fases suaves
 var emomRefTocaV0496_ = emomRefToca_;
 emomRefToca_ = function (lunes, plan, cfg, fase) {
-  try { var F = faseFabrik_(lunes); if (F.modo === 'suave') return { toca: false, motivo: 'fase de ' + F.nombre.toLowerCase() + ' de Fabrik: el EMOM de referencia espera a la acumulación' }; } catch (e) {}
+  try { var F = faseFabrik_(lunes); if (F.modo === 'suave' && !faseZ68Ok_(F)) return { toca: false, motivo: 'fase de ' + F.nombre.toLowerCase() + ' de Fabrik: el EMOM de referencia espera a la acumulación' }; } catch (e) {}
   return emomRefTocaV0496_(lunes, plan, cfg, fase);
 };
 // 3) Fase suave: fuera los extras de fatiga/interferencia y los Z6–Z8 añadidos
@@ -17456,6 +17458,7 @@ function faseFiltrar_(E) {
     var it = String(o.INTENSIDAD || ''), org = norm(o.ORIGEN), tit = norm(o['TÍTULO'] || '');
     var esZ68 = org === 'Z6–Z8' || /Z6–Z8|🔴/.test(it) || /EMOM DE REFERENCIA/.test(tit);
     var esFat = /INTERFERENCIA|FATIGA/i.test(it) || /EN FATIGA|INTERFERENCIA/.test(tit);
+    if (esZ68 && !esFat && faseZ68Ok_(F)) return;   // transformación S1–S3: el Z6–Z8 se mantiene
     if (!esZ68 && !esFat) return;
     if (/^W0[1-3]$/.test(codigosDe_(o['CÓDIGOS'])[0] || '')) return;   // Motor Z2: nunca
     E.nuevos.splice(E.nuevos.indexOf(o), 1);
