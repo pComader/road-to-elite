@@ -481,6 +481,13 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(/EMOM 6′ × 5/.test(r1) && /10 cal \+ máx\. T2B/.test(r3) && /EMOM 6′ × 6/.test(r1c2) && /core de forma indirecta/.test(r1), 'v0.49.4: agarre R lleva progresión de T2B (S1→S3 en fatiga, +1 rep por ciclo) y la nota');
     } catch (e) { fallo('v0.49.4 · T2B en agarre lanzó: ' + e.message); }
   }
+  // 4e3. v0.49.5 · progresiones dirigidas
+  if (cargado && esFn('progSemana_')) {
+    try {
+      const k = JSON.parse(vm.runInContext("JSON.stringify([progSemana_({ INICIO: '2026-12-14', SEMANAS: 3 }, '2026-12-14'), progSemana_({ INICIO: '2026-12-14', SEMANAS: 3 }, '2026-12-28'), progSemana_({ INICIO: '2026-12-14', SEMANAS: 3 }, '2027-01-04'), progSemana_({ INICIO: '2026-12-14', SEMANAS: 3 }, '2026-12-07')])", ctx));
+      chk(k.join() === '1,3,0,0', 'v0.49.5: progresión dirigida: semana k desde INICIO y fuera de rango = 0', k.join());
+    } catch (e) { fallo('v0.49.5 · progresiones lanzó: ' + e.message); }
+  }
   // 4f. v0.49.2 · Low back SS (Pablo 09/12)
   if (cargado && esFn('lumCargaFila_')) {
     try {
