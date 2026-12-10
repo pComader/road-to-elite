@@ -199,19 +199,29 @@ var POT_SEC_ = [
   { n: 'unilateral de pierna', s: ['Salto unipodal a cajón bajo 3 × 3+3 (aterriza en la misma pierna)', 'Split jumps 3 × 4+4', 'Hop unipodal horizontal 3 × 3+3 + TEST: mejor hop por pierna (cm)'] },
   { n: 'core', s: ['Slam 3 × 6 + lanzamiento por encima de la cabeza hacia atrás 3 × 4', 'Lanzamiento frontal desde rodillas 3 × 5 + slam rotacional 3 × 4 por lado', 'Contraste: pallof press pesado 2 × 8 → lanzamiento rotacional 3 × 3 por lado']}
 ];
+// v0.49.8 · Pablo 10/12: pliometría reabierta pero «muuuuy poco» (proteger la rodilla). APP · CONFIG › plio_contactos_max (20 por sesión).
+// Con el modo bajo (por defecto) los énfasis de salto se sustituyen por versiones de baja amplitud; lanzamientos y balísticos sin impacto no cambian.
+var POT_BAJO_ = {
+  'vertical': ['CMJ 3 × 3 (aterrizaje estable, 60″) + box jump bajo 2 × 3 bajando con paso (15 contactos)', 'Jump squat ¼ @20–30 % 3 × 3 (9 contactos) + trap bar jump 2 × 3 sin rebote', 'Contraste: ¼ de sentadilla 3 × 2 @80 % → 2 CMJ (3 bloques, 6 contactos) + TEST CMJ: mejor de 3'],
+  'lateral y glúteo medio': ['Skater con pausa 2″ al caer 2 × 3+3 (12 contactos) + monster walk 2 × 10 m', 'Skater con pausa 3 × 3+3 (18 contactos)', 'Monster walk con banda 2 × 10 m → skater con pausa 2 × 3+3'],
+  'tendón pie-rodilla': ['Pogo suave 2 × 10 (20 contactos) + isométrico de gemelo a una pierna 3 × 30″', 'Pogo suave 2 × 10 + saltos de tobillo 1 × 10 (30 contactos máx.; si la rodilla avisa, solo 20)', 'Pogo 2 × 10 + TEST RSI: 10 pogos si hay app'],
+  'unilateral de pierna': ['Step-down lateral 3″ 3 × 5+5 + salto unipodal a cajón bajo 2 × 2+2 (8 contactos)', 'Salto unipodal a cajón bajo 3 × 2+2 (12 contactos), aterrizaje en la misma pierna', 'Hop unipodal horizontal corto 2 × 2+2 + TEST: mejor hop por pierna (cm)']
+};
+function plioBajo_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return !/^NO$/i.test(String(c.plio_bajo || 'Sí').trim()); }
+function plioMax_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return dsNum_(c.plio_contactos_max, 20) || 20; }
 var POT_FASE_ = ['S1 aprendizaje (baja intensidad, técnica de aterrizaje y de lanzamiento)', 'S2 más intención / carga', 'S3 complejos de contraste + test'];
 function potCiclo_(ini) { return Math.max(0, Math.floor(Math.round((Date.parse(ini || hoyIso_()) - Date.parse('2026-12-07')) / 6048e5) / 3)); }
 function potEnfasis_(ini) { var c = potCiclo_(ini); return { pri: POT_PRI_[c % 2], sec: POT_SEC_[c % POT_SEC_.length], ciclo: c + 1 }; }
 /** Semana k (0–2) del ciclo que empezó el lunes ini. */
 function potSemana_(k, ini, sinOp) {
-  var X = potEnfasis_(ini), op = '';
+  var X = potEnfasis_(ini), op = '', bajo = sinOp ? true : plioBajo_(), mx = sinOp ? 20 : plioMax_();
   if (!sinOp) try {   // modo operación: solo si hay op_fecha_* (los saltos al % de la vuelta de la pliometría)
     if (opFechas_()) { var F = plioFase_(sumarDias(ini || hoyIso_(), 7 * k + 3)); if (F.pct < 1) op = '\nModo operación (' + F.txt + '): saltos al ' + Math.round(F.pct * 100) + ' % (' + (F.pct ? 'haz solo ese % de los contactos' : 'sin saltos') + '); lanzamientos y balísticos sin impacto sí, si la clínica permite el esfuerzo.'; }
   } catch (e) {}
   return 'Énfasis del ciclo ' + X.ciclo + ': ' + X.pri.n + ' + ' + X.sec.n + ' · ' + POT_FASE_[k] + '\n' +
     'Calentamiento: 3′ de saltos suaves y lanzamientos ligeros (no cuentan).\n' +
-    'A) ' + X.pri.s[k] + ' · recuperación completa (60–90″)\nB) ' + X.sec.s[k] + ' · recuperación completa\n' +
-    'Dosis: contactos 40–80 y lanzamientos 15–30 por sesión, 10–15′. Corta si baja la altura o la distancia (calidad > volumen).' + op;
+    'A) ' + (bajo && POT_BAJO_[X.pri.n] ? POT_BAJO_[X.pri.n][k] : X.pri.s[k]) + ' · recuperación completa (60–90″)\nB) ' + (bajo && POT_BAJO_[X.sec.n] ? POT_BAJO_[X.sec.n][k] : X.sec.s[k]) + ' · recuperación completa\n' +
+    (bajo ? 'Pliometría al mínimo (proteger la rodilla): máx. ' + mx + ' contactos por sesión, solo baja amplitud; nada de depth jumps, bounds continuos ni split jumps. Los lanzamientos no cuentan. Rodilla >3/10 corta y la siguiente sesión va sin saltos.' : 'Dosis: contactos 40–80 y lanzamientos 15–30 por sesión, 10–15′.') + ' Corta si baja la altura o la distancia (calidad > volumen).' + op;
 }
 var CS_POT_ = { id: 'S-POT', n: 'Potencia', fam: 'potencia', c: 'W07', min: 13, op: ['impacto_carrera', 'ejercicio_intenso'], inicio: true, var: 'intención y carga (una variable por semana: S1 técnica → S2 carga/intención → S3 contraste)',
   kpi: 'CMJ (cm o app) · salto horizontal (cm) · lanzamiento rotacional (m) · RSI de pogo si se puede (test en la S3)',

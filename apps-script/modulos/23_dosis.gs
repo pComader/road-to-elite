@@ -73,7 +73,7 @@ var DOSIS_BASE_ = [
     intens: '2 exposiciones de snatch ≥70 % (Fabrik suele traer 3) + balance >85 % cuando toque.', fab: 'Sí si el haltero de Fabrik llega a ≥70 %.', fuente: 'BIBLIA §4.2; DN-27-08/15/17.' },
   { id: 'S-PINO', tier: 'S', est: 'Pino', comp: 'Pino · HSW · pirueta', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 3, umb: 0, medida: 'presente', re: 'HANDSTAND|HSW|HS ?WALK|PIRUETA|PIROUETTE|FREESTANDING|FREE HSPU', enMetcon: 0.5, cods: 'W32|W33|W25|W26|W27|W28', acc: 'M56',
     intens: '2 exposiciones de 10–15′ en fresco (metros sin caída, piruetas, free HSPU, hold).', fab: 'Sí en un bloque de skill; dentro de un metcon cuenta a medias.', fuente: 'BIBLIA §4.4.' },
-  { id: 'S-DUWB', tier: 'S', est: 'DU + WB/thruster', comp: 'DU + WB/thruster', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 3, umb: 0, medida: 'duwb', cods: 'C01|T01|T02|T03|M64', acc: 'M35|M32',
+  { id: 'S-DUWB', tier: 'S', est: 'DU · WB · thruster · burpee', comp: 'Combinación DU · WB · thruster · burpee (≥2 en el mismo bloque)', per: 'Semana', ud: 'exposición', min: 1, opt: 2, tope: 2, umb: 0, medida: 'duwb', cods: 'C01|T01|T02|T03|M64|M35', acc: 'M35|M32',
     intens: '3–4 × (20 WB + 40 DU) / 1′ o escalera de thrusters + DU; una variable sube cada vez.', fab: 'Sí si un metcon trae DU y WB o thrusters.', fuente: 'BIBLIA §4.5.' },
   { id: 'S-SANDBAG', tier: 'S', est: 'Sandbag', comp: 'Sandbag', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 3, umb: 0, medida: 'presente', re: 'SANDBAG|SAND BAG|SLAM ?BALL', enMetcon: 1, cods: 'M57', acc: 'M64',
     intens: 'Carga al hombro con control, alternando hombros (no al fallo; lumbar por respuesta a 24–48 h).', fab: 'Sí si Fabrik trae sandbag o slamball.', fuente: 'BIBLIA §4.6.' },
@@ -178,7 +178,7 @@ function dsSeries_(lineas, re) {
 var DS_RE_ = {
   hspu: /HSPU|HANDSTAND PUSH/, hspuEstr: /STRICT|ESTRICT|DEFICIT|DÉFICIT|NEGATIV|TEMPO/, kip: /KIPPING|KIP\b/,
   rmu: /RING MUSCLE|\bRMU\b|RING\/BAR MUSCLE|MUSCLE[- ]?UPS? \(RING|TRANSICI|TRANSITION/, rmuComp: /WEIGHTED (STRICT )?PULL|STRICT PULL[- ]?UP|RING DIPS?|FALSE GRIP|DOMINADAS? LASTRAD|FONDOS?.*ANILLAS/,
-  z2: /ZONA 2|ZONE 2|\bZ2\b|AEROBIC|CONVERSACIONAL/, erg: /SKI|ROW|BIKE|ERG|REMO|ASS/, du: /DOUBLE UNDER|\bDUS?\b/, wb: /WALL ?BALL|THRUSTER/
+  z2: /ZONA 2|ZONE 2|\bZ2\b|AEROBIC|CONVERSACIONAL/, erg: /SKI|ROW|BIKE|ERG|REMO|ASS/, du: /DOUBLE UNDER|\bDUS?\b/, wb: /WALL ?BALL|THRUSTER/, wbx: /WALL ?BALL/, thr: /THRUSTER/, bur: /BURPEE/
 };
 /** Valor que aporta UNA fila del plan a un componente: { v (en la unidad del componente), conf, nota }. */
 function dsValorFila_(D, r) {
@@ -242,7 +242,8 @@ function dsValorFila_(D, r) {
       return out(L.some(function (l) { return /BACK EXTENSION|HIP EXTENSION|REVERSE HYPER|GOOD ?MORNING|PALLOF|DEAD BUG|SIDE PLANK|PLANCHA LATERAL|SUITCASE|BIRD DOG|AB WHEEL|ROLLOUT/.test(l); }) ? 1 : 0, 'trabajo de columna dedicado en un bloque de Fabrik');
     case 'duwb':
       if (!fab) return out(tiene ? 1 : 0);
-      return out(DS_RE_.du.test(txt) && DS_RE_.wb.test(txt) && fat ? 1 : 0, 'metcon con DU y WB/thruster');
+      var n4 = [DS_RE_.du, DS_RE_.wbx, DS_RE_.thr, DS_RE_.bur].filter(function (re) { return re.test(txt); }).length;   // v0.49.8 · combinación DU · WB · thruster · burpee
+      return out(fat && n4 >= 2 ? 1 : 0, 'metcon con ' + n4 + ' de 4 (DU, WB, thruster, burpee)');
     default:   // presente
       if (!fab) return out(tiene || new RegExp(D.re || '^$').test(txt) && D.tier === 'A' ? 1 : 0);
       var ok = L.some(function (l) { return new RegExp(D.re).test(l); });
@@ -479,9 +480,9 @@ var CICLOS_S_ = [
   { id: 'S-PINO', n: 'Pino · HSW', fam: 'invertido', c: 'W32|W33', min: 12, op: ['inversiones'], var: 'metros sin caída', kpi: '40 m de HSW en tramos de 10 m (≤1′ cada uno) · aciertos de pirueta por lado',
     s: ['HSW 6 × 10 m + hold libre 3 × 30″ · fresco.', 'HSW 5 × 15 m + pirueta 3 + 3 por lado.', 'Test propio: 40 m en tramos de 10 m (≤1′ cada uno) + piruetas (KPI).'],
     ciencia: 'Técnica: alternar semanas de más metros y más skill (BIBLIA §4.4). Fisiología: control escapular y equilibrio en fresco.' },
-  { id: 'S-DUWB', n: 'DU + WB', fam: 'metabolico', c: 'C01|M64', min: 10, op: ['ejercicio_intenso', 'impacto_carrera'], var: 'DU por tanda con la misma calidad', kpi: 'En WOD: 100 DU + 30 WB (o 15 thrusters a 42,5 kg) sin romper (2027) · 120 DU (o 30 triples / 30 doble crossover) + 50 WB (o 30 thrusters a 42,5 / 12 a 60 kg) (2028)',
-    s: ['3 × (60 DU + 20 WB) / 1′ · RPE 7, tandas fijas.', '3 × (80 DU + 25 WB) / 1′ · misma calidad (o 12 thrusters a 42,5 kg en vez de los WB).', 'KPI: 3 rondas de 100 DU + 30 WB (o 15 thrusters a 42,5 kg) por tiempo; anota tandas rotas de DU y de WB (sustituye a una exposición).'],
-    ciencia: 'Fisiología: interferencia de antebrazos y aire; una sola variable sube cada vez (BIBLIA §4.5).' },
+  { id: 'S-DUWB', n: 'DU · WB · thruster · burpee', fam: 'metabolico', c: 'C01|M64', min: 12, op: ['ejercicio_intenso', 'impacto_carrera'], var: 'reps por tanda sin romper con la misma calidad', kpi: 'En WOD: 100 DU + 30 WB + 15 thrusters 42,5 kg + 15 burpees over bar sin romper tandas (2027) · 120 DU + 50 WB + 30 thrusters 42,5 + 20 burpees (2028)',
+    s: ['4 × (30 DU + 12 WB + 6 burpees over bar) / 1′ · RPE 7, tandas fijas y transiciones rápidas.', '4 × (40 DU + 8 thrusters 42,5 kg + 8 burpees over bar) / 1′ · misma calidad, sin romper las tandas.', 'KPI: 3 rondas por tiempo de 50 DU + 15 WB + 10 thrusters 42,5 kg + 10 burpees over bar; anota tandas rotas de cada movimiento.'],
+    ciencia: 'Fisiología: la combinación de los 4 (Pablo 10/12: «rompedores») junta salto, empuje de pierna-hombro y suelo: aire, antebrazo y gemelo a la vez. Una sola variable sube cada vez. Rodilla: DU suaves y aterrizaje blando; dolor >3/10 corta.' },
   { id: 'S-SANDBAG', n: 'Sandbag', fam: 'metabolico', c: 'M57', min: 10, op: ['ejercicio_intenso'], var: 'reps touch and go con control', kpi: 'En WOD: 10 sandbag al hombro touch and go con 70 kg (2027) · con 90 kg (2028); lumbar a 24–48 h ≤3/10',
     s: ['Sandbag al hombro 5 × 3 alternando hombros, carga que permita colocar con control (≈60–70 kg) · 90″.', 'EMOM 8′: 4 sandbag al hombro touch and go (70 kg) · alternando hombros.', 'KPI: 10 cal bike + 10 sandbag al hombro touch and go con 70 kg, sin dejar el saco quieto en el suelo.'],
     ciencia: 'Biología: lumbar por respuesta a 24–48 h; no juntar con DL o trineo pesados en 48 h (BIBLIA §4.3).' },

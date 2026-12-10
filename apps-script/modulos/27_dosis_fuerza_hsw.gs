@@ -120,6 +120,8 @@ function dsxCargaFila_(r, L0, liftCtx) {
     var kg = t.match(/\(?(\d{2,3}(?:[.,]5)?)\s*\/\s*\d{2,3}(?:[.,]5)?\s*(KG)?\)/); if (kg && rm && (kg[2] || +kg[1] >= 40)) return Math.round(dsxNum_(kg[1]) / rm * 100);
     var rpe = t.match(/RPE\s*(\d+(?:[.,]5)?)/); if (rpe) { var v = dsxNum_(rpe[1]); return v >= 9 ? 88 : v >= 8 ? 82 : v >= 7 ? 76 : 70; }
     var rir = t.match(/RIR\s*(\d)/); if (rir) return +rir[1] <= 1 ? 85 : +rir[1] === 2 ? 80 : 75;
+    if (/PESO (DEL )?BACK SQUAT/.test(t)) return 90;   // v0.49.8 · «1 FRONT SQUAT (PESO BACK SQUAT)»: el FS con el kilo del BS ≈ 90 % del FS
+    if (/\bHEAVY\b|\bPESAD[OA]S?\b|\bHEAVIEST\b/.test(t)) return 80;   // v0.49.8 · «5 HEAVY DEADLIFT» (Gabi) sin % = pesado (≈80 %)
     return null;
   };
   dsxSecciones_(L).forEach(function (s) {
@@ -139,7 +141,7 @@ function dsxCargaFila_(r, L0, liftCtx) {
         else if (/\bMAX\b/.test(body)) reps = 5 * s.mult;
         var p = pctDe(pz) || pctDe(t); var e = { reps: reps, pct: p, est: s.est || /\bMAX\b/.test(body) }; out.push(e); if (p == null) pend.push(e);
       });
-      if (!propia && /%/.test(t)) { var p2 = pctDe(t); if (p2 != null && pend.length) { pend.forEach(function (e) { e.pct = p2; }); pend = []; } }
+      if (!propia && /%|PESO (DEL )?BACK SQUAT/.test(t)) { var p2 = pctDe(t); if (p2 != null && pend.length) { pend.forEach(function (e) { e.pct = p2; }); pend = []; } }
     });
   });
   return out;

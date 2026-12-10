@@ -249,7 +249,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
         pW = v('S-POT', { ID: 'p3', FECHA: '2026-12-09', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'TÉCNICA', 'CÓDIGOS': 'W07', 'TÍTULO': 'Pliometría', MIN: 12, CONTENIDO: '4×5 box jump' }), pR = v('S-POT', { ID: 'p4', FECHA: '2026-12-09', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'Z6–Z8', 'CÓDIGOS': 'R01', 'TÍTULO': 'P3', MIN: 20, CONTENIDO: 'sprint' });
       chk(pF.v === 1 && pM.v === 0 && pW.v === 1 && pR.v === 0 && J("DOSIS_BASE_.filter(function (d) { return d.est === 'Pliometría' || d.id === 'S-PLIO'; }).length") === 0, 'v0.49: saltos y lanzamientos (Fabrik fuera de metcon y bloques W07) cuentan a S-POT; los del metcon y el Z6–Z8 no; sin estímulo de pliometría aparte', JSON.stringify([pF, pM, pW, pR]));
       const cp = J("(function () { var x = CS_POR_['S-POT']; return { fam: x.fam, ini: !!x.inicio, c: x.c, n: x.s.length, kpi: x.kpi, a: csContenido_(x, 0, 3, '2026-12-07'), b: csContenido_(x, 0, 3, '2026-12-28'), c3: csContenido_(x, 2, 3, '2026-12-07'), c0: csContenido_(x, 0, 3, '2027-01-18') }; })()");
-      chk(cp.fam === 'potencia' && cp.ini && cp.n === 3 && /CMJ/.test(cp.kpi) && /vertical/.test(cp.a) && /aprendizaje/.test(cp.a) && /rotacional/.test(cp.b) && /Contraste/.test(cp.c3) && /TEST/.test(cp.c3) && /contactos 40–80/.test(cp.a) && cp.a.split('\n')[2] !== cp.c0.split('\n')[2] && /vertical/.test(cp.c0),
+      chk(cp.fam === 'potencia' && cp.ini && cp.n === 3 && /CMJ/.test(cp.kpi) && /vertical/.test(cp.a) && /aprendizaje/.test(cp.a) && /rotacional/.test(cp.b) && /Contraste/.test(cp.c3) && /TEST/.test(cp.c3) && /máx\. 20 contactos/.test(cp.a) && cp.a.split("\n")[2] !== cp.c0.split("\n")[2] && /vertical/.test(cp.c0),
         'v0.49: ciclo S de potencia (3 semanas: aprendizaje → intención → contraste + test) con rotación de énfasis por ciclo', JSON.stringify([cp.a.split('\n')[2], cp.b.split('\n')[2], cp.c0.split('\n')[2]]));
       const AI = J("(function () { var o = { FECHA: '2026-12-08', TURNO: 'PM', ORDEN: 70 }, E = { plan: [{ FECHA: '2026-12-08', TURNO: 'PM', ORDEN: 30, ESTADO: 'PROGRAMADO' }, { FECHA: '2026-12-08', TURNO: 'PM', ORDEN: 50, ESTADO: 'PROGRAMADO' }], nuevos: [o] }; csAlInicio_(E, o); return o.ORDEN; })()");
       chk(AI < 30, 'v0.49: potencia al inicio de la sesión (antes que todo lo de ese día y turno)', AI);
@@ -507,6 +507,8 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(r.ids === 'bde' && r.q === 2, 'v0.49.6: en fase suave fuera fatiga/interferencia y Z6–Z8 añadidos; se quedan técnica, Z2 y la progresión dirigida', JSON.stringify(r));
       const z = vm.runInContext("[faseZ68Ok_({ nombre: 'TRANSFORMACIÓN', semana: 2, modo: 'suave' }), faseZ68Ok_({ nombre: 'TRANSFORMACIÓN', semana: 4, modo: 'suave' }), faseZ68Ok_({ nombre: 'REALIZACIÓN', semana: 1, modo: 'suave' })].join()", ctx);
       chk(z === 'true,false,false', 'v0.49.7: Z6–Z8 se mantienen en transformación S1–S3 (no en S4 ni en realización)', z);
+      const pesos = vm.runInContext("[csPeso_('S-C2B'), csPeso_('S-OHSCG'), csPeso_('S-XX')].join()", ctx);
+      chk(pesos === '1.6,1.3,1', 'v0.49.8: peso por preocupación de Pablo en la prioridad de los ciclos S', pesos);
     } catch (e) { fallo('v0.49.6 · fase Fabrik lanzó: ' + e.message); }
   }
   // 4f. v0.49.2 · Low back SS (Pablo 09/12)

@@ -13,7 +13,13 @@
  * Nunca toca Fabrik ni filas con candado. El Motor Z2 no se recorta.
  */
 var FASE_MODO_DEF_ = { ACUMULACION: 'duro', TRANSFORMACION: 'suave', REALIZACION: 'suave' };
-var CS_SATURA_ = { 'S-DUWB': 1, 'S-SANDBAG': 1, 'S-C2B': 1, 'S-PISTOL': 1, 'S-HSWFAT': 1, 'S-DL': 1, 'S-POT': 1, 'S-JERK': 1, 'S-SNATCH': 1 };
+var CS_SATURA_ = { 'S-DUWB': 1, 'S-SANDBAG': 1, 'S-C2B': 1, 'S-PISTOL': 1, 'S-HSWFAT': 1, 'S-DL': 1, 'S-JERK': 1, 'S-SNATCH': 1 };   // v0.49.8: S-POT fuera (pliometría al mínimo, en fresco)
+// v0.49.8 · Pablo 10/12: «elige los estímulos en función de SS o S y de cuánto hayamos hablado de ellos y cuánto sabes que me preocupan».
+// Peso por preocupación (APP · CONFIG › ciclos_s_peso, p. ej. «S-C2B:1.6,S-DUWB:1.5»): multiplica la prioridad de dsPrioridad_.
+var CS_PESO_DEF_ = { 'S-C2B': 1.6, 'S-DUWB': 1.5, 'S-POT': 1.4, 'S-OHSCG': 1.3, 'S-PISTOL': 1.2, 'S-PINO': 1.2, 'S-JERK': 1.1, 'S-SNATCH': 1.1, 'S-CUERDA': 1, 'S-HSWFAT': 1, 'S-DL': 1, 'S-SANDBAG': 0.9 };
+function csPeso_(id) { var c = {}; try { c = leerConfig_(); } catch (e) {} var m = {}; String(c.ciclos_s_peso || '').split(',').forEach(function (x) { var p = x.split(':'); if (p.length === 2 && +p[1] > 0) m[p[0].trim()] = +p[1]; }); return m[id] || CS_PESO_DEF_[id] || 1; }
+/** ¿Hay una progresión dirigida de tirón (BMU M48 / T2B M62) activa esa semana? → los ciclos S de tirón bajan (no saturar). */
+function csTironDirigido_(lunes) { try { return progLeer_().some(function (r) { return norm(r.ESTADO) === 'ACTIVA' && /^(M48|M62)$/.test(String(r['CÓDIGO'] || '').trim()) && progSemana_(r, lunes); }); } catch (e) { return false; } }
 var CS_SUAVE_ = { 'S-PINO': 1, 'S-OHSCG': 1, 'S-CUERDA': 1 };
 function faseFabrik_(lunes) {
   var cache = null, k = 'fasefab_' + lunes; try { cache = CacheService.getScriptCache(); var v = cache.get(k); if (v) return JSON.parse(v); } catch (e) {}
@@ -43,7 +49,9 @@ dsPrioridad_ = function (D, lunes, plan, reg, vig, cfg, cobSem) {
     var F = faseFabrik_(lunes), f = 1;
     if (F.modo === 'suave') f = CS_SATURA_[D.id] ? 0.4 : CS_SUAVE_[D.id] ? 1.4 : 1;
     else if (F.modo === 'duro') f = CS_SATURA_[D.id] ? 1.5 : 1;
-    if (f !== 1 && r && typeof r.p === 'number') { r.p = Math.round(r.p * f * 100) / 100; r.fase = F.modo + ' ×' + f; }
+    var w = csPeso_(D.id), tir = (CS_POR_[D.id] || {}).fam === 'tiron' && csTironDirigido_(lunes) ? 0.5 : 1;
+    f = f * w * tir;
+    if (f !== 1 && r && typeof r.p === 'number') { r.p = Math.round(r.p * f * 100) / 100; r.fase = F.modo + ' · peso ' + w + (tir < 1 ? ' · tirón dirigido ×0,5' : '') + ' → ×' + Math.round(f * 100) / 100; }
   } catch (e) {}
   return r;
 };

@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.49.7',
+  VERSION: '0.49.8',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -13278,7 +13278,7 @@ var DOSIS_BASE_ = [
     intens: '2 exposiciones de snatch ≥70 % (Fabrik suele traer 3) + balance >85 % cuando toque.', fab: 'Sí si el haltero de Fabrik llega a ≥70 %.', fuente: 'BIBLIA §4.2; DN-27-08/15/17.' },
   { id: 'S-PINO', tier: 'S', est: 'Pino', comp: 'Pino · HSW · pirueta', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 3, umb: 0, medida: 'presente', re: 'HANDSTAND|HSW|HS ?WALK|PIRUETA|PIROUETTE|FREESTANDING|FREE HSPU', enMetcon: 0.5, cods: 'W32|W33|W25|W26|W27|W28', acc: 'M56',
     intens: '2 exposiciones de 10–15′ en fresco (metros sin caída, piruetas, free HSPU, hold).', fab: 'Sí en un bloque de skill; dentro de un metcon cuenta a medias.', fuente: 'BIBLIA §4.4.' },
-  { id: 'S-DUWB', tier: 'S', est: 'DU + WB/thruster', comp: 'DU + WB/thruster', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 3, umb: 0, medida: 'duwb', cods: 'C01|T01|T02|T03|M64', acc: 'M35|M32',
+  { id: 'S-DUWB', tier: 'S', est: 'DU · WB · thruster · burpee', comp: 'Combinación DU · WB · thruster · burpee (≥2 en el mismo bloque)', per: 'Semana', ud: 'exposición', min: 1, opt: 2, tope: 2, umb: 0, medida: 'duwb', cods: 'C01|T01|T02|T03|M64|M35', acc: 'M35|M32',
     intens: '3–4 × (20 WB + 40 DU) / 1′ o escalera de thrusters + DU; una variable sube cada vez.', fab: 'Sí si un metcon trae DU y WB o thrusters.', fuente: 'BIBLIA §4.5.' },
   { id: 'S-SANDBAG', tier: 'S', est: 'Sandbag', comp: 'Sandbag', per: 'Mes', ud: 'exposición', min: 2, opt: 2, tope: 3, umb: 0, medida: 'presente', re: 'SANDBAG|SAND BAG|SLAM ?BALL', enMetcon: 1, cods: 'M57', acc: 'M64',
     intens: 'Carga al hombro con control, alternando hombros (no al fallo; lumbar por respuesta a 24–48 h).', fab: 'Sí si Fabrik trae sandbag o slamball.', fuente: 'BIBLIA §4.6.' },
@@ -13383,7 +13383,7 @@ function dsSeries_(lineas, re) {
 var DS_RE_ = {
   hspu: /HSPU|HANDSTAND PUSH/, hspuEstr: /STRICT|ESTRICT|DEFICIT|DÉFICIT|NEGATIV|TEMPO/, kip: /KIPPING|KIP\b/,
   rmu: /RING MUSCLE|\bRMU\b|RING\/BAR MUSCLE|MUSCLE[- ]?UPS? \(RING|TRANSICI|TRANSITION/, rmuComp: /WEIGHTED (STRICT )?PULL|STRICT PULL[- ]?UP|RING DIPS?|FALSE GRIP|DOMINADAS? LASTRAD|FONDOS?.*ANILLAS/,
-  z2: /ZONA 2|ZONE 2|\bZ2\b|AEROBIC|CONVERSACIONAL/, erg: /SKI|ROW|BIKE|ERG|REMO|ASS/, du: /DOUBLE UNDER|\bDUS?\b/, wb: /WALL ?BALL|THRUSTER/
+  z2: /ZONA 2|ZONE 2|\bZ2\b|AEROBIC|CONVERSACIONAL/, erg: /SKI|ROW|BIKE|ERG|REMO|ASS/, du: /DOUBLE UNDER|\bDUS?\b/, wb: /WALL ?BALL|THRUSTER/, wbx: /WALL ?BALL/, thr: /THRUSTER/, bur: /BURPEE/
 };
 /** Valor que aporta UNA fila del plan a un componente: { v (en la unidad del componente), conf, nota }. */
 function dsValorFila_(D, r) {
@@ -13447,7 +13447,8 @@ function dsValorFila_(D, r) {
       return out(L.some(function (l) { return /BACK EXTENSION|HIP EXTENSION|REVERSE HYPER|GOOD ?MORNING|PALLOF|DEAD BUG|SIDE PLANK|PLANCHA LATERAL|SUITCASE|BIRD DOG|AB WHEEL|ROLLOUT/.test(l); }) ? 1 : 0, 'trabajo de columna dedicado en un bloque de Fabrik');
     case 'duwb':
       if (!fab) return out(tiene ? 1 : 0);
-      return out(DS_RE_.du.test(txt) && DS_RE_.wb.test(txt) && fat ? 1 : 0, 'metcon con DU y WB/thruster');
+      var n4 = [DS_RE_.du, DS_RE_.wbx, DS_RE_.thr, DS_RE_.bur].filter(function (re) { return re.test(txt); }).length;   // v0.49.8 · combinación DU · WB · thruster · burpee
+      return out(fat && n4 >= 2 ? 1 : 0, 'metcon con ' + n4 + ' de 4 (DU, WB, thruster, burpee)');
     default:   // presente
       if (!fab) return out(tiene || new RegExp(D.re || '^$').test(txt) && D.tier === 'A' ? 1 : 0);
       var ok = L.some(function (l) { return new RegExp(D.re).test(l); });
@@ -13684,9 +13685,9 @@ var CICLOS_S_ = [
   { id: 'S-PINO', n: 'Pino · HSW', fam: 'invertido', c: 'W32|W33', min: 12, op: ['inversiones'], var: 'metros sin caída', kpi: '40 m de HSW en tramos de 10 m (≤1′ cada uno) · aciertos de pirueta por lado',
     s: ['HSW 6 × 10 m + hold libre 3 × 30″ · fresco.', 'HSW 5 × 15 m + pirueta 3 + 3 por lado.', 'Test propio: 40 m en tramos de 10 m (≤1′ cada uno) + piruetas (KPI).'],
     ciencia: 'Técnica: alternar semanas de más metros y más skill (BIBLIA §4.4). Fisiología: control escapular y equilibrio en fresco.' },
-  { id: 'S-DUWB', n: 'DU + WB', fam: 'metabolico', c: 'C01|M64', min: 10, op: ['ejercicio_intenso', 'impacto_carrera'], var: 'DU por tanda con la misma calidad', kpi: 'En WOD: 100 DU + 30 WB (o 15 thrusters a 42,5 kg) sin romper (2027) · 120 DU (o 30 triples / 30 doble crossover) + 50 WB (o 30 thrusters a 42,5 / 12 a 60 kg) (2028)',
-    s: ['3 × (60 DU + 20 WB) / 1′ · RPE 7, tandas fijas.', '3 × (80 DU + 25 WB) / 1′ · misma calidad (o 12 thrusters a 42,5 kg en vez de los WB).', 'KPI: 3 rondas de 100 DU + 30 WB (o 15 thrusters a 42,5 kg) por tiempo; anota tandas rotas de DU y de WB (sustituye a una exposición).'],
-    ciencia: 'Fisiología: interferencia de antebrazos y aire; una sola variable sube cada vez (BIBLIA §4.5).' },
+  { id: 'S-DUWB', n: 'DU · WB · thruster · burpee', fam: 'metabolico', c: 'C01|M64', min: 12, op: ['ejercicio_intenso', 'impacto_carrera'], var: 'reps por tanda sin romper con la misma calidad', kpi: 'En WOD: 100 DU + 30 WB + 15 thrusters 42,5 kg + 15 burpees over bar sin romper tandas (2027) · 120 DU + 50 WB + 30 thrusters 42,5 + 20 burpees (2028)',
+    s: ['4 × (30 DU + 12 WB + 6 burpees over bar) / 1′ · RPE 7, tandas fijas y transiciones rápidas.', '4 × (40 DU + 8 thrusters 42,5 kg + 8 burpees over bar) / 1′ · misma calidad, sin romper las tandas.', 'KPI: 3 rondas por tiempo de 50 DU + 15 WB + 10 thrusters 42,5 kg + 10 burpees over bar; anota tandas rotas de cada movimiento.'],
+    ciencia: 'Fisiología: la combinación de los 4 (Pablo 10/12: «rompedores») junta salto, empuje de pierna-hombro y suelo: aire, antebrazo y gemelo a la vez. Una sola variable sube cada vez. Rodilla: DU suaves y aterrizaje blando; dolor >3/10 corta.' },
   { id: 'S-SANDBAG', n: 'Sandbag', fam: 'metabolico', c: 'M57', min: 10, op: ['ejercicio_intenso'], var: 'reps touch and go con control', kpi: 'En WOD: 10 sandbag al hombro touch and go con 70 kg (2027) · con 90 kg (2028); lumbar a 24–48 h ≤3/10',
     s: ['Sandbag al hombro 5 × 3 alternando hombros, carga que permita colocar con control (≈60–70 kg) · 90″.', 'EMOM 8′: 4 sandbag al hombro touch and go (70 kg) · alternando hombros.', 'KPI: 10 cal bike + 10 sandbag al hombro touch and go con 70 kg, sin dejar el saco quieto en el suelo.'],
     ciencia: 'Biología: lumbar por respuesta a 24–48 h; no juntar con DL o trineo pesados en 48 h (BIBLIA §4.3).' },
@@ -14661,6 +14662,8 @@ function dsxCargaFila_(r, L0, liftCtx) {
     var kg = t.match(/\(?(\d{2,3}(?:[.,]5)?)\s*\/\s*\d{2,3}(?:[.,]5)?\s*(KG)?\)/); if (kg && rm && (kg[2] || +kg[1] >= 40)) return Math.round(dsxNum_(kg[1]) / rm * 100);
     var rpe = t.match(/RPE\s*(\d+(?:[.,]5)?)/); if (rpe) { var v = dsxNum_(rpe[1]); return v >= 9 ? 88 : v >= 8 ? 82 : v >= 7 ? 76 : 70; }
     var rir = t.match(/RIR\s*(\d)/); if (rir) return +rir[1] <= 1 ? 85 : +rir[1] === 2 ? 80 : 75;
+    if (/PESO (DEL )?BACK SQUAT/.test(t)) return 90;   // v0.49.8 · «1 FRONT SQUAT (PESO BACK SQUAT)»: el FS con el kilo del BS ≈ 90 % del FS
+    if (/\bHEAVY\b|\bPESAD[OA]S?\b|\bHEAVIEST\b/.test(t)) return 80;   // v0.49.8 · «5 HEAVY DEADLIFT» (Gabi) sin % = pesado (≈80 %)
     return null;
   };
   dsxSecciones_(L).forEach(function (s) {
@@ -14680,7 +14683,7 @@ function dsxCargaFila_(r, L0, liftCtx) {
         else if (/\bMAX\b/.test(body)) reps = 5 * s.mult;
         var p = pctDe(pz) || pctDe(t); var e = { reps: reps, pct: p, est: s.est || /\bMAX\b/.test(body) }; out.push(e); if (p == null) pend.push(e);
       });
-      if (!propia && /%/.test(t)) { var p2 = pctDe(t); if (p2 != null && pend.length) { pend.forEach(function (e) { e.pct = p2; }); pend = []; } }
+      if (!propia && /%|PESO (DEL )?BACK SQUAT/.test(t)) { var p2 = pctDe(t); if (p2 != null && pend.length) { pend.forEach(function (e) { e.pct = p2; }); pend = []; } }
     });
   });
   return out;
@@ -16877,19 +16880,29 @@ var POT_SEC_ = [
   { n: 'unilateral de pierna', s: ['Salto unipodal a cajón bajo 3 × 3+3 (aterriza en la misma pierna)', 'Split jumps 3 × 4+4', 'Hop unipodal horizontal 3 × 3+3 + TEST: mejor hop por pierna (cm)'] },
   { n: 'core', s: ['Slam 3 × 6 + lanzamiento por encima de la cabeza hacia atrás 3 × 4', 'Lanzamiento frontal desde rodillas 3 × 5 + slam rotacional 3 × 4 por lado', 'Contraste: pallof press pesado 2 × 8 → lanzamiento rotacional 3 × 3 por lado']}
 ];
+// v0.49.8 · Pablo 10/12: pliometría reabierta pero «muuuuy poco» (proteger la rodilla). APP · CONFIG › plio_contactos_max (20 por sesión).
+// Con el modo bajo (por defecto) los énfasis de salto se sustituyen por versiones de baja amplitud; lanzamientos y balísticos sin impacto no cambian.
+var POT_BAJO_ = {
+  'vertical': ['CMJ 3 × 3 (aterrizaje estable, 60″) + box jump bajo 2 × 3 bajando con paso (15 contactos)', 'Jump squat ¼ @20–30 % 3 × 3 (9 contactos) + trap bar jump 2 × 3 sin rebote', 'Contraste: ¼ de sentadilla 3 × 2 @80 % → 2 CMJ (3 bloques, 6 contactos) + TEST CMJ: mejor de 3'],
+  'lateral y glúteo medio': ['Skater con pausa 2″ al caer 2 × 3+3 (12 contactos) + monster walk 2 × 10 m', 'Skater con pausa 3 × 3+3 (18 contactos)', 'Monster walk con banda 2 × 10 m → skater con pausa 2 × 3+3'],
+  'tendón pie-rodilla': ['Pogo suave 2 × 10 (20 contactos) + isométrico de gemelo a una pierna 3 × 30″', 'Pogo suave 2 × 10 + saltos de tobillo 1 × 10 (30 contactos máx.; si la rodilla avisa, solo 20)', 'Pogo 2 × 10 + TEST RSI: 10 pogos si hay app'],
+  'unilateral de pierna': ['Step-down lateral 3″ 3 × 5+5 + salto unipodal a cajón bajo 2 × 2+2 (8 contactos)', 'Salto unipodal a cajón bajo 3 × 2+2 (12 contactos), aterrizaje en la misma pierna', 'Hop unipodal horizontal corto 2 × 2+2 + TEST: mejor hop por pierna (cm)']
+};
+function plioBajo_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return !/^NO$/i.test(String(c.plio_bajo || 'Sí').trim()); }
+function plioMax_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return dsNum_(c.plio_contactos_max, 20) || 20; }
 var POT_FASE_ = ['S1 aprendizaje (baja intensidad, técnica de aterrizaje y de lanzamiento)', 'S2 más intención / carga', 'S3 complejos de contraste + test'];
 function potCiclo_(ini) { return Math.max(0, Math.floor(Math.round((Date.parse(ini || hoyIso_()) - Date.parse('2026-12-07')) / 6048e5) / 3)); }
 function potEnfasis_(ini) { var c = potCiclo_(ini); return { pri: POT_PRI_[c % 2], sec: POT_SEC_[c % POT_SEC_.length], ciclo: c + 1 }; }
 /** Semana k (0–2) del ciclo que empezó el lunes ini. */
 function potSemana_(k, ini, sinOp) {
-  var X = potEnfasis_(ini), op = '';
+  var X = potEnfasis_(ini), op = '', bajo = sinOp ? true : plioBajo_(), mx = sinOp ? 20 : plioMax_();
   if (!sinOp) try {   // modo operación: solo si hay op_fecha_* (los saltos al % de la vuelta de la pliometría)
     if (opFechas_()) { var F = plioFase_(sumarDias(ini || hoyIso_(), 7 * k + 3)); if (F.pct < 1) op = '\nModo operación (' + F.txt + '): saltos al ' + Math.round(F.pct * 100) + ' % (' + (F.pct ? 'haz solo ese % de los contactos' : 'sin saltos') + '); lanzamientos y balísticos sin impacto sí, si la clínica permite el esfuerzo.'; }
   } catch (e) {}
   return 'Énfasis del ciclo ' + X.ciclo + ': ' + X.pri.n + ' + ' + X.sec.n + ' · ' + POT_FASE_[k] + '\n' +
     'Calentamiento: 3′ de saltos suaves y lanzamientos ligeros (no cuentan).\n' +
-    'A) ' + X.pri.s[k] + ' · recuperación completa (60–90″)\nB) ' + X.sec.s[k] + ' · recuperación completa\n' +
-    'Dosis: contactos 40–80 y lanzamientos 15–30 por sesión, 10–15′. Corta si baja la altura o la distancia (calidad > volumen).' + op;
+    'A) ' + (bajo && POT_BAJO_[X.pri.n] ? POT_BAJO_[X.pri.n][k] : X.pri.s[k]) + ' · recuperación completa (60–90″)\nB) ' + (bajo && POT_BAJO_[X.sec.n] ? POT_BAJO_[X.sec.n][k] : X.sec.s[k]) + ' · recuperación completa\n' +
+    (bajo ? 'Pliometría al mínimo (proteger la rodilla): máx. ' + mx + ' contactos por sesión, solo baja amplitud; nada de depth jumps, bounds continuos ni split jumps. Los lanzamientos no cuentan. Rodilla >3/10 corta y la siguiente sesión va sin saltos.' : 'Dosis: contactos 40–80 y lanzamientos 15–30 por sesión, 10–15′.') + ' Corta si baja la altura o la distancia (calidad > volumen).' + op;
 }
 var CS_POT_ = { id: 'S-POT', n: 'Potencia', fam: 'potencia', c: 'W07', min: 13, op: ['impacto_carrera', 'ejercicio_intenso'], inicio: true, var: 'intención y carga (una variable por semana: S1 técnica → S2 carga/intención → S3 contraste)',
   kpi: 'CMJ (cm o app) · salto horizontal (cm) · lanzamiento rotacional (m) · RSI de pogo si se puede (test en la S3)',
@@ -17409,7 +17422,13 @@ infRellenar_ = function (E, out) { var r = infRellenarV0495_(E, out); try { prog
  * Nunca toca Fabrik ni filas con candado. El Motor Z2 no se recorta.
  */
 var FASE_MODO_DEF_ = { ACUMULACION: 'duro', TRANSFORMACION: 'suave', REALIZACION: 'suave' };
-var CS_SATURA_ = { 'S-DUWB': 1, 'S-SANDBAG': 1, 'S-C2B': 1, 'S-PISTOL': 1, 'S-HSWFAT': 1, 'S-DL': 1, 'S-POT': 1, 'S-JERK': 1, 'S-SNATCH': 1 };
+var CS_SATURA_ = { 'S-DUWB': 1, 'S-SANDBAG': 1, 'S-C2B': 1, 'S-PISTOL': 1, 'S-HSWFAT': 1, 'S-DL': 1, 'S-JERK': 1, 'S-SNATCH': 1 };   // v0.49.8: S-POT fuera (pliometría al mínimo, en fresco)
+// v0.49.8 · Pablo 10/12: «elige los estímulos en función de SS o S y de cuánto hayamos hablado de ellos y cuánto sabes que me preocupan».
+// Peso por preocupación (APP · CONFIG › ciclos_s_peso, p. ej. «S-C2B:1.6,S-DUWB:1.5»): multiplica la prioridad de dsPrioridad_.
+var CS_PESO_DEF_ = { 'S-C2B': 1.6, 'S-DUWB': 1.5, 'S-POT': 1.4, 'S-OHSCG': 1.3, 'S-PISTOL': 1.2, 'S-PINO': 1.2, 'S-JERK': 1.1, 'S-SNATCH': 1.1, 'S-CUERDA': 1, 'S-HSWFAT': 1, 'S-DL': 1, 'S-SANDBAG': 0.9 };
+function csPeso_(id) { var c = {}; try { c = leerConfig_(); } catch (e) {} var m = {}; String(c.ciclos_s_peso || '').split(',').forEach(function (x) { var p = x.split(':'); if (p.length === 2 && +p[1] > 0) m[p[0].trim()] = +p[1]; }); return m[id] || CS_PESO_DEF_[id] || 1; }
+/** ¿Hay una progresión dirigida de tirón (BMU M48 / T2B M62) activa esa semana? → los ciclos S de tirón bajan (no saturar). */
+function csTironDirigido_(lunes) { try { return progLeer_().some(function (r) { return norm(r.ESTADO) === 'ACTIVA' && /^(M48|M62)$/.test(String(r['CÓDIGO'] || '').trim()) && progSemana_(r, lunes); }); } catch (e) { return false; } }
 var CS_SUAVE_ = { 'S-PINO': 1, 'S-OHSCG': 1, 'S-CUERDA': 1 };
 function faseFabrik_(lunes) {
   var cache = null, k = 'fasefab_' + lunes; try { cache = CacheService.getScriptCache(); var v = cache.get(k); if (v) return JSON.parse(v); } catch (e) {}
@@ -17439,7 +17458,9 @@ dsPrioridad_ = function (D, lunes, plan, reg, vig, cfg, cobSem) {
     var F = faseFabrik_(lunes), f = 1;
     if (F.modo === 'suave') f = CS_SATURA_[D.id] ? 0.4 : CS_SUAVE_[D.id] ? 1.4 : 1;
     else if (F.modo === 'duro') f = CS_SATURA_[D.id] ? 1.5 : 1;
-    if (f !== 1 && r && typeof r.p === 'number') { r.p = Math.round(r.p * f * 100) / 100; r.fase = F.modo + ' ×' + f; }
+    var w = csPeso_(D.id), tir = (CS_POR_[D.id] || {}).fam === 'tiron' && csTironDirigido_(lunes) ? 0.5 : 1;
+    f = f * w * tir;
+    if (f !== 1 && r && typeof r.p === 'number') { r.p = Math.round(r.p * f * 100) / 100; r.fase = F.modo + ' · peso ' + w + (tir < 1 ? ' · tirón dirigido ×0,5' : '') + ' → ×' + Math.round(f * 100) / 100; }
   } catch (e) {}
   return r;
 };
@@ -17472,4 +17493,40 @@ infRellenar_ = function (E, out) {
   var r = infRellenarV0496_(E, out);
   try { var q = faseFiltrar_(E); if (r && typeof r === 'object') { r.fase = faseTexto_(E._fase); r.faseReservados = q; } } catch (e) { Logger.log('Fase Fabrik: ' + e); }
   return r;
+};
+// ===================== v0.49.8 · FEEDBACK SOLO DE ESTÍMULOS SS / S (Pablo 10/12/2026) =====================
+/*
+ * «El feedback no me lo pidas de los warm-up: analiza las carencias y solo pide feedback de los estímulos relacionados con SS o S.»
+ * Cada fila del plan lleva _tier (SS / S / A / ''), calculado con los códigos del catálogo de dosis. La app solo enseña «Valora el bloque»
+ * y el «¿Cómo salieron ayer…?» en bloques SS o S. Los warm-ups (MOVILIDAD) y la capa A nunca piden feedback (siguen contando como hechos).
+ */
+var FB_TIER_IDX_ = null;
+function fbTierIdx_() {
+  if (FB_TIER_IDX_) return FB_TIER_IDX_;
+  var idx = {}, rank = { SS: 3, S: 2, A: 1 };
+  try { dsCatalogo_().forEach(function (D) { if (D.activa === false) return; codigosDe_([D.cods, D.ded, D.acc].join('|')).forEach(function (c) { if (!idx[c] || rank[D.tier] > rank[idx[c]]) idx[c] = D.tier; }); }); } catch (e) {}
+  try { CICLOS_S_.forEach(function (x) { codigosDe_(x.c).forEach(function (c) { if (!idx[c]) idx[c] = 'S'; }); }); } catch (e) {}
+  return (FB_TIER_IDX_ = idx);
+}
+function fbTierFila_(r) {
+  var org = norm(r.ORIGEN || ''), tit = norm(r['TÍTULO'] || r.BLOQUE || '');
+  if (org === 'MOVILIDAD' || /WARM[- ]?UP|CALENTAMIENTO|ACTIVACI[OÓ]N/.test(tit)) return '';
+  if (org === 'CARRERA' || org === 'Z6–Z8' || /EMOM DE REFERENCIA|DOSIS SS|PROGRESI[OÓ]N/.test(tit)) return /DOSIS S\b|CICLO S/.test(tit) ? 'S' : 'SS';
+  if (/CICLO S|FUERZA BASE/.test(tit)) return 'S';
+  var idx = fbTierIdx_(), best = '', rank = { SS: 3, S: 2, A: 1, '': 0 };
+  codigosDe_(r['CÓDIGOS']).forEach(function (c) { var t = idx[c] || ''; if (rank[t] > rank[best]) best = t; });
+  return best;
+}
+function fbPide_(r) { return /^(SS|S)$/.test(fbTierFila_(r)); }
+var semanaCompletaSinV0498_ = semanaCompletaSin_;
+semanaCompletaSin_ = function (semana) {
+  var out = semanaCompletaSinV0498_(semana);
+  try { (out.plan || []).forEach(function (r) { r._tier = fbTierFila_(r); }); } catch (e) {}
+  return out;
+};
+var feedbackAyerV0498_ = feedbackAyer_;
+feedbackAyer_ = function (hoy) {
+  var L = feedbackAyerV0498_(hoy) || []; if (!L.length) return L;
+  var por = {}; try { listar_(HOJAS.PLAN).forEach(function (r) { por[r.ID] = r; }); } catch (e) {}
+  return L.filter(function (e) { var r = por[e.id]; return r ? fbPide_(r) : true; });
 };
