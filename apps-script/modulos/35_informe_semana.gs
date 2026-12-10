@@ -344,7 +344,7 @@ function infInforme_(lunes, P) {
 function infFilasHoja_(I) {
   var W = 5, filas = [], tipos = {}, f = function (r, t) { r = r.slice(0, W); while (r.length < W) r.push(''); filas.push(r); if (t) tipos[filas.length] = t; };
   f(['INFORME SS / S · semana ' + infDdmm_(I.lunes) + '–' + infDdmm_(I.hasta), '', '', '', 'Actualizado ' + I.generado], 'titulo');
-  f(['% SS contra el objetivo de fase ' + I.pctSS + ' % (' + I.pilares.map(function (p) { return p.est + ' ' + p.pct; }).join(' · ') + ') · ' + I.fase.txt + ' · HSPU EXTRA ' + I.hspu + '/' + I.hspuTope + ' · intensos ' + I.intensos + '/2 · extras ' + I.extrasMin + '′ (presupuesto ' + I.presupuesto.min + '–' + I.presupuesto.max + '′)' + (I.a ? ' · A ' + (I.a.como || I.a.estado) : '')], 'nota');
+  f(['% SS contra el objetivo de fase ' + I.pctSS + ' % (' + I.pilares.map(function (p) { return p.est + ' ' + p.pct; }).join(' · ') + ') · ' + I.fase.txt + (function () { try { var t = faseTexto_(faseFabrik_(I.lunes || lunes)); return t ? ' · ' + t : ''; } catch (e) { return ''; } })() + ' · HSPU EXTRA ' + I.hspu + '/' + I.hspuTope + ' · intensos ' + I.intensos + '/2 · extras ' + I.extrasMin + '′ (presupuesto ' + I.presupuesto.min + '–' + I.presupuesto.max + '′)' + (I.a ? ' · A ' + (I.a.como || I.a.estado) : '')], 'nota');
   f(['Estímulo', 'Programado', 'Volumen · intensidad', 'Por qué esa dosis', 'Objetivo'], 'cab');
   I.filas.forEach(function (r) { f([r.tier + ' · ' + r.est, r.icono + ' ' + r.prog, r.vol, r.porque, r.objetivo]); });
   return { filas: filas, tipos: tipos, W: W };
