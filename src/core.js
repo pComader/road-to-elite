@@ -370,6 +370,9 @@
   function infoPlan(b, r) {
     if (!r) return b;
     b.porque = r['POR QUÉ (cursiva)'] || b.porque || ''; b.ciencia = r['CIENCIA (técnica · fisiología · biología)'] || b.ciencia || '';
+    // v0.50 · la ficha de ciencia (44_ciencia_bloques) trae «Fuentes:» al final: se separan en enlaces para la ventana de la sesión
+    (function () { var k = b.ciencia.indexOf('\nFuentes:'); if (k < 0) return; var fl = b.ciencia.slice(k + 9).split('\n'); b.ciencia = b.ciencia.slice(0, k).trim();
+      b.cienciaFuentes = fl.map(function (l) { l = l.trim(); if (!l) return null; var u = (l.match(/https?:\/\/\S+/) || [''])[0]; return { cita: l.replace(u, '').trim(), url: u }; }).filter(Boolean); })();
     b.interf = r.INTERFERENCIAS || b.interf || ''; b.estado = r.ESTADO || ''; b.cambio = r.CAMBIO_ID || ''; b.filaPlan = r._fila;
     if (r.ID) b.idPlan = r.ID;
     b.alternativas = r.ALTERNATIVAS || ''; b.editado = /editado/.test(r.GENERADO || '');

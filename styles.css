@@ -1354,3 +1354,12 @@ details.b-ia>span{padding-bottom:6px}
 .ro-t b{font-size:16px}
 .ro-op .go{margin-left:auto;color:var(--muted);font-size:22px}
 .ro-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.nota-ses{margin:6px 0}
+.nota-ses-t{color:var(--nota-azul);font-size:15px;line-height:1.4;font-weight:600;overflow-wrap:anywhere}
+.ses-bar{margin:6px 0 10px;display:flex;flex-direction:column;gap:6px}
+.ses-bar>.btn-ghost{align-self:flex-start}
+.ses-nota>summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--muted)}
+.ses-nota textarea,.rs-bloque textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px}
+.rs-bloque{padding:10px 0;border-top:1px solid var(--line)}
+.rs-t{margin:0 0 4px;font-family:var(--f-board);font-size:17px}
+.rs-fuentes{margin:2px 0 6px;padding-left:18px;font-size:14px}
