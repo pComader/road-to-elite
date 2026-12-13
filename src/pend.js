@@ -173,15 +173,31 @@
       return '<li>' + (/^https?:\/\//i.test(String(f.url || '')) ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + esc(f.cita) + '</a>' : esc(f.cita)) + '</li>';
     }).join('') + '</ul>';
   }
+  // v0.51.2 · Pablo 13/12: «demasiado texto». Por bloque, 3–4 líneas de una frase (foco, qué mejora, por qué aquí, ojo);
+  //   la ciencia completa, las fuentes, las interferencias largas y la recomendación editable quedan plegadas en «Más».
+  function rsFrase(t, n) {
+    t = String(t || '').replace(/\s+/g, ' ').replace(/^(Pablo|Regla[^:]*|DN-[\d-]+)\s*[\d/]*\s*:\s*/i, '').trim(); if (!t) return '';
+    var m = t.match(/^(.+?[.!?])(\s|$)/); t = m && m[1].length >= 25 ? m[1] : t;
+    n = n || 150; return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t;
+  }
+  function rsLinea(etq, t) { return t ? '<li><b>' + etq + '</b> ' + esc(t) + '</li>' : ''; }
   function rsBloque(d, x, b) {
-    var pP = protocoloP(b);
-    return '<section class="rend rs-bloque"><h3 class="rs-t">' + esc(rsEtiqueta(b)) + '</h3>' +
+    var pP = protocoloP(b), cie = String(b.ciencia || ''), mq = cie.match(/Qu[ée] mejora:\s*([^\n]+)/), ms = cie.match(/C[óo]mo saber si funciona:\s*([^\n]+)/);
+    var id = idPlanDe(x, b), n = notaBloqueDe(d, x.iso, id), rec = n && n['RECOMENDACIÓN'] ? n['RECOMENDACIÓN'] : recomendar(b, x);
+    var cieCorta = cie.split(/\n\s*\n|\nQu[ée] mejora:/)[0];
+    return '<section class="rend rs-bloque"><h3 class="rs-t">' + esc(rsEtiqueta(b)) + '</h3><ul class="rs-res">' +
+      rsLinea('🎯 Foco:', rsFrase(rec, 170)) +
+      rsLinea('📈 Mejora:', rsFrase(mq ? mq[1] : (pP ? CIENCIA_P[pP] : cieCorta), 140)) +
+      rsLinea('📍 Por qué aquí:', rsFrase(b.porque, 140)) +
+      rsLinea('⚠️ Ojo:', rsFrase(b.interf, 130)) +
+      rsLinea('✅ Señal de que funciona:', rsFrase(ms ? ms[1] : '', 120)) + '</ul>' +
+      '<details class="rs-mas"><summary>Más: ciencia, fuentes y editar el foco</summary>' +
       (b.explic ? '<div class="prose-n pre">' + esc(b.explic) + '</div>' : '') +
       (pP ? '<div class="part-lbl">Protocolo ' + pP + '</div><p class="why-t">' + esc(CIENCIA_P[pP]) + '</p>' : '') +
       (b.porque ? '<div class="part-lbl">Por qué va aquí</div><p class="why-t">' + esc(b.porque) + '</p>' : '') +
-      (b.ciencia ? '<div class="part-lbl">Ciencia · técnica, fisiología y biología</div><div class="prose-n">' + esc(b.ciencia) + '</div>' : '') + rsFuentes(b) +
-      (b.interf ? '<div class="part-lbl">Posibles interferencias</div><div class="prose-n">' + esc(b.interf) + '</div>' : '') +
-      htmlRendBloque(d, x, b) + '</section>';
+      (cieCorta ? '<div class="part-lbl">Ciencia</div><div class="prose-n">' + esc(cieCorta) + '</div>' : '') + rsFuentes(b) +
+      (b.interf ? '<div class="part-lbl">Interferencias</div><div class="prose-n">' + esc(b.interf) + '</div>' : '') +
+      htmlRendBloque(d, x, b) + '</details></section>';
   }
   function abrirRendSesion(ref) {
     var p = String(ref).split('|'), iso = p[0], tk = p[1] === 'AM' ? 'AM' : 'PM', d = S.data, x = d && d.dias.filter(function (y) { return y.iso === iso; })[0]; if (!x) return;

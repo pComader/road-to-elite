@@ -99,7 +99,7 @@ var INF_MOTOR_ = /^(W0[1-6]|R0[1-4]|V01)$/;
 function infPresupuesto_() { var c = {}; try { c = leerConfig_(); } catch (e) {} var a = dsNum_(c.extras_presupuesto_min, 150), b = dsNum_(c.extras_presupuesto_max, 240); return { min: a, max: Math.max(a, b), sesMin: dsNum_(c.extras_sesion_min, 25), sesMax: dsNum_(c.extras_sesion_max, 40), trans: dsNum_(c.extras_transicion_min, 2) }; }
 /** Minutos de extras por sesión (fecha|turno), sin Fabrik ni Motor, + transición por bloque. Pablo 07/12: 25–40′ por sesión. */
 function infSesMin_(filas, trans) {
-  var m = {}; (filas || []).forEach(function (r) { if (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || norm(r.ORIGEN) === 'OPERACION') return; var mn = dsNum_(r.MIN, 0); if (!mn) return;
+  var m = {}; (filas || []).forEach(function (r) { if (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || infFueraComputo_(r) || norm(r.ORIGEN) === 'OPERACION') return; var mn = dsNum_(r.MIN, 0); if (!mn) return;
     var k = celdaIso_(r.FECHA) + '|' + (norm(r.TURNO) === 'AM' ? 'AM' : 'PM'); m[k] = (m[k] || 0) + mn + (trans || 0); }); return m;
 }
 /** Días en los que añadir mm′ (+ transición) pasaría alguna sesión del tope por sesión. */
@@ -108,7 +108,9 @@ function infEsMotor_(r) { var cs = codigosDe_(r['CÓDIGOS']); return /CARRERA|Z6
 /** Minutos de extras de la semana: todo lo que no es Fabrik, ni Motor (carrera, ergo, Z6–Z8), ni modo operación. */
 /** v0.48.2 · El metcon Z2 interpretado del jueves SUSTITUYE al de Gabi: es la clase, no un extra. */
 function infEsClase_(r) { return /^METCON Z2 \(INTERPRETACION/.test(norm(r['TÍTULO'] || '')); }
-function infMinExtras_(filas) { return filas.reduce(function (a, r) { return a + (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || norm(r.ORIGEN) === 'OPERACION' ? 0 : dsNum_(r.MIN, 0)); }, 0); }
+/** v0.51.1 · Excepción de Pablo (13/12): bloques marcados «fuera de cómputo» (título) no cuentan para el tope de extras por sesión ni el de la semana. */
+function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')); }
+function infMinExtras_(filas) { return filas.reduce(function (a, r) { return a + (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || infFueraComputo_(r) || norm(r.ORIGEN) === 'OPERACION' ? 0 : dsNum_(r.MIN, 0)); }, 0); }
 /** Filas que el generador nunca toca: Fabrik, con candado (a mano o de una reestructura) y ocultas o canceladas. */
 function infIntocable_(r) {
   return !r || dsEsFab_(r) || /^MANUAL|CANDADO/.test(norm(r.GENERADO)) || !!String(r.REESTRUCTURA || '').trim() || /OCULTO|CANCELADO/.test(norm(r.ESTADO));
@@ -216,6 +218,8 @@ function infRellenar_(E, out) {
   try { agrRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eA) { Logger.log('Agarre: ' + eA); item('AGR-DED', 'SS', 'no', 'error: ' + eA, ''); }
   // 2.1c · v0.49.2 · low back SS (40_lumbar.gs): 2 exposiciones R/F al final de la sesión con la carga lumbar de la semana
   try { lumRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eL) { Logger.log('Low back: ' + eL); item('LUM-DED', 'SS', 'no', 'error: ' + eL, ''); }
+  // 2.1d · v0.51 · fuerza en fatiga SS (46_fuerza_fatiga.gs): 2 exposiciones de ~12′ al final de la sesión, focos rotatorios
+  try { ffRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eFF) { Logger.log('Fuerza en fatiga: ' + eFF); item('FF-DED', 'SS', 'no', 'error: ' + eFF, ''); }
   // 2.2 · S: 2 exposiciones por ciclo abierto
   var C = out && out.ciclos ? (out.ciclos.activas || []).map(function (a) { return { id: a.id, k: a.semana - 1, n: a.de, hecho: a.hecho }; }).concat((out.ciclos.nuevas || []).map(function (a) { return { id: a.id, k: 0, n: a.semanas, hecho: a.hecho }; })) : (E.ciclos || []);
   C.forEach(function (a) {
