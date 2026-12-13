@@ -240,6 +240,9 @@ function dsValorFila_(D, r) {
       if (!fab) return out(tiene || /LOW BACK|LUMBAR/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de low back' : '');
       if (fat) return out(0);
       return out(L.some(function (l) { return /BACK EXTENSION|HIP EXTENSION|REVERSE HYPER|GOOD ?MORNING|PALLOF|DEAD BUG|SIDE PLANK|PLANCHA LATERAL|SUITCASE|BIRD DOG|AB WHEEL|ROLLOUT/.test(l); }) ? 1 : 0, 'trabajo de columna dedicado en un bloque de Fabrik');
+    case 'ffat':   // v0.51 · fuerza en fatiga (SS): solo cuenta el bloque dedicado; los metcons de Fabrik son carga, no dosis
+      if (!fab) return out(tiene || /FUERZA EN FATIGA/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de fuerza en fatiga' : '');
+      return out(0);
     case 'duwb':
       if (!fab) return out(tiene ? 1 : 0);
       var n4 = [DS_RE_.du, DS_RE_.wbx, DS_RE_.thr, DS_RE_.bur].filter(function (re) { return re.test(txt); }).length;   // v0.49.8 · combinación DU · WB · thruster · burpee
