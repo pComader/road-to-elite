@@ -49,6 +49,25 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
   if (cargado) ['doPost', 'doGet', 'accion_', 'semanaCompleta_', 'semanaCacheada_', 'guardarRegistro_', 'registrarDia_', 'cargarFabrikSemana_', 'generarExtras_', 'noHacer_', 'usoRegistrar_', 'usoLogRegistrar_', 'peticionAnadir_', 'usoDiario', 'usoSemanal', 'prepararUsoApp_']
     .forEach(n => chk(esFn(n), 'existe la función ' + n));
 
+  // 2b. v0.50 · fichas de ciencia por tipo de bloque (44_ciencia_bloques): estructura, fuentes y que 06 las use
+  if (cargado) {
+    try {
+      chk(esFn('cienciaBloque_') && esFn('cienciaTipoDe_') && esFn('cienciaTexto_'), 'ciencia por bloque: existen cienciaBloque_, cienciaTipoDe_ y cienciaTexto_');
+      const H = JSON.parse(vm.runInContext("JSON.stringify(cienciaBloque_('haltero'))", ctx));
+      chk(H && Array.isArray(H.fuentes) && H.fuentes.length >= 2, "cienciaBloque_('haltero') devuelve fuentes con al menos 2 entradas", H && JSON.stringify(H.fuentes && H.fuentes.length));
+      const T = JSON.parse(vm.runInContext("JSON.stringify(Object.keys(CIENCIA_BLOQUES_.tipos).map(function (k) { return cienciaBloque_(k); }))", ctx));
+      const malas = T.filter(f => !(f.rendimiento && f.porque && f.ciencia && f.mejora && f.evidencia && f.fuentes.length >= 2 && f.fuentes.length <= 5 && f.fuentes.every(s => s.id && s.cita && /^https:\/\//.test(s.url))));
+      chk(T.length >= 20 && !malas.length, 'ciencia por bloque: ' + T.length + ' tipos con rendimiento, porque, ciencia, mejora, evidencia y 2–5 fuentes con enlace', malas.map(f => f.tipo).join(', '));
+      const sinRef = T.filter(f => { const ids = f.fuentes.map(s => s.id), cit = ((f.ciencia + ' ' + f.nota).match(/\[[RX]\d\d\]/g) || []).map(x => x.slice(1, -1)); return cit.some(c => ids.indexOf(c) < 0) || !cit.length; });
+      chk(!sinRef.length, 'ciencia por bloque: toda [ref] del texto está en sus fuentes (y cada ficha cita alguna)', sinRef.map(f => f.tipo).join(', '));
+      chk(vm.runInContext("cienciaBloque_('no_existe') === null && cienciaBloque_('gimnasticos').tipo === 'gimnastico_tiron' && cienciaBloque_('metcon').tipo === 'metcon_medio'", ctx), 'ciencia por bloque: tipo desconocido → null (queda el texto antiguo) y alias de los tipos de 06');
+      chk(/Reintroducción progresiva/.test(T.find(f => f.tipo === 'z5_vo2max').nota) && /Reintroducción progresiva/.test(T.find(f => f.tipo === 'sprint_carrera').nota), 'ciencia por bloque: Z5 y sprints llevan la nota de reintroducción progresiva');
+      chk(!T.some(f => /Pablo|operaci[oó]n|Benacaz/i.test(JSON.stringify(f))), 'ciencia por bloque: sin datos personales ni de salud (repo público)');
+      const F = JSON.parse(vm.runInContext("(function () { var b = { titulo: 'METCON', partes: [{ etiqueta: '', texto: 'AMRAP 6\\' 10 THRUSTERS + 10 BURPEES' }] }; var f = fichaCienciaFabrik_(b, textoBloque_(b), tipoBloque_(b), true); var g = fichaCienciaFabrik_({ titulo: 'SKILL', partes: [] }, 'SKILL', 'otro', false); return JSON.stringify({ tipo: f && f.tipo, txt: f ? cienciaTexto_(f) : '', otro: g }); })()", ctx));
+      chk(F.tipo === 'metcon_corto' && /Fuentes:/.test(F.txt) && /Nivel de evidencia/.test(F.txt) && F.otro === null, '06 usa la ficha por dominio de tiempo (AMRAP 6′ → metcon_corto) y deja el texto antiguo si no hay tipo', JSON.stringify(F).slice(0, 120));
+    } catch (e) { fallo('ciencia por bloque lanzó: ' + e.message); }
+  }
+
   // 3. Router
   const ini = code.indexOf('function accion_('), fin = code.indexOf('\nfunction ', ini + 10);
   const cuerpo = code.slice(ini, fin < 0 ? undefined : fin);
