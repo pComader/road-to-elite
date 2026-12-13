@@ -1565,7 +1565,7 @@
   // ---------- rendimiento y mejora: guardar / restaurar ----------
   function guardarRendimiento(btn, restaurar) {
     var ref = JSON.parse(btn.dataset.rendGuardar || btn.dataset.rendRestaurar), box = btn.closest('.rend');
-    var notas = box.querySelector('[data-rend-notas]').value.trim(), recEl = box.querySelector('[data-rend-rec]');
+    var prev = (S.data.notasBloque || []).filter(function (n) { return aIso(n.FECHA) === ref.iso && n.ID_PLAN === ref.id; })[0], notas = prev ? String(prev['MIS NOTAS'] || '') : '', recEl = box.querySelector('[data-rend-rec]');   // v0.50 · «Mis notas» ya no se edita aquí (nota de sesión); lo guardado se conserva
     var auto = null;
     S.data.dias.forEach(function (x) { if (x.iso === ref.iso) x.bloques.forEach(function (b) { if (idPlanDe(x, b) === ref.id) auto = recomendar(b, x); }); });
     var rec = restaurar ? '' : (recEl.value.trim() === String(auto || '').trim() ? '' : recEl.value.trim());
