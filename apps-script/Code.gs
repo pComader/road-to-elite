@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.51.0',
+  VERSION: '0.51.1',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -16115,7 +16115,7 @@ var INF_MOTOR_ = /^(W0[1-6]|R0[1-4]|V01)$/;
 function infPresupuesto_() { var c = {}; try { c = leerConfig_(); } catch (e) {} var a = dsNum_(c.extras_presupuesto_min, 150), b = dsNum_(c.extras_presupuesto_max, 240); return { min: a, max: Math.max(a, b), sesMin: dsNum_(c.extras_sesion_min, 25), sesMax: dsNum_(c.extras_sesion_max, 40), trans: dsNum_(c.extras_transicion_min, 2) }; }
 /** Minutos de extras por sesión (fecha|turno), sin Fabrik ni Motor, + transición por bloque. Pablo 07/12: 25–40′ por sesión. */
 function infSesMin_(filas, trans) {
-  var m = {}; (filas || []).forEach(function (r) { if (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || norm(r.ORIGEN) === 'OPERACION') return; var mn = dsNum_(r.MIN, 0); if (!mn) return;
+  var m = {}; (filas || []).forEach(function (r) { if (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || infFueraComputo_(r) || norm(r.ORIGEN) === 'OPERACION') return; var mn = dsNum_(r.MIN, 0); if (!mn) return;
     var k = celdaIso_(r.FECHA) + '|' + (norm(r.TURNO) === 'AM' ? 'AM' : 'PM'); m[k] = (m[k] || 0) + mn + (trans || 0); }); return m;
 }
 /** Días en los que añadir mm′ (+ transición) pasaría alguna sesión del tope por sesión. */
@@ -16124,7 +16124,9 @@ function infEsMotor_(r) { var cs = codigosDe_(r['CÓDIGOS']); return /CARRERA|Z6
 /** Minutos de extras de la semana: todo lo que no es Fabrik, ni Motor (carrera, ergo, Z6–Z8), ni modo operación. */
 /** v0.48.2 · El metcon Z2 interpretado del jueves SUSTITUYE al de Gabi: es la clase, no un extra. */
 function infEsClase_(r) { return /^METCON Z2 \(INTERPRETACION/.test(norm(r['TÍTULO'] || '')); }
-function infMinExtras_(filas) { return filas.reduce(function (a, r) { return a + (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || norm(r.ORIGEN) === 'OPERACION' ? 0 : dsNum_(r.MIN, 0)); }, 0); }
+/** v0.51.1 · Excepción de Pablo (13/12): bloques marcados «fuera de cómputo» (título) no cuentan para el tope de extras por sesión ni el de la semana. */
+function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')); }
+function infMinExtras_(filas) { return filas.reduce(function (a, r) { return a + (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || infFueraComputo_(r) || norm(r.ORIGEN) === 'OPERACION' ? 0 : dsNum_(r.MIN, 0)); }, 0); }
 /** Filas que el generador nunca toca: Fabrik, con candado (a mano o de una reestructura) y ocultas o canceladas. */
 function infIntocable_(r) {
   return !r || dsEsFab_(r) || /^MANUAL|CANDADO/.test(norm(r.GENERADO)) || !!String(r.REESTRUCTURA || '').trim() || /OCULTO|CANCELADO/.test(norm(r.ESTADO));
