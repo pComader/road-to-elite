@@ -385,6 +385,7 @@ function extrasSemana_(lunes, base) {
     fabrikDias: (base.plan || []).filter(function (r) { return norm(r.ORIGEN) === 'FABRIK'; }).map(function (r) { return celdaIso_(r.FECHA); }).filter(function (x, i, l) { return x && l.indexOf(x) === i; }) };
   try { out.refuerzos = refuerzosDe_(lunes); out.refuerzosSig = refuerzosDe_(sumarDias(lunes, 7)); } catch (e) {}
   try { out.notasBloque = listar_(HOJAS.NOTAS).filter(function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= sumarDias(lunes, 6); }); } catch (e) {}
+  try { out.notasSesion = notasSesionSemana_(lunes); } catch (e) { out.notasSesion = []; }   // v0.50 · notas de la sesión completa
   try { out.grabacion = grabacionSemana_(base); } catch (e) {}
   return out;
 }

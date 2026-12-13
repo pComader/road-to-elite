@@ -205,6 +205,29 @@ function tipoBloque_(b) {
   if (/ACCES/.test(t)) return 'accesorios';
   return 'otro';
 }
+/** Ficha profunda de un estímulo del catálogo por su código (null = se queda su texto). */
+function fichaCienciaExtra_(c, e) {
+  try {
+    if (typeof cienciaPorCodigo_ !== 'function') return null;
+    var tf = cienciaPorCodigo_(c, (e || {}).NOMBRE, (e || {}).CONTENIDO);
+    return tf ? cienciaBloque_(tf) : null;
+  } catch (er) { return null; }
+}
+/** Texto de CIENCIA de un extra: la ficha y, debajo, lo específico que ya decía el catálogo (no se pierde). */
+function cienciaExtra_(e, fc) {
+  var viejo = String((e || {})['CIENCIA (técnica · fisiología · biología)'] || '');
+  if (!fc) return viejo;
+  var nuevo = cienciaTexto_(fc);
+  return viejo && nuevo.indexOf(viejo) < 0 ? nuevo + '\n\nEn este estímulo: ' + viejo : nuevo;
+}
+/** Ficha profunda (44_ciencia_bloques) de un bloque de Fabrik, o null si su tipo no tiene ficha (entonces vale CIENCIA_TIPO). */
+function fichaCienciaFabrik_(b, txt, tipo, met) {
+  try {
+    if (typeof cienciaBloque_ !== 'function') return null;
+    var tf = cienciaTipoDe_(b.titulo, txt, tipo);
+    return tf ? cienciaBloque_(tf) : null;
+  } catch (e) { return null; }
+}
 var CIENCIA_TIPO = {
   haltero: ['Técnica: velocidad del segundo tirón, barra cerca y recepción estable; los % mandan sobre la sensación. Fisiología: potencia (fuerza × velocidad) con reclutamiento de unidades motoras rápidas; con descansos amplios se trabaja el sistema fosfágeno. Biología: adaptación sobre todo neural (coordinación intermuscular, frecuencia de disparo), poca hipertrofia.', 'Antes de cualquier trabajo que fatigue hombro, agarre o pierna. La pliometría previa potencia (PAP); un metcon previo la estropea.'],
   fuerza: ['Técnica: trayectoria y bracing en cada repetición. Fisiología: fuerza máxima/submáxima; series cortas con intención de velocidad mejoran la tasa de desarrollo de fuerza. Biología: reclutamiento de alto umbral y, con más volumen, señal mTOR para hipertrofia.', 'Separar ≥6 h de la carrera de calidad y no hacerla el día antes de la Z2 larga; la carrera de baja intensidad >6 h antes apenas interfiere.'],
@@ -237,17 +260,20 @@ function cargarFabrikSemana_(lunes) {
         var cods = codigosTexto_(txt, cat, met), sal = saltosTexto_(b.titulo + '\n' + b.partes.filter(function (p) { return p.tipo === 'main'; }).map(function (p) { return p.etiqueta + '\n' + p.texto; }).join('\n'));
         if (sal && cods.indexOf('W07') < 0) cods.push('W07');
         var cien = CIENCIA_TIPO[tipo] || CIENCIA_TIPO.otro;
+        var fic = fichaCienciaFabrik_(b, txt, tipo, met);   // v0.50 · ficha profunda y contrastada (44_ciencia_bloques); null = se queda el texto antiguo
+        if (fic) cien = [cienciaTexto_(fic), cien[1]];
         var o = { 'TÍTULO': b.titulo, CONTENIDO: recortar(b.partes.filter(function (p) { return p.tipo !== 'adapt'; }).map(function (p) { return (p.etiqueta ? p.etiqueta + '\n' : '') + p.texto; }).join('\n\n')).slice(0, 4000),
           'CÓDIGOS': cods.join('|'), CANTIDAD: sal || '', INTENSIDAD: met ? (d.rpe ? 'RPE ' + d.rpe : '') : '' };
         var x = porRef[norm(ref)];
         if (x && /editado/.test(x.GENERADO || '')) return;   // lo editaste tú: tu versión manda
         if (x) {   // ya cargado: se respeta dónde lo pusiste; solo se refresca el contenido si Gabi lo ha cambiado
           if (x.CONTENIDO !== o.CONTENIDO || x['TÍTULO'] !== o['TÍTULO']) { actualizarFila_(HOJAS.PLAN, x._fila, Object.assign(o, { ACTUALIZADO: ahora_() })); act++; }
+          else if (fic && x['CIENCIA (técnica · fisiología · biología)'] !== cien[0]) { actualizarFila_(HOJAS.PLAN, x._fila, { 'CIENCIA (técnica · fisiología · biología)': cien[0], ACTUALIZADO: ahora_() }); act++; }   // v0.50 · ficha profunda
           else if (String(x.CANTIDAD == null ? '' : x.CANTIDAD) !== String(o.CANTIDAD)) { actualizarFila_(HOJAS.PLAN, x._fila, { CANTIDAD: o.CANTIDAD, 'CÓDIGOS': o['CÓDIGOS'], ACTUALIZADO: ahora_() }); act++; }   // recuento de saltos (v0.10.1)
           return;
         }
         nuevas.push(Object.assign(o, { ID: idFabrik_(lunes, d.nombre, b.n), FECHA: isoAFecha(d.iso), 'DÍA': diaDe_(d.iso), TURNO: 'PM', ORDEN: 50 + k, ORIGEN: 'FABRIK', FABRIK_REF: ref,
-          BLOQUE: b.n + ': ' + b.titulo, 'POR QUÉ (cursiva)': recortar(String(b.nota || (b.wod && b.wod.objetivo) || '').split('\n\n')[0]).slice(0, 600),
+          BLOQUE: b.n + ': ' + b.titulo, 'POR QUÉ (cursiva)': recortar(String(b.nota || (b.wod && b.wod.objetivo) || '').split('\n\n')[0]).slice(0, 600) || (fic ? fic.porque : ''),
           'CIENCIA (técnica · fisiología · biología)': cien[0], INTERFERENCIAS: cien[1], ESTADO: 'PROGRAMADO', GENERADO: 'fabrik ' + ahora_(), ACTUALIZADO: ahora_() }));
         n++;
       });
@@ -542,9 +568,9 @@ function generarExtras_(lunes, opts) {
     return true;
   };
   var deCatalogo = function (c, extra) {
-    var e = cat[c] || {};
+    var e = cat[c] || {}, fc = fichaCienciaExtra_(c, e);
     return Object.assign({ ORIGEN: e.ORIGEN || 'EXTRA', 'TÍTULO': e.NOMBRE || c, CONTENIDO: (e.CONTENIDO || '') + (e['DATOS A REGISTRAR'] ? '\n\nRegistra: ' + e['DATOS A REGISTRAR'] : ''), INTENSIDAD: e.INTENSIDAD || '',
-      MIN: e.MIN || 10, 'CÓDIGOS': c, 'POR QUÉ (cursiva)': e['POR QUÉ (cursiva)'] || '', 'CIENCIA (técnica · fisiología · biología)': e['CIENCIA (técnica · fisiología · biología)'] || '', INTERFERENCIAS: e.INTERFERENCIAS || '',
+      MIN: e.MIN || 10, 'CÓDIGOS': c, 'POR QUÉ (cursiva)': e['POR QUÉ (cursiva)'] || (fc ? fc.porque : ''), 'CIENCIA (técnica · fisiología · biología)': cienciaExtra_(e, fc), INTERFERENCIAS: e.INTERFERENCIAS || '',
       CANTIDAD: saltosTexto_(e.CONTENIDO || '') || '' }, extra || {});
   };
   var candDe = function (o) { return candidatoDe_(o, cat); };

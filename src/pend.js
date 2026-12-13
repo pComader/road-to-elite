@@ -161,6 +161,36 @@
   //   · valoración (action nota_valorar → INTENCIÓN_VS_REAL y COMENTARIO_REAL de APP · REGISTRO): se pide cuando el bloque ya pasó o está registrado.
   //   · Telemetría: solo cuenta que se usó la acción (UL_ACC); el texto de la nota nunca va a rte.uso.
   // =====================================================================
+  // =====================================================================
+  //  v0.50 · «RENDIMIENTO DE LA SESIÓN»: una sola ventana con, por bloque (con su etiqueta «Bloque 3 · Split jerk»):
+  //   rendimiento y mejora (recomendación editable), por qué va ahí, ciencia (+ fuentes si el servidor manda b.cienciaFuentes = [{cita, url}]), interferencias.
+  // =====================================================================
+  function rsEtiqueta(b) { return b.extra ? 'Extra · ' + b.titulo : 'Bloque ' + b.n + ' · ' + b.titulo; }
+  function rsFuentes(b) {
+    var l = (Array.isArray(b.cienciaFuentes) ? b.cienciaFuentes : []).filter(function (f) { return f && f.cita; });
+    if (!l.length) return '';
+    return '<div class="part-lbl">Fuentes</div><ul class="rs-fuentes">' + l.map(function (f) {
+      return '<li>' + (/^https?:\/\//i.test(String(f.url || '')) ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + esc(f.cita) + '</a>' : esc(f.cita)) + '</li>';
+    }).join('') + '</ul>';
+  }
+  function rsBloque(d, x, b) {
+    var pP = protocoloP(b);
+    return '<section class="rend rs-bloque"><h3 class="rs-t">' + esc(rsEtiqueta(b)) + '</h3>' +
+      (b.explic ? '<div class="prose-n pre">' + esc(b.explic) + '</div>' : '') +
+      (pP ? '<div class="part-lbl">Protocolo ' + pP + '</div><p class="why-t">' + esc(CIENCIA_P[pP]) + '</p>' : '') +
+      (b.porque ? '<div class="part-lbl">Por qué va aquí</div><p class="why-t">' + esc(b.porque) + '</p>' : '') +
+      (b.ciencia ? '<div class="part-lbl">Ciencia · técnica, fisiología y biología</div><div class="prose-n">' + esc(b.ciencia) + '</div>' : '') + rsFuentes(b) +
+      (b.interf ? '<div class="part-lbl">Posibles interferencias</div><div class="prose-n">' + esc(b.interf) + '</div>' : '') +
+      htmlRendBloque(d, x, b) + '</section>';
+  }
+  function abrirRendSesion(ref) {
+    var p = String(ref).split('|'), iso = p[0], tk = p[1] === 'AM' ? 'AM' : 'PM', d = S.data, x = d && d.dias.filter(function (y) { return y.iso === iso; })[0]; if (!x) return;
+    var bl = x.bloques.filter(function (b) { return turnoDe(b) === tk && nsActivo(b); }), nota = notaSesionDe(d, iso, tk);
+    abrirHoja('<div class="row"><h2>Rendimiento de la sesión</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
+      '<div class="hint">' + fechaCorta(iso) + (x.doble ? ' · ' + (tk === 'AM' ? 'Mañana' : 'Tarde') : '') + ' · ' + bl.length + ' bloque' + (bl.length === 1 ? '' : 's') + '</div>' +
+      (nota ? '<div class="b-nota nota-ses"><div class="nota-ses-t"><span class="b-nota-l">Nota de la sesión</span> ' + esc(nota).replace(/\n/g, '<br>') + '</div></div>' : '') +
+      (bl.length ? bl.map(function (b) { return rsBloque(d, x, b); }).join('') : '<div class="empty">Esta sesión no tiene bloques activos.</div>'));
+  }
   function ntBloque(iso, id) {
     var x = S.data && S.data.dias.filter(function (d) { return d.iso === iso; })[0];
     var b = x && x.bloques.filter(function (y) { return (y.extra ? y.id : y.idPlan) === id; })[0];

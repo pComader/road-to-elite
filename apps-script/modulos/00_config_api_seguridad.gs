@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.49.8',
+  VERSION: '0.50.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -225,6 +225,7 @@ function accion_(a, body, user) {
       case 'evento_aprobar': var ea = listar_(HOJAS.EVENTOS).filter(function (r) { return r.ID === String(body.id); })[0]; if (!ea) throw new Error('no_encontrado');
                          actualizarFila_(HOJAS.EVENTOS, ea._fila, { ESTADO: body.aprobar ? 'Por decidir' : 'Ignorado' }); return json_({ ok: true, semana: semanaCompleta_(body.ver) });
       case 'uso_log':    return json_(usoLogRegistrar_(body));   // v0.48 · telemetría por lotes (36_uso.gs); no bloquea: ocupado → ok:false y la app reenvía
+      case 'nota_sesion': return json_(Object.assign({ ok: true }, notaSesionGuardar_(body)));   // v0.50 · nota de la sesión completa (día + turno) · 45_notas_sesion.gs
       case 'nota_plan': return json_(Object.assign({ ok: true }, notaBloqueGuardar_(body)));   // v0.49 · nota del bloque (columna NOTA de APP · PLAN) · 39_notas_reorganizar.gs
       case 'nota_valorar': return json_(Object.assign({ ok: true }, notaValorarGuardar_(body)));   // v0.49 · «¿cómo fue respecto a tu intención?» 1–10 → APP · REGISTRO
       case 'peticion_anadir': return json_(peticionAnadir_({ peticion: body.peticion, tipo: body.tipo, fecha: body.fecha, veces: body.veces, automatizable: body.automatizable, propuesta: body.propuesta, estado: body.estado }));   // v0.48 · el director apunta una petición (suma VECES si se repite)

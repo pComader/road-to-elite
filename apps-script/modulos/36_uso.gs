@@ -34,7 +34,7 @@ var USO_CATALOGO_ = [
   ['herr:calc', 'Calculadora lb/kg', 'herramienta'], ['herr:timer', 'Timer', 'herramienta'], ['herr:rm', '% de RM', 'herramienta'],
   ['menu:pendientes', 'Menú › Pendientes', 'menú'], ['menu:reorg', 'Menú › Reorganizar semana', 'menú'], ['menu:hoja', 'Menú › Hoja de la semana', 'menú'],
   ['vista:reorg', 'Reorganizar semana', 'vista'], ['ui:reorg_tab', 'Reorganizar · cambiar de paso', 'ui'], ['ui:nota', 'Abrir la nota de un bloque', 'ui'],
-  ['accion:nota_plan', 'Nota del bloque (intención)', 'acción'], ['accion:nota_valorar', 'Intención vs realidad (valorar)', 'acción'],
+  ['accion:nota_sesion', 'Nota de la sesión', 'acción'], ['accion:nota_plan', 'Nota del bloque (intención)', 'acción'], ['accion:nota_valorar', 'Intención vs realidad (valorar)', 'acción'],
   ['menu:cobertura', 'Menú › Cobertura', 'menú'], ['menu:calendario', 'Menú › Calendario', 'menú'],
   ['menu:competis', 'Menú › Competis', 'menú'], ['menu:aprendizaje', 'Menú › Aprendizaje', 'menú'], ['menu:operacion', 'Menú › Modo operación', 'menú'],
   ['menu:rendimiento', 'Menú › Rendimiento', 'menú'], ['menu:resumen', 'Menú › Resumen', 'menú'], ['menu:marcas', 'Menú › Marcas', 'menú'],

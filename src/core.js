@@ -370,6 +370,9 @@
   function infoPlan(b, r) {
     if (!r) return b;
     b.porque = r['POR QUÉ (cursiva)'] || b.porque || ''; b.ciencia = r['CIENCIA (técnica · fisiología · biología)'] || b.ciencia || '';
+    // v0.50 · la ficha de ciencia (44_ciencia_bloques) trae «Fuentes:» al final: se separan en enlaces para la ventana de la sesión
+    (function () { var k = b.ciencia.indexOf('\nFuentes:'); if (k < 0) return; var fl = b.ciencia.slice(k + 9).split('\n'); b.ciencia = b.ciencia.slice(0, k).trim();
+      b.cienciaFuentes = fl.map(function (l) { l = l.trim(); if (!l) return null; var u = (l.match(/https?:\/\/\S+/) || [''])[0]; return { cita: l.replace(u, '').trim(), url: u }; }).filter(Boolean); })();
     b.interf = r.INTERFERENCIAS || b.interf || ''; b.estado = r.ESTADO || ''; b.cambio = r.CAMBIO_ID || ''; b.filaPlan = r._fila;
     if (r.ID) b.idPlan = r.ID;
     b.alternativas = r.ALTERNATIVAS || ''; b.editado = /editado/.test(r.GENERADO || '');
@@ -508,7 +511,7 @@
       erratas: sem.erratasFabrik || [], registro: sem.registro || [], plan: sem.plan || [], borrador: plan.some(function (r) { return norm(r.ESTADO) === 'BORRADOR'; }),
       misMarcas: S.misMarcas || [], hayFabrik: !!fab, eventos: sem.eventos || [], conf: sem.conf, confSiguiente: sem.confSiguiente,
       pendientes: sem.pendientes || [], cambios: sem.cambios || [], propuestas: propuestas, carrera: sem.carrera || [], metas: sem.metas || null, chequeos: sem.chequeos || [], op: sem.op || null, push: !!sem.push, fabrikCambios: sem.fabrikCambios || [],
-      refuerzos: sem.refuerzos || [], refuerzosSig: sem.refuerzosSig || [], notasBloque: sem.notasBloque || [], grabacion: sem.grabacion || {}, avisosVistos: sem.avisosVistos || [],
+      refuerzos: sem.refuerzos || [], refuerzosSig: sem.refuerzosSig || [], notasBloque: sem.notasBloque || [], notasSesion: sem.notasSesion || [], grabacion: sem.grabacion || {}, avisosVistos: sem.avisosVistos || [],
       fabrikCargado: !!sem.fabrikCargado, porAprobar: sem.eventosPorAprobar || [], enduranceManana: !!sem.enduranceManana,
       sinHueco: (sem.plan || []).filter(function (r) { return norm(r.ESTADO) === 'SIN HUECO'; }), extrasTxt: sem.extras || '', extrasParcial: sem.extrasParcial || null, videosVer: sem.videosVer || '', competisPreguntas: sem.competisPreguntas || [], fabrikDias: sem.fabrikDias || [], rpeEst: fab ? fab.dias.reduce(function (o, fd) { if (fd.rpeEstimado) o[fd.nombre] = 1; return o; }, {}) : {} };
   }
@@ -613,7 +616,7 @@
     });
   }
   /** Lo pintado de forma optimista (registro, carrera, chequeo…) pasa a la caché de la semana abierta; queda «sucia» hasta que el servidor confirme y se revalide. */
-  var CS_CAMPOS = ['registro', 'carrera', 'chequeos', 'notasBloque', 'pendientes', 'sueno', 'feedbackAyer', 'avisosVistos', 'plan'];   // v0.49 · «plan»: las notas por bloque pintadas ya
+  var CS_CAMPOS = ['registro', 'carrera', 'chequeos', 'notasBloque', 'notasSesion', 'pendientes', 'sueno', 'feedbackAyer', 'avisosVistos', 'plan'];   // v0.49 · «plan»: las notas por bloque pintadas ya
   function csSincronizar() {
     var d = S.data, r = d && CS.mem[d.semana]; if (!r) return;
     CS_CAMPOS.forEach(function (k) { if (d[k] !== undefined) r.sem[k] = d[k]; });
@@ -1400,11 +1403,12 @@
       return '<span class="v-tag">' + esc(nombreVersion(n)) + '</span>'; }).join('') + '<span>Si compites, abre los desplegables naranjas de cada bloque: ahí está lo que cambia.</span></div>';
     if (!x.bloques.length) html += '<div class="empty">' + (x.iso === d.hoy ? 'Hoy' : 'Este día') + ' no hay nada programado. Descanso.</div>';
     var turno = null, turnoAct = {};
+    nsAplicar(d, x);
     html += '<div class="blocks">' + x.bloques.map(function (b) {
       var sep = '';
       if (x.doble && b.turno !== turno) { turno = b.turno; sep = '<div class="turno">' + (turno === 'AM' ? '☀️ Mañana' : '🌙 Tarde') + '</div>'; }
       var tk = b.turno === 'PM' ? 'PM' : 'AM';
-      if (!turnoAct[tk] && !/CANCELADO/.test(norm(b.estado))) { turnoAct[tk] = 1; sep += htmlActivacion(d, x.iso, tk); }
+      if (!turnoAct[tk] && !/CANCELADO/.test(norm(b.estado))) { turnoAct[tk] = 1; sep += htmlSesionBarra(d, x, tk) + htmlActivacion(d, x.iso, tk); }
       return sep + bloque(b, x, d);
     }).join('') + (x.variantesExtra || []).map(bloqueExtra).join('') + '</div>' +
       (x.iso >= sumarDias(d.hoy, -1) ? '<button class="add-blk" type="button" data-nuevo-bloque="' + x.iso + '">＋ Añadir bloque <span>(entra en borrador)</span></button>' : '');
@@ -1577,20 +1581,14 @@
     var puedeCambiar = b.extra && !b.fabrikAjeno && /^(BORRADOR|PROGRAMADO)$/.test(est) && !/FUSION|COMPETI|FABRIK/.test(norm(b.origen || ''));   // v0.44 · también carrera y ergo (20′ de erg → carrera Z2)
     var accExtra = b.extra && !/^PROPUESTA/.test(est) ? '<div class="b-acc">' + botonMover + (puedeCambiar ? '<button type="button" class="btn-ghost sm" data-cambiar-est="' + esc(b.id) + '">⇄ Estímulo</button>' : '') + (norm(b.origen) === 'FUSION' ? '<button type="button" class="btn-ghost sm" data-desfusionar="' + esc(b.id) + '">↶ Deshacer fusión</button>' : '') + (est === 'BORRADOR' ? '<button type="button" class="btn-ghost sm" data-borrar-bloque="' + esc(b.id) + '">Quitar borrador</button>' : '') +
       '<button type="button" class="btn-ghost sm" data-plantilla="' + esc(b.id) + '">☆ Guardar como plantilla</button></div>' : (botonMover ? '<div class="b-acc">' + botonMover + '</div>' : '');
-    var sci = (b.porque || b.ciencia || b.interf || pP || b.explic) ? '<details class="sci"><summary>Por qué y ciencia</summary><div class="exp-body">' +
-      (b.explic ? '<div class="prose-n pre">' + esc(b.explic) + '</div>' : '') +
-      (pP ? '<div class="part-lbl">Protocolo ' + pP + '</div><p class="why-t">' + esc(CIENCIA_P[pP]) + '</p>' : '') +
-      (b.porque ? '<div class="part-lbl">Por qué va aquí</div><p class="why-t">' + esc(b.porque) + '</p>' : '') +
-      (b.ciencia ? '<div class="part-lbl">Explicación técnica, fisiológica y biológica</div><div class="prose-n">' + esc(b.ciencia) + '</div>' : '') +
-      (b.interf ? '<div class="part-lbl">Posibles interferencias</div><div class="prose-n">' + esc(b.interf) + '</div>' : '') + '</div></details>' : '';
     if (norm(b.origen || '') === 'CLASE') tagEst = '<div class="b-state clase">👥 Para la clase · no es para ti (no cuenta en tus metas)</div>' + tagEst;   // v0.31.4
-    return '<article class="block' + (b.extra ? ' extra' : '') + (norm(b.origen || '') === 'CLASE' ? ' clase' : '') + (b.clave ? ' clave' : '') + (est === 'NO HACER' ? ' off' : '') + (/^PROPUESTA/.test(est) ? ' prop' : '') + '" id="b-' + esc(b.n) + '">' + cab + tagEst + htmlNotaP(x, b) +
+    return '<article class="block' + (b.extra ? ' extra' : '') + (norm(b.origen || '') === 'CLASE' ? ' clase' : '') + (b.clave ? ' clave' : '') + (est === 'NO HACER' ? ' off' : '') + (/^PROPUESTA/.test(est) ? ' prop' : '') + '" id="b-' + esc(b.n) + '">' + cab + tagEst + htmlNotaSesionBloque(b) +
       (prep.length ? '<details><summary>Calentamiento y activación</summary><div class="exp-body">' + prep.map(parte).join('') + '</div></details>' : '') +
-      pctB.html + main.map(parte).join('') + (b.alternativas ? '<details class="alt"><summary>↔ Alternativas · elige según con quién entrenas</summary><div class="exp-body"><div class="prose-n pre">' + esc(b.alternativas) + '</div></div></details>' : '') + sci +
+      pctB.html + main.map(parte).join('') + (b.alternativas ? '<details class="alt"><summary>↔ Alternativas · elige según con quién entrenas</summary><div class="exp-body"><div class="prose-n pre">' + esc(b.alternativas) + '</div></div></details>' : '') +
       (adapt.length ? '<details><summary>Adaptaciones</summary><div class="exp-body">' + adapt.map(parte).join('') + '</div></details>' : '') +
       (notas ? '<details><summary class="coach-sum">Notas del coach</summary><div class="exp-body">' + notas + '</div></details>' : '') +
       (b.variantes || []).map(function (v) { return htmlVariante(v, parte); }).join('') +
-      grab + htmlRendimiento(d, x, b) + accMet + accExtra + filaRegistro(d, x, b) +
+      grab + accMet + accExtra + filaRegistro(d, x, b) +
       '</article>';
   }
 
@@ -1675,15 +1673,14 @@
 
   // ---------- rendimiento y mejora: mis notas + recomendación (editable, con «Restaurar») ----------
   function notaBloqueDe(d, iso, id) { return (d.notasBloque || []).filter(function (n) { return aIso(n.FECHA) === iso && n.ID_PLAN === id; })[0] || null; }
-  function htmlRendimiento(d, x, b) {
-    if (/NO HACER|CANCELADO/.test(norm(b.estado))) return '';
+  /** v0.50 · «Rendimiento y mejora» de un bloque (recomendación editable con «Restaurar»); lo pinta la ventana «Rendimiento de la sesión» (pend.js). Sin «Mis notas»: la nota es de la sesión. */
+  function htmlRendBloque(d, x, b) {
     var id = idPlanDe(x, b), n = notaBloqueDe(d, x.iso, id), auto = recomendar(b, x), rec = n && n['RECOMENDACIÓN'] ? n['RECOMENDACIÓN'] : auto;
     var ref = esc(JSON.stringify({ iso: x.iso, id: id, bloque: (b.extra ? 'EXTRA · ' : b.n + ': ') + b.titulo }));
-    return '<details class="rend"><summary>Rendimiento y mejora' + (n && n['MIS NOTAS'] ? ' · <span class="hint">con notas</span>' : '') + '</summary><div class="exp-body">' +
-      '<label>Mis notas</label><textarea class="inp" rows="3" data-rend-notas placeholder="Cargas, sensaciones, qué mejorar la próxima vez…">' + esc(n ? n['MIS NOTAS'] : '') + '</textarea>' +
-      '<label>En qué centrarte y cómo afrontarlo' + (n && n['RECOMENDACIÓN'] ? ' <span class="tag">editada</span>' : '') + '</label><textarea class="inp" rows="6" data-rend-rec>' + esc(rec) + '</textarea>' +
+    return '<div class="part-lbl">Rendimiento y mejora · en qué centrarte y cómo afrontarlo' + (n && n['RECOMENDACIÓN'] ? ' <span class="tag">editada</span>' : '') + '</div>' +
+      '<textarea class="inp" rows="6" data-rend-rec>' + esc(rec) + '</textarea>' +
       '<div class="b-acc"><button type="button" class="btn-ghost sm" data-rend-restaurar="' + ref + '"' + (n && n['RECOMENDACIÓN'] ? '' : ' hidden') + '>↺ Restaurar recomendación</button>' +
-      '<button type="button" class="btn sm" data-rend-guardar="' + ref + '">Guardar</button></div></div></details>';
+      '<button type="button" class="btn sm" data-rend-guardar="' + ref + '">Guardar</button></div>';
   }
   var GIMN = /T2B|TOES TO|C2B|CHEST TO BAR|PULL[- ]?UPS?|HSPU|MUSCLE UP|BMU|RMU|DIPS?\b|K2E|V-UPS/, CARGA_M = /THRUSTER|WALL BALL|CLEAN|SNATCH|DEADLIFT|LUNGE|DEVIL|OVERHEAD SQUAT|OHS|DB /;
   function partir(n, gimn) {
@@ -1891,7 +1888,7 @@
     var corregir = imp ? '<button type="button" class="btn-ghost sm" data-nohecho="' + nh + '" aria-label="No lo hice: no cuenta como hecho">✕ No hecho</button>' +
       '<button type="button" class="btn-ghost sm" data-apend="' + nh + '" aria-label="No lo hice: guardar en el banco de pendientes">📌 Pendiente</button>' : '';
     var fila = '<div class="reg-row' + (imp ? ' imp' : '') + '">' + est + '<span class="grow"></span>' + (off || r || imp ? '' : '<button type="button" class="btn-ghost sm" data-nohacer="' + nh + '">No hacer</button>') + corregir + rapido +
-      (off ? '' : botonNota(x, b)) + '<button type="button" class="btn-ghost sm" data-reg="' + dato + '">' + (r ? 'Editar' : 'Registrar') + '</button></div>';
+      '<button type="button" class="btn-ghost sm" data-reg="' + dato + '">' + (r ? 'Editar' : 'Registrar') + '</button></div>';
     var rate = '';
     if (!off && x.iso <= d.hoy && pideFb(b)) {   // como en la app de Gabi: solo se valora el día de hoy y los anteriores · v0.49.8: solo SS/S
       var rpe = r ? String(r.RPE || '') : '', dat = r ? String(r['DATOS (parciales/vatios)'] || '').trim() : '', tieneRes = !!leerResultado(dat);
@@ -1903,7 +1900,7 @@
         '<div class="exp-body" data-rpe-blq="' + dato + '"><div class="hint">' + escalaTxt('rpe', false).slice(1, -1) + '</div>' + chips +
         (run ? '' : '<div class="vb-acc"><button type="button" class="btn-ghost" data-resultado="' + dato + '">' + (tieneRes ? 'Cambiar mi resultado' : '＋ Apuntar mi resultado') + '</button></div>') + '</div></details>';
     }
-    return '<div class="reg-fila" data-fila="' + esc(x.iso + '|' + id) + '">' + fila + rate + (off ? '' : htmlNotaVal(d, x, b, r)) + '</div>';
+    return '<div class="reg-fila" data-fila="' + esc(x.iso + '|' + id) + '">' + fila + rate + '</div>';
   }
   // ---------- v0.49 · notas por bloque (m-pend.js: abrirNota / abrirNotaValor) ----------
   //   La nota se ve en azul dentro del bloque (--nota-azul, legible en claro y oscuro). Cuando el bloque pasa (fecha < hoy) o se registra (Sí / Parcial),
@@ -1942,6 +1939,70 @@
       var x = S.data.dias.filter(function (y) { return y.iso === iso; })[0], b = x && x.bloques.filter(function (y) { return idNotaDe(y) === id; })[0];
       if (b && notaToca(S.data, x, b, registroDe(iso, id))) setTimeout(function () { if ($scrim.hidden) abrirNotaValor({ iso: iso, id: id, t: b.titulo }); }, 700);
     } catch (e) {}
+  }
+  // ---------- v0.50 · NOTA DE LA SESIÓN (día + turno) ----------
+  //   Un único campo por sesión (APP · NOTAS SESIÓN). Si el texto menciona un bloque («B3», «bloque 3» o su nombre), ese fragmento sale también dentro del bloque, en azul (.nota-ses).
+  //   Las notas por bloque que quedan son las del coach (b.nota → «Notas del coach»).
+  function turnoDe(b) { return b.turno === 'AM' ? 'AM' : 'PM'; }
+  function notaSesionDe(d, iso, turno) {
+    var f = (d.notasSesion || []).filter(function (n) { return aIso(n.FECHA) === iso && (n.TURNO || 'PM') === turno; })[0];
+    return f ? String(f.TEXTO || '') : '';
+  }
+  function nsPlano(s) { return norm(s).replace(/[^A-Z0-9]+/g, ' ').trim(); }
+  /** ¿Menciona el fragmento a este bloque? Por número («B3», «bloque 3», «bloque nº 3») o por nombre (el título completo o dos palabras seguidas de él). */
+  function nsMenciona(frag, b) {
+    var T = norm(frag), n = /^\d{1,2}$/.test(String(b.n || '')) ? String(b.n) : '';
+    if (n && new RegExp('(?:^|[^A-Z0-9])(?:BLOQUE|BLOQ|BLQ|B)\\s*\\.?\\s*(?:N[.º°O]*\\s*)?' + n + '(?![0-9])').test(T)) return true;
+    var P = ' ' + nsPlano(frag) + ' ', w = nsPlano(String(b.titulo || '').replace(/\([^)]*\)/g, ' ')).split(' ').filter(Boolean);
+    if (!w.length) return false;
+    if (w.length === 1) return w[0].length >= 4 && P.indexOf(' ' + w[0] + ' ') >= 0;
+    if (P.indexOf(' ' + w.join(' ') + ' ') >= 0) return true;
+    for (var i = 0; i + 1 < w.length; i++) if ((w[i].length >= 4 || w[i + 1].length >= 4) && P.indexOf(' ' + w[i] + ' ' + w[i + 1] + ' ') >= 0) return true;
+    return false;
+  }
+  /** Reparte la nota entre los bloques: devuelve un array (uno por bloque) con los fragmentos que lo mencionan. Si la línea empieza por la mención («B3: …»), va la línea entera; si no, solo la frase. */
+  function nsFragmentos(texto, bloques) {
+    var out = bloques.map(function () { return []; });
+    String(texto || '').split('\n').forEach(function (lin) {
+      lin = lin.trim(); if (!lin) return;
+      var frases = lin.match(/[^\n]+?(?:[.;!?](?=\s|$)|$)/g) || [lin], cab = (lin.match(/^[^:]{1,60}:/) || [''])[0];
+      bloques.forEach(function (b, i) {
+        if (cab && nsMenciona(cab, b)) { out[i].push(lin); return; }   // «B3: …» / «Split jerk: …» → toda la línea
+        frases.forEach(function (fr) { fr = fr.trim(); if (fr && nsMenciona(fr, b) && out[i].indexOf(fr) < 0) out[i].push(fr); });
+      });
+    });
+    return out;
+  }
+  function nsActivo(b) { return !/NO HACER|CANCELADO|PROPUESTA|OCULTO|SUSTITUIDO/.test(norm(b.estado || '')); }
+  /** Prepara los fragmentos azules de cada bloque del día (b._ns) antes de pintarlo. */
+  function nsAplicar(d, x) {
+    ['AM', 'PM'].forEach(function (tk) {
+      var bl = x.bloques.filter(function (b) { return turnoDe(b) === tk && nsActivo(b); }), fr = nsFragmentos(notaSesionDe(d, x.iso, tk), bl);
+      x.bloques.forEach(function (b) { if (turnoDe(b) === tk) b._ns = []; });
+      bl.forEach(function (b, i) { b._ns = fr[i]; });
+    });
+  }
+  function htmlNotaSesionBloque(b) {
+    if (!b._ns || !b._ns.length) return '';
+    return '<div class="b-nota nota-ses"><div class="nota-ses-t"><span class="b-nota-l">De tu nota de sesión</span> ' + b._ns.map(esc).join(' · ') + '</div></div>';
+  }
+  /** Barra al principio de cada sesión: botón «Rendimiento de la sesión» + la nota única de la sesión. */
+  function htmlSesionBarra(d, x, tk) {
+    var t = notaSesionDe(d, x.iso, tk), ref = x.iso + '|' + tk;
+    return '<div class="ses-bar" data-ses="' + esc(ref) + '"><button type="button" class="btn-ghost sm" data-rend-ses="' + esc(ref) + '">📈 Rendimiento de la sesión</button>' +
+      (t ? '<div class="b-nota nota-ses"><div class="nota-ses-t"><span class="b-nota-l">Nota de la sesión</span> ' + esc(t).replace(/\n/g, '<br>') + '</div></div>' : '') +
+      '<details class="ses-nota"><summary>✎ ' + (t ? 'Editar la nota de la sesión' : 'Nota de la sesión') + '</summary><div class="exp-body">' +
+      '<textarea class="inp" rows="4" maxlength="2000" data-ses-txt placeholder="Cómo afrontar la sesión, cargas, sensaciones… Si nombras un bloque («B3», «bloque 3» o su nombre) ese fragmento sale en azul dentro del bloque.">' + esc(t) + '</textarea>' +
+      '<div class="b-acc"><button type="button" class="btn sm" data-ses-guardar="' + esc(ref) + '">Guardar</button></div></div></details></div>';
+  }
+  function guardarNotaSesion(btn) {
+    var p = btn.dataset.sesGuardar.split('|'), iso = p[0], turno = p[1], d = S.data, ta = btn.closest('.ses-bar').querySelector('[data-ses-txt]');
+    var texto = String(ta.value || '').replace(/\r\n?/g, '\n').split('\n').map(function (l) { return l.trim(); }).join('\n').trim().slice(0, 2000), antes = d.notasSesion || [];
+    if (texto === notaSesionDe(d, iso, turno)) { toast('Sin cambios'); return; }
+    d.notasSesion = antes.filter(function (n) { return !(aIso(n.FECHA) === iso && (n.TURNO || 'PM') === turno); }).concat(texto ? [{ FECHA: aTxt(iso), TURNO: turno, TEXTO: texto }] : []);
+    repintarDia(true);
+    toast(!texto ? 'Nota quitada' : navigator.onLine ? 'Nota guardada' : 'Nota guardada · se enviará al volver la conexión');
+    guardarFondo({ action: 'nota_sesion', fecha: iso, turno: turno, texto: texto }, null, function () { d.notasSesion = antes; repintarDia(true); });
   }
   function abrirRegistro(ref) {
     var r = registroDe(ref.iso, ref.id) || {};
@@ -1993,7 +2054,7 @@
       S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === reg.FECHA && y.ID_PLAN === reg.ID_PLAN); }).concat([reg]);
       if (conCar) { S.data.carrera = (S.data.carrera || []).filter(function (y) { return !(y.FECHA === car.FECHA && (y.ID_PLAN || '') === (car.ID_PLAN || '')); }).concat([car]); }
       if (marca) { S.marcasFilas = (S.marcasFilas || []).concat([marca]); prepararMarcas(S.marcasFilas); }
-      cerrarHoja(); render(); if (reg.HECHO !== 'No') notaTrasRegistro(ref.iso, ref.id);
+      cerrarHoja(); render();
       toast(!navigator.onLine ? 'Guardado sin conexión: se enviará al volver' : marca ? '🏆 Guardado · marca añadida: ' + pm + ' ' + pv : 'Guardado');
       var cuerpos = [{ action: 'registrar', registro: reg }];
       if (conCar) cuerpos.push({ action: 'carrera', carrera: car });
@@ -2583,7 +2644,7 @@
   //   Nunca bloquea: rteUso solo empuja a un array. Cada 60 s (y al ocultar la página) el lote pasa a localStorage y se envía en segundo plano
   //   (action «uso_log», sin barra de carga). Si falla o no hay red, el lote se queda guardado y se reenvía; el servidor deduplica por «op».
   //   Detalle: solo letras minúsculas, cifras y _.:=,+- (60 caracteres): nunca texto libre del usuario.
-  var UL_ACC = /^(nota_plan|nota_valorar|registrar|registrar_dia|registro_borrar|cambio|cambio_resolver|no_hacer|cancelar|reactivar|fusionar|desfusionar|cambiar_estimulo|intercambiar|intercambiar_sesion|estimulos_cambio|pend_marcar|pend_estado|pend_propuesta|pend_programar|pendiente|pendiente_editar|pendientes_banco|cargar_fabrik|extras_previa|generar_extras|feedback_extra|bloque|bloque_editar|bloque_quitar|bloque_borrar|plantilla|semana_manual|molestia|sueno|pct_bloque|marca|wod|metcon_generar|reest_proponer|reest_aplicar|evento|dia_aprobar|nutri_marcar|nutri_aprobar|chequeo|carrera|meta|meta_ajuste|refuerzo|nota_bloque|pedir_claude|plan_aprobar|semana_dobles|regla_activa|enviar_resumen|backup_ahora)$/;
+  var UL_ACC = /^(nota_sesion|nota_plan|nota_valorar|registrar|registrar_dia|registro_borrar|cambio|cambio_resolver|no_hacer|cancelar|reactivar|fusionar|desfusionar|cambiar_estimulo|intercambiar|intercambiar_sesion|estimulos_cambio|pend_marcar|pend_estado|pend_propuesta|pend_programar|pendiente|pendiente_editar|pendientes_banco|cargar_fabrik|extras_previa|generar_extras|feedback_extra|bloque|bloque_editar|bloque_quitar|bloque_borrar|plantilla|semana_manual|molestia|sueno|pct_bloque|marca|wod|metcon_generar|reest_proponer|reest_aplicar|evento|dia_aprobar|nutri_marcar|nutri_aprobar|chequeo|carrera|meta|meta_ajuste|refuerzo|nota_bloque|pedir_claude|plan_aprobar|semana_dobles|regla_activa|enviar_resumen|backup_ahora)$/;
   function ulSan(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9_.:+-]/g, '').slice(0, 24); }
   function rteUso(ev, det) {
     try {
@@ -3086,7 +3147,7 @@
     abrirChequeo = perezoso('menu', 'abrirChequeo'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirNuevoBloque = perezoso('menu', 'abrirNuevoBloque'), abrirEditarPendiente = perezoso('menu', 'abrirEditarPendiente'), guardarComoPlantilla = perezoso('menu', 'guardarComoPlantilla'),
     renderHoja = perezoso('menu', 'renderHoja'), renderExtras = perezoso('menu', 'renderExtras'), renderReest = perezoso('menu', 'renderReest'), renderCompetis = perezoso('comp', 'renderCompetis'), abrirFichaCompeti = perezoso('comp', 'abrirFichaCompeti'), abrirPlanCompeti = perezoso('comp', 'abrirPlanCompeti'), renderAprendizaje = perezoso('apr', 'renderAprendizaje'), renderOperacion = perezoso('menu', 'renderOperacion'), abrirMaterialNuevo = perezoso('menu', 'abrirMaterialNuevo'), abrirCompartir = perezoso('menu', 'abrirCompartir'), abrirPreviaExtras = perezoso('menu', 'abrirPreviaExtras'), abrirEditarBloque = perezoso('menu', 'abrirEditarBloque'), abrirGuardarWod = perezoso('menu', 'abrirGuardarWod'), guardarRendimiento = perezoso('menu', 'guardarRendimiento'),
     renderReorg = perezoso('menu', 'renderReorg'), abrirReorg = perezoso('menu', 'abrirReorg'),   // v0.49 · menú único «Reorganizar semana»
-    abrirNota = perezoso('pend', 'abrirNota'), abrirNotaValor = perezoso('pend', 'abrirNotaValor'),   // v0.49 · notas por bloque
+    abrirRendSesion = perezoso('pend', 'abrirRendSesion'), abrirNota = perezoso('pend', 'abrirNota'), abrirNotaValor = perezoso('pend', 'abrirNotaValor'),   // v0.49 · notas por bloque
     renderPendientes = perezoso('pend', 'renderPendientes'), abrirBanco = perezoso('pend', 'abrirBanco'), abrirCambioEstimulo = perezoso('pend', 'abrirCambioEstimulo'),   // v0.44 · banco de pendientes y cambio de estímulo
     renderRendimiento = perezoso('rend', 'renderRendimiento'), renderEvolucion = perezoso('rend', 'renderEvolucion'), cargarSalud = perezoso('rend', 'cargarSalud'), renderResumenLunes = perezoso('rend', 'renderResumenLunes'), abrirSesion = perezoso('rend', 'abrirSesion'), abrirCalendario = perezoso('menu', 'abrirCalendario'), guardarFeedbackAyer = perezoso('rend', 'guardarFeedbackAyer'), infCargar = perezoso('rend', 'infCargar');
   // El botón ▶ de cada parte: si el timer aún no se ha descargado, se descarga y se abre su editor.
@@ -3126,7 +3187,6 @@
         var res = rs[0] || {};
         if (res.registro) S.data.registro = S.data.registro.filter(function (y) { return !(y.FECHA === rg.FECHA && y.ID_PLAN === rg.ID_PLAN); }).concat([res.registro]);
       }, function () { S.data.registro = antesH; render(); });
-      notaTrasRegistro(rf.iso, rf.id);
       return;
     }
     if ((b = t.closest('[data-rpe-rap]'))) {   // v0.34 · RPE del bloque: un toque y se guarda (como en la app de Gabi)
@@ -3206,6 +3266,8 @@
       return;
     }
     if ((b = t.closest('[data-guardar-wod]'))) { abrirGuardarWod(JSON.parse(b.dataset.guardarWod)); return; }
+    if ((b = t.closest('[data-rend-ses]'))) { abrirRendSesion(b.dataset.rendSes); return; }   // v0.50 · ventana única de la sesión
+    if ((b = t.closest('[data-ses-guardar]'))) { guardarNotaSesion(b); return; }
     if ((b = t.closest('[data-rend-guardar]'))) { guardarRendimiento(b, false); return; }
     if ((b = t.closest('[data-rend-restaurar]'))) { guardarRendimiento(b, true); return; }
     if ((b = t.closest('[data-sueno]'))) { var ps = b.dataset.sueno.split('|'); guardarSueno(ps[0], ps[1]); return; }

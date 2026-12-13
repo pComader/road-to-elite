@@ -82,7 +82,7 @@ function migrarTestsAEventos_() {
 /** Un solo disparador hace las tres fases en orden y deja el resultado en APP · CONFIG (clave «ultimo_domingo»). */
 function domingoNoche() { return conSalud_('domingoNoche', domingoNoche_sin_); }
 function domingoNoche_sin_() {
-  var fases = [['warm-up lunes', function () { asegurarWarmupLunes_(sumarDias(lunesDe_(hoyIso_()), 7)); }], ['cierre', cierreSemanal], ['carrera', function () { ajusteCarrera_(); }], ['aprendizaje', function () { aprendizajeSemanal(); }], ['backup', backupSemanal], ['archivo', archivarSiToca_], ['uso', usoSemanal]], estado = [];
+  var fases = [['warm-up lunes', function () { asegurarWarmupLunes_(sumarDias(lunesDe_(hoyIso_()), 7)); }], ['cierre', cierreSemanal], ['reglas caducadas', caducarReglas_], ['carrera', function () { ajusteCarrera_(); }], ['aprendizaje', function () { aprendizajeSemanal(); }], ['backup', backupSemanal], ['archivo', archivarSiToca_], ['uso', usoSemanal]], estado = [];
   fases.forEach(function (f) {
     try { f[1](); estado.push(f[0] + ' OK ' + Utilities.formatDate(new Date(), CONFIG.ZONA, 'HH:mm')); }
     catch (e) { estado.push(f[0] + ' FALLO (' + String(e && e.message || e).slice(0, 120) + ')'); }
@@ -90,10 +90,11 @@ function domingoNoche_sin_() {
   ponerConfig_('ultimo_domingo', hoyTxt_() + ' · ' + estado.join(' · '), 'Resultado de las tareas del domingo (lo lee el informe de las 23:30)');
   Logger.log('OK · Domingo: ' + estado.join(' · '));
 }
-function ponerConfig_(clave, valor, nota) {
-  var x = listar_(HOJAS.CONFIG).filter(function (r) { return r.CLAVE === clave; })[0];
-  if (x) actualizarFila_(HOJAS.CONFIG, x._fila, { VALOR: valor });
-  else anadirFila_(HOJAS.CONFIG, { CLAVE: clave, VALOR: valor, NOTA: nota || '' });
+function ponerConfig_(clave, valor, nota, caduca) {   // v0.50 · caduca (opcional): dd/mm/aaaa o aaaa-mm-dd → columna CADUCA (la archiva caducarReglas_)
+  var x = listar_(HOJAS.CONFIG).filter(function (r) { return r.CLAVE === clave; })[0], o = { VALOR: valor };
+  if (caduca) { try { asegurarColumna_(HOJAS.CONFIG, 'CADUCA'); } catch (e) {} o.CADUCA = caduca; }
+  if (x) actualizarFila_(HOJAS.CONFIG, x._fila, o);
+  else { o.CLAVE = clave; o.NOTA = nota || ''; anadirFila_(HOJAS.CONFIG, o); }
 }
 
 /** La semana de Fabrik ya construida, con caché de 5 min (Fabrik solo se lee). */

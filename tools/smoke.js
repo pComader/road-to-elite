@@ -49,6 +49,25 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
   if (cargado) ['doPost', 'doGet', 'accion_', 'semanaCompleta_', 'semanaCacheada_', 'guardarRegistro_', 'registrarDia_', 'cargarFabrikSemana_', 'generarExtras_', 'noHacer_', 'usoRegistrar_', 'usoLogRegistrar_', 'peticionAnadir_', 'usoDiario', 'usoSemanal', 'prepararUsoApp_']
     .forEach(n => chk(esFn(n), 'existe la función ' + n));
 
+  // 2b. v0.50 · fichas de ciencia por tipo de bloque (44_ciencia_bloques): estructura, fuentes y que 06 las use
+  if (cargado) {
+    try {
+      chk(esFn('cienciaBloque_') && esFn('cienciaTipoDe_') && esFn('cienciaTexto_'), 'ciencia por bloque: existen cienciaBloque_, cienciaTipoDe_ y cienciaTexto_');
+      const H = JSON.parse(vm.runInContext("JSON.stringify(cienciaBloque_('haltero'))", ctx));
+      chk(H && Array.isArray(H.fuentes) && H.fuentes.length >= 2, "cienciaBloque_('haltero') devuelve fuentes con al menos 2 entradas", H && JSON.stringify(H.fuentes && H.fuentes.length));
+      const T = JSON.parse(vm.runInContext("JSON.stringify(Object.keys(CIENCIA_BLOQUES_.tipos).map(function (k) { return cienciaBloque_(k); }))", ctx));
+      const malas = T.filter(f => !(f.rendimiento && f.porque && f.ciencia && f.mejora && f.evidencia && f.fuentes.length >= 2 && f.fuentes.length <= 5 && f.fuentes.every(s => s.id && s.cita && /^https:\/\//.test(s.url))));
+      chk(T.length >= 20 && !malas.length, 'ciencia por bloque: ' + T.length + ' tipos con rendimiento, porque, ciencia, mejora, evidencia y 2–5 fuentes con enlace', malas.map(f => f.tipo).join(', '));
+      const sinRef = T.filter(f => { const ids = f.fuentes.map(s => s.id), cit = ((f.ciencia + ' ' + f.nota).match(/\[[RX]\d\d\]/g) || []).map(x => x.slice(1, -1)); return cit.some(c => ids.indexOf(c) < 0) || !cit.length; });
+      chk(!sinRef.length, 'ciencia por bloque: toda [ref] del texto está en sus fuentes (y cada ficha cita alguna)', sinRef.map(f => f.tipo).join(', '));
+      chk(vm.runInContext("cienciaBloque_('no_existe') === null && cienciaBloque_('gimnasticos').tipo === 'gimnastico_tiron' && cienciaBloque_('metcon').tipo === 'metcon_medio'", ctx), 'ciencia por bloque: tipo desconocido → null (queda el texto antiguo) y alias de los tipos de 06');
+      chk(/Reintroducción progresiva/.test(T.find(f => f.tipo === 'z5_vo2max').nota) && /Reintroducción progresiva/.test(T.find(f => f.tipo === 'sprint_carrera').nota), 'ciencia por bloque: Z5 y sprints llevan la nota de reintroducción progresiva');
+      chk(!T.some(f => /Pablo|operaci[oó]n|Benacaz/i.test(JSON.stringify(f))), 'ciencia por bloque: sin datos personales ni de salud (repo público)');
+      const F = JSON.parse(vm.runInContext("(function () { var b = { titulo: 'METCON', partes: [{ etiqueta: '', texto: 'AMRAP 6\\' 10 THRUSTERS + 10 BURPEES' }] }; var f = fichaCienciaFabrik_(b, textoBloque_(b), tipoBloque_(b), true); var g = fichaCienciaFabrik_({ titulo: 'SKILL', partes: [] }, 'SKILL', 'otro', false); return JSON.stringify({ tipo: f && f.tipo, txt: f ? cienciaTexto_(f) : '', otro: g }); })()", ctx));
+      chk(F.tipo === 'metcon_corto' && /Fuentes:/.test(F.txt) && /Nivel de evidencia/.test(F.txt) && F.otro === null, '06 usa la ficha por dominio de tiempo (AMRAP 6′ → metcon_corto) y deja el texto antiguo si no hay tipo', JSON.stringify(F).slice(0, 120));
+    } catch (e) { fallo('ciencia por bloque lanzó: ' + e.message); }
+  }
+
   // 3. Router
   const ini = code.indexOf('function accion_('), fin = code.indexOf('\nfunction ', ini + 10);
   const cuerpo = code.slice(ini, fin < 0 ? undefined : fin);
@@ -590,6 +609,67 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(f.valNota('2026-12-08', 'E1').v === 4 && f.notaToca(d, { iso: '2026-12-08' }, B(), null) === false, 'pregunta: lo recién guardado (aún sin confirmar) cuenta como valorado');
     }
   } catch (e) { fallo('v0.49 · front (menú y notas) lanzó: ' + e.message); }
+
+  // 6c. v0.50 · nota de la SESIÓN: detección del bloque mencionado (B3 / bloque 3 / nombre) y que ya no queden desplegables por bloque
+  try {
+    const a1 = core.indexOf('function nsPlano('), b1 = core.indexOf('function nsActivo(');
+    if (a1 < 0 || b1 < a1) fallo('core.js: no se localiza el bloque puro de la nota de sesión (nsPlano … nsActivo)');
+    else {
+      const sb = vm.createContext({ norm: s => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '') });
+      vm.runInContext(core.slice(a1, b1) + '\nthis.f = { nsFragmentos: nsFragmentos, nsMenciona: nsMenciona };', sb);
+      const bl = [{ n: '1', titulo: 'Warm-up' }, { n: '2', titulo: 'Front squat' }, { n: '3', titulo: 'Split jerk + push press' }, { n: '4', titulo: 'Metcon' }, { n: 'F1', extra: true, titulo: 'Z2 · carrera suave' }];
+      const fr = t => sb.f.nsFragmentos(t, bl).map(a => a.join('|'));
+      let r = fr('B3 partir 5×3 sin soltar la barra');
+      chk(r[2] === 'B3 partir 5×3 sin soltar la barra' && !r[0] && !r[1] && !r[3], 'nota de sesión: «B3» → bloque 3', JSON.stringify(r));
+      r = fr('Hoy voy justo. En el bloque 2 subir 2,5 kg. Dormir bien.');
+      chk(r[1] === 'En el bloque 2 subir 2,5 kg.' && !r[0] && !r[2] && !r[3], 'nota de sesión: «bloque 2» → solo esa frase', JSON.stringify(r));
+      r = fr('Bloque nº 4: ritmo constante\nResto normal');
+      chk(r[3] === 'Bloque nº 4: ritmo constante' && !r[2], 'nota de sesión: «Bloque nº 4:» → toda la línea', JSON.stringify(r));
+      r = fr('Cuidado con el split jerk, el hombro. Todo lo demás bien.');
+      chk(r[2] === 'Cuidado con el split jerk, el hombro.' && !r[1], 'nota de sesión: por nombre («split jerk»)', JSON.stringify(r));
+      r = fr('Front squat: pausa de 2″ abajo');
+      chk(r[1] === 'Front squat: pausa de 2″ abajo', 'nota de sesión: línea migrada «Título: texto» (nombre completo, con tildes y mayúsculas indiferentes)', JSON.stringify(r));
+      r = fr('B13 no es el 3 y el bloque 33 tampoco; B30 menos');
+      chk(r.every(x => !x), 'nota de sesión: B13 / bloque 33 / B30 no confunden con el bloque 3', JSON.stringify(r));
+      r = fr('Nada que ver con ningún bloque concreto');
+      chk(r.every(x => !x), 'nota de sesión: sin mención no sale nada en ningún bloque');
+      r = fr('Z2 carrera suave 40′ y B1 con calma');
+      chk(r[4] === 'Z2 carrera suave 40′ y B1 con calma' && r[0] === 'Z2 carrera suave 40′ y B1 con calma', 'nota de sesión: una frase puede aparecer en varios bloques (número y nombre)', JSON.stringify(r));
+    }
+    chk(!/Rendimiento y mejora<\/summary>/.test(core) && !/<summary>Por qué y ciencia/.test(core), 'bloque: quitados los desplegables «Rendimiento y mejora» y «Por qué y ciencia»');
+    chk(/Notas del coach/.test(core) && /abrirRendSesion = perezoso\('pend', 'abrirRendSesion'\)/.test(core) && /Rendimiento de la sesión/.test(core) && /function\s+abrirRendSesion\s*\(/.test(textos['pend.js'] || ''), 'sesión: botón «Rendimiento de la sesión» + ventana única; notas del coach en su desplegable');
+    chk(/cienciaFuentes/.test(textos['pend.js'] || '') && /nota-ses-t\{color:var\(--nota-azul\)/.test(textos['styles.css'] !== undefined ? textos['styles.css'] : leer('src/styles.css')), 'sesión: enlaces de b.cienciaFuentes preparados y clase azul propia (.nota-ses-t)');
+  } catch (e) { fallo('v0.50 · front (nota de sesión) lanzó: ' + e.message); }
+
+  // 6d. v0.50 · servidor: notas de sesión y caducidad de reglas (45_notas_sesion.gs)
+  if (cargado && esFn('caducarReglas_')) {
+    try {
+      const J = e => JSON.parse(vm.runInContext('JSON.stringify(' + e + ')', ctx));
+      chk(casos.includes('nota_sesion'), "router: 'nota_sesion'");
+      chk(J("reglaCaduca_('01/12/2026')") === '2026-12-01' && J("reglaCaduca_('2026-12-01')") === '2026-12-01' && J("reglaCaduca_('1/2/27')") === '2027-02-01' && J("reglaCaduca_('31/02/2026')") === '' && J("reglaCaduca_('texto')") === '' && J("reglaCaduca_('')") === '', 'caducidad: fechas dd/mm/aaaa e ISO; lo demás no es fecha');
+      const L = J("notaSesionMezcla_('B3: ok', ['Split jerk: pausa', 'B3: ok', 'Metcon:  ritmo\\n  parejo'])");
+      chk(L.anadidas === 2 && L.texto === 'B3: ok\nSplit jerk: pausa\nMetcon: ritmo parejo', 'migración: añade solo las líneas que faltan (idempotente)', JSON.stringify(L));
+      const M = J("notasSesionMigrarCalc_([{ ID: 'P1', FECHA: '08/12/2026', TURNO: 'AM', 'TÍTULO': 'Front squat', NOTA: 'pausa 2 s', ESTADO: 'PROGRAMADO' }, { ID: 'P2', FECHA: '08/12/2026', TURNO: 'PM', 'TÍTULO': 'Split jerk', NOTA: '', ESTADO: 'PROGRAMADO' }, { ID: 'P3', FECHA: '08/12/2026', TURNO: 'PM', 'TÍTULO': 'Metcon', NOTA: 'x', ESTADO: 'CANCELADO' }], [{ ID_PLAN: 'P2', FECHA: '08/12/2026', 'MIS NOTAS': 'subir 2,5 kg' }, { ID_PLAN: 'NO', FECHA: '08/12/2026', 'MIS NOTAS': 'huérfana' }])");
+      chk(M.length === 2 && M[0].turno === 'AM' && M[0].lineas.join() === 'Front squat: pausa 2 s' && M[1].turno === 'PM' && M[1].lineas.join() === 'Split jerk: subir 2,5 kg', 'migración: cada nota por bloque va a la sesión (día + turno) de su bloque con su nombre delante; canceladas y huérfanas no', JSON.stringify(M));
+      // caducarReglas_ con una hoja simulada: solo se archivan y borran las filas con CADUCA vencida
+      const C = J(`(function () {
+        var g = { h: hojaMia_, hm: hojaMotorUso_, a: anadirFila_, b: bloqueo_, hoy: hoyIso_ };
+        var filas = [['CLAVE', 'VALOR', 'NOTA', 'CADUCA'], ['regla_vieja', 'x'.repeat(400), 'nota 1', '01/12/2026'], ['sin_fecha', 'v', 'n', ''], ['futura', 'f', '', '31/12/2026'], ['iso_vieja', 'iv', '', '2026-11-30'], ['hoy_mismo', 'h', '', '13/12/2026'], ['nota_texto', 'v', 'una descripción', 'no es fecha']], arch = [];
+        var sh = { getDataRange: function () { return { getDisplayValues: function () { return filas.map(function (r) { return r.slice(); }); } }; }, getLastColumn: function () { return 4; },
+          getRange: function (f, c, nf, nc) { return { getDisplayValues: function () { var o = []; for (var i = 0; i < nf; i++) o.push((filas[f - 1 + i] || []).slice(c - 1, c - 1 + nc)); return o; } }; },
+          deleteRow: function (f) { filas.splice(f - 1, 1); } };
+        try {
+          hoyIso_ = function () { return '2026-12-13'; }; hojaMia_ = function () { return sh; }; hojaMotorUso_ = function () { return {}; }; bloqueo_ = function (fn) { return fn(); };
+          anadirFila_ = function (h, o) { arch.push([h, o]); return 2; };
+          var r = caducarReglas_();
+          return { r: r, quedan: filas.map(function (x) { return x[0]; }), arch: arch };
+        } finally { hojaMia_ = g.h; hojaMotorUso_ = g.hm; anadirFila_ = g.a; bloqueo_ = g.b; hoyIso_ = g.hoy; }
+      })()`);
+      chk(C.r === 'OK · Reglas caducadas: 2 archivadas' && C.quedan.join() === 'CLAVE,sin_fecha,futura,hoy_mismo,nota_texto', 'caducarReglas_: borra solo las filas vencidas (sin fecha, futuras, de hoy o con texto en CADUCA no se tocan)', JSON.stringify(C));
+      chk(C.arch.length === 2 && C.arch[0][0] === 'APRENDIZAJE · REGLAS CADUCADAS' && C.arch[0][1].CLAVE === 'regla_vieja' && C.arch[0][1].CADUCA === '01/12/2026' && C.arch[0][1]['POR QUÉ SE PROGRAMÓ'].length === 300 && C.arch[0][1].NOTA === 'nota 1' && /^\d{2}\/\d{2}\/\d{4}$/.test(C.arch[0][1].FECHA_ARCHIVO), 'caducarReglas_: archiva FECHA_ARCHIVO, CLAVE, VALOR, CADUCA, POR QUÉ (300 car.) y NOTA en el Motor', JSON.stringify(C.arch[0]));
+      chk(/\['reglas caducadas', caducarReglas_\]/.test(code) && /prepararCaducidad_\(\) \+ ' · ' \+ caducarReglas_\(\)/.test(code), 'domingoNoche y configurar llaman a caducarReglas_');
+    } catch (e) { fallo('v0.50 · servidor (notas de sesión y caducidad) lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
+  }
 
   // 7. Minificación con terser (en memoria, sin escribir)
   let terser = null; try { terser = require('terser'); } catch (e) {}
