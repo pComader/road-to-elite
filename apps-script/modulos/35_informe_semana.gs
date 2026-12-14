@@ -317,13 +317,14 @@ function infInforme_(lunes, P) {
   cob.filter(function (c) { return c.tier === 'SS'; }).forEach(function (c) {
     var D = c.D || {}, prog = c.pObjProg >= 1 ? 'sí' : c.prog > 0 ? 'parcial' : 'no', ant = prev[0][c.id] || 0, vol = INF_VOL_.test(c.id);
     var media = (prev[0][c.id] + prev[1][c.id] + prev[2][c.id]) / 3 || 0, tend = !media && !c.prog ? '=' : c.prog > media * 1.05 ? '↑' : c.prog < media * 0.95 ? '↓' : '=';
-    var dif = ant ? (c.prog >= ant ? '+' : '') + Math.round((c.prog - ant) / ant * 100) + ' %' : c.prog ? 'nuevo' : '0';
+    var dif = ant ? (c.prog >= ant ? '+' : '') + infNum_(c.prog - ant) + ' ' + c.ud : c.prog ? 'nuevo' : '0';   // v0.51.3 · Pablo 14/12: sin % (no dice nada)
     var porque = 'vs sem. ant. ' + infNum_(ant) + '→' + infNum_(c.prog) + ' (' + dif + ') · tendencia 3 sem. ' + tend + (vol ? ' · ' + F.txt : F.desc ? ' · S4: al mínimo' : '');
     if (prog !== 'sí') { var mo = motivoDe(c, D); porque = mo[0] + ' → ' + mo[1] + ' · ' + porque; }
     var nB = c.fuentes.length, nF = c.fuentes.filter(function (f) { return f.origen === 'FABRIK'; }).length;
     var extraVol = D.medida === 'agarre' ? ' · ' + agrTextoCarga_(agrCargaSemana_(filas, lunes)) : D.medida === 'lumbar' ? ' · ' + lumTextoCarga_(lumCargaSemana_(filas, lunes)) : '';   // v0.49 · carga de agarre de la semana (contable)
     out.push({ tier: 'SS', id: c.id, est: c.est + ' · ' + c.comp, prog: prog, icono: ico[prog],
       vol: infUna_(infNum_(c.prog) + ' ' + c.ud + (nB ? ' en ' + nB + ' bloque' + (nB > 1 ? 's' : '') + (nF ? ' (' + nF + ' Fabrik)' : '') : '') + (extraVol || ' · ' + infIntensCorta_(D.intens)), extraVol ? 140 : 110),
+      donde: c.fuentes.map(function (f) { return { dia: diaDe_(f.iso).slice(0, 3), turno: f.turno || '', fab: f.origen === 'FABRIK', t: infUna_(String(f.titulo || ''), 70), v: f.v, nota: f.nota || '' }; }),   // v0.51.3 · de dónde sale (Fabrik incluido)
       porque: infUna_(porque), objetivo: D.kpi ? infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem · KPI ' + D.kpi, 140) : infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem' + (vol ? ' (' + F.txt + ')' : '') + ' · suelo ' + infNum_(c.min) + ' · RX 2027 → Elite 2028', 110) });
   });
   // ciclos S abiertos esta semana
@@ -338,10 +339,13 @@ function infInforme_(lunes, P) {
       var g = M[x.id], mo = g && g[1] ? [g[1], g[2]] : /^Sin hueco/.test(s) ? ['sin hueco', 'semana del ' + infDdmm_(sig)] : F.desc ? ['descarga (S4)', 'vuelve el lun ' + infDdmm_(sig)] : s && !/^Plan/.test(s) ? [s.split('·')[0].trim(), 'cuando se levante'] : ['sin hueco', 'semana del ' + infDdmm_(sig)];
       porque = mo[0] + ' → ' + mo[1] + ' · ' + porque;
     }
-    out.push({ tier: 'S', id: x.id, est: 'Ciclo S · ' + x.n, prog: prog, icono: ico[prog], vol: infUna_(String(x.s[ks] || '').split('\n')[0], 110), porque: infUna_(porque), objetivo: infUna_('KPI: ' + x.kpi, 110) });
+    var dS = []; Object.keys(infExposCiclo_(filas, x)).sort().forEach(function (k) { dS.push({ dia: /^\d{4}-/.test(k) ? diaDe_(k).slice(0, 3) : String(k), turno: '', fab: false, t: '', v: 1 }); });
+    if (fab) dS.unshift({ dia: '', turno: '', fab: true, t: 'Fabrik manda esta semana', v: 1 });
+    out.push({ tier: 'S', id: x.id, est: 'Ciclo S · ' + x.n, prog: prog, icono: ico[prog], donde: dS, vol: infUna_(String(x.s[ks] || '').split('\n')[0], 110), porque: infUna_(porque), objetivo: infUna_('KPI: ' + x.kpi, 110) });
   });
   var g = M.A;
-  return { lunes: lunes, hasta: fin, fase: F, pctSS: Math.round(R.ss.prog * 100), pilares: R.ss.pilares.map(function (p) { return { est: p.est, pct: Math.round(p.prog * 100), semaforo: p.semaforo }; }),
+  var ssF = out.filter(function (r) { return r.tier === 'SS'; });
+  return { lunes: lunes, hasta: fin, fase: F, nSS: ssF.length, nSSok: ssF.filter(function (r) { return r.prog === 'sí'; }).length, nSSfab: ssF.filter(function (r) { return (r.donde || []).some(function (q) { return q.fab; }); }).length, pctSS: Math.round(R.ss.prog * 100), pilares: R.ss.pilares.map(function (p) { return { est: p.est, pct: Math.round(p.prog * 100), semaforo: p.semaforo }; }),
     hspu: hspu, hspuTope: tope, intensos: intensos, extrasMin: Math.round(infMinExtras_(filas)), presupuesto: infPresupuesto_(), a: g ? { estado: g[0], motivo: g[1], como: g[3] } : null, filas: out, generado: ahora_() };
 }
 /** Filas de la pestaña (5 columnas). */

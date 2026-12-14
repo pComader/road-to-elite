@@ -95,7 +95,7 @@ function focoDosisRango_(CAT, X, desde, hasta, hecho) {
   var rows = dsFilas_(X.plan, desde, hasta);
   return CAT.map(function (D) {
     var A = { reps: 0, m: 0, kg: 0, min: 0, n: 0 };
-    rows.forEach(function (r) { var f = hecho ? hiValor_(r, X.H) : 1; if (f > 0) focoSumar_(A, focoMedida_(D, r, f, X.H)); });
+    rows.forEach(function (r) { var f = hecho ? hiValor_(r, X.H) : 1; if (f > 0) { var n0 = A.n; focoSumar_(A, focoMedida_(D, r, f, X.H)); if (A.n > n0 && dsEsFab_(r)) A.fab = (A.fab || 0) + 1; } });   // v0.51.3 · cuántos bloques de Fabrik aportan
     return { D: D, A: A, txt: A.n ? focoDosisTxt_(A) : '' };
   });
 }
@@ -129,7 +129,7 @@ function focoApartados_(c, hoy, mis, dias, ciclo, X) {
   var pg = focoDosisRango_(CAT, X, X.lunes, sumarDias(X.lunes, 6), false), hc = focoDosisRango_(CAT, X, X.lunes, sumarDias(X.lunes, 6), true), lSem = [];
   pg.forEach(function (z, i) {
     if (!z.A.n) return;
-    lSem.push(z.D.comp + ': ' + (z.txt ? 'programado ' + z.txt : 'programado') + (hc[i].txt ? ' · hecho ' + hc[i].txt : ''));
+    lSem.push(z.D.comp + ': ' + (z.txt ? 'programado ' + z.txt : 'programado') + (z.A.fab ? ' (Fabrik: ' + z.A.fab + ' bloque' + (z.A.fab > 1 ? 's' : '') + ')' : '') + (hc[i].txt ? ' · hecho ' + hc[i].txt : ''));
   });
   var P = (X.CC && X.CC.progresiones || []).filter(function (p) { return (p.comps || []).some(function (id) { return ids.indexOf(id) >= 0; }); })[0] || null;
   if (P && P.estaSemana && P.estaSemana.que) lSem.unshift('Toca ' + (P.estaSemana.paso ? '(' + P.estaSemana.paso + ') ' : '') + focoCorta_(P.estaSemana.que, 150));

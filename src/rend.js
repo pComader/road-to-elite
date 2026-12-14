@@ -229,8 +229,15 @@
   }
   function infTabla(I) {
     if (!I || !(I.filas || []).length) return '<div class="hint">Sin dosis SS ni ciclos S esta semana.</div>';
-    return '<div class="inf-res">% SS ' + esc(I.pctSS) + ' % del objetivo · ' + esc(I.fase && I.fase.txt) + ' · HSPU ' + esc(I.hspu) + '/' + esc(I.hspuTope) + ' · intensos ' + esc(I.intensos) + '/2</div>' +
-      '<table class="inf-t"><tbody>' + I.filas.map(function (r) {
-        return '<tr title="' + esc('Objetivo: ' + r.objetivo) + '"><td aria-label="' + esc(r.prog) + '">' + esc(r.icono) + '</td><td><b>' + esc(r.tier + ' · ' + r.est) + '</b><div class="hint">' + esc(r.vol) + '</div></td><td>' + esc(r.porque) + '</td></tr>';
-      }).join('') + '</tbody></table>';
+    // v0.51.3 · Pablo 14/12: sin % (no dicen nada). Por estímulo: estado, cuánto y DE DÓNDE sale (Fabrik incluido).
+    var cab = I.nSS != null ? '<div class="inf-res">SS con la dosis completa: <b>' + I.nSSok + ' de ' + I.nSS + '</b>' + (I.nSSfab ? ' · Fabrik aporta en ' + I.nSSfab : '') + ' · ' + esc(I.fase && I.fase.txt) + ' · HSPU ' + esc(I.hspu) + '/' + esc(I.hspuTope) + ' · intensos ' + esc(I.intensos) + '/2</div>' : '';
+    var donde = function (r) {
+      var l = (r.donde || []).filter(function (q) { return q && (q.dia || q.t); }); if (!l.length) return '<span class="falta">sin bloques esta semana</span>';
+      return l.map(function (q) { return '<span class="inf-d' + (q.fab ? ' fab' : '') + '">' + (q.fab ? '🏋️ Fabrik · ' : '➕ ') + esc([q.dia, q.turno].filter(Boolean).join(' ')) + (q.t ? ' · ' + esc(q.t) : '') + '</span>'; }).join('');
+    };
+    return cab + '<div class="inf-l">' + I.filas.map(function (r) {
+      return '<details class="inf-i"><summary><span aria-label="' + esc(r.prog) + '">' + esc(r.icono) + '</span> <b>' + esc(r.tier + ' · ' + r.est) + '</b><div class="hint">' + esc(r.vol) + '</div></summary>' +
+        '<div class="exp-body"><div class="inf-ds">' + donde(r) + '</div><div class="hint">' + esc(r.porque) + '</div><div class="hint">🎯 ' + esc(r.objetivo) + '</div></div></details>';
+    }).join('') + '</div>';
   }
+

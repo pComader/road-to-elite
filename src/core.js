@@ -1582,13 +1582,13 @@
     var accExtra = b.extra && !/^PROPUESTA/.test(est) ? '<div class="b-acc">' + botonMover + (puedeCambiar ? '<button type="button" class="btn-ghost sm" data-cambiar-est="' + esc(b.id) + '">⇄ Estímulo</button>' : '') + (norm(b.origen) === 'FUSION' ? '<button type="button" class="btn-ghost sm" data-desfusionar="' + esc(b.id) + '">↶ Deshacer fusión</button>' : '') + (est === 'BORRADOR' ? '<button type="button" class="btn-ghost sm" data-borrar-bloque="' + esc(b.id) + '">Quitar borrador</button>' : '') +
       '<button type="button" class="btn-ghost sm" data-plantilla="' + esc(b.id) + '">☆ Guardar como plantilla</button></div>' : (botonMover ? '<div class="b-acc">' + botonMover + '</div>' : '');
     if (norm(b.origen || '') === 'CLASE') tagEst = '<div class="b-state clase">👥 Para la clase · no es para ti (no cuenta en tus metas)</div>' + tagEst;   // v0.31.4
-    return '<article class="block' + (b.extra ? ' extra' : '') + (norm(b.origen || '') === 'CLASE' ? ' clase' : '') + (b.clave ? ' clave' : '') + (est === 'NO HACER' ? ' off' : '') + (/^PROPUESTA/.test(est) ? ' prop' : '') + '" id="b-' + esc(b.n) + '">' + cab + tagEst + htmlNotaSesionBloque(b) +
+    return '<article class="block' + (b.extra ? ' extra' : '') + (norm(b.origen || '') === 'CLASE' ? ' clase' : '') + (b.clave ? ' clave' : '') + (est === 'NO HACER' ? ' off' : '') + (/^PROPUESTA/.test(est) ? ' prop' : '') + '" id="b-' + esc(b.n) + '">' + cab + tagEst + htmlNotaP(x, b) + htmlNotaSesionBloque(b) +
       (prep.length ? '<details><summary>Calentamiento y activación</summary><div class="exp-body">' + prep.map(parte).join('') + '</div></details>' : '') +
       pctB.html + main.map(parte).join('') + (b.alternativas ? '<details class="alt"><summary>↔ Alternativas · elige según con quién entrenas</summary><div class="exp-body"><div class="prose-n pre">' + esc(b.alternativas) + '</div></div></details>' : '') +
       (adapt.length ? '<details><summary>Adaptaciones</summary><div class="exp-body">' + adapt.map(parte).join('') + '</div></details>' : '') +
       (notas ? '<details><summary class="coach-sum">Notas del coach</summary><div class="exp-body">' + notas + '</div></details>' : '') +
       (b.variantes || []).map(function (v) { return htmlVariante(v, parte); }).join('') +
-      grab + accMet + accExtra + filaRegistro(d, x, b) +
+      grab + accMet + accExtra + (botonNota(x, b) ? '<div class="b-acc">' + botonNota(x, b) + '</div>' : '') + htmlNotaVal(d, x, b, registroDe(x.iso, idNotaDe(b))) + filaRegistro(d, x, b) +
       '</article>';
   }
 
@@ -1991,9 +1991,7 @@
     var t = notaSesionDe(d, x.iso, tk), ref = x.iso + '|' + tk;
     return '<div class="ses-bar" data-ses="' + esc(ref) + '"><button type="button" class="btn-ghost sm" data-rend-ses="' + esc(ref) + '">📈 Rendimiento de la sesión</button>' +
       (t ? '<div class="b-nota nota-ses"><div class="nota-ses-t"><span class="b-nota-l">Nota de la sesión</span> ' + esc(t).replace(/\n/g, '<br>') + '</div></div>' : '') +
-      '<details class="ses-nota"><summary>✎ ' + (t ? 'Editar la nota de la sesión' : 'Nota de la sesión') + '</summary><div class="exp-body">' +
-      '<textarea class="inp" rows="4" maxlength="2000" data-ses-txt placeholder="Cómo afrontar la sesión, cargas, sensaciones… Si nombras un bloque («B3», «bloque 3» o su nombre) ese fragmento sale en azul dentro del bloque.">' + esc(t) + '</textarea>' +
-      '<div class="b-acc"><button type="button" class="btn sm" data-ses-guardar="' + esc(ref) + '">Guardar</button></div></div></details></div>';
+      '</div>';   // v0.51.3 · Pablo 14/12: las notas se hacen por bloque (✎ Nota en cada bloque, en azul); la nota de sesión antigua solo se muestra
   }
   function guardarNotaSesion(btn) {
     var p = btn.dataset.sesGuardar.split('|'), iso = p[0], turno = p[1], d = S.data, ta = btn.closest('.ses-bar').querySelector('[data-ses-txt]');
