@@ -1368,3 +1368,12 @@ details.b-ia>span{padding-bottom:6px}
 .rs-res b{font-weight:600}
 .rs-mas{margin-top:.2rem}
 .rs-mas>summary{cursor:pointer;color:var(--muted,#888);font-size:.85rem;padding:.2rem 0}
+.rs-sec{margin:.35rem 0}
+.rs-etq{font-size:.8rem;font-weight:700;letter-spacing:.02em;opacity:.85;margin-bottom:.1rem}
+.rs-pt{margin:0;padding-left:1.1rem;display:grid;gap:.15rem}
+.rs-pt li{line-height:1.35;font-size:.93rem;overflow-wrap:anywhere}
+.inf-l{display:grid;gap:.35rem}
+.inf-i>summary{cursor:pointer;line-height:1.35}
+.inf-ds{display:flex;flex-wrap:wrap;gap:.3rem;margin:.3rem 0}
+.inf-d{font-size:.85rem;padding:.15rem .45rem;border-radius:8px;background:rgba(127,127,127,.12)}
+.inf-d.fab{background:rgba(245,158,11,.18)}
