@@ -51,11 +51,6 @@ function hiValor_(r, H) {
   if (H.ex[r.ID]) return H.h[r.ID] || 0;
   return hiImplicito_(r, H) ? 1 : 0;
 }
-/** Estado de hecho para mostrar: 'Sí' | 'Parcial' | 'No' | 'Sí (por defecto)' | '' (futuro, borrador o fuera). */
-function hiEstado_(r, H) {
-  if (H.ex[r.ID]) return H.h[r.ID] === 1 ? 'Sí' : H.h[r.ID] === 0.5 ? 'Parcial' : 'No';
-  return hiImplicito_(r, H) ? 'Sí (por defecto)' : '';
-}
 /** Cómodo para quien lee REGISTRO y PLAN por su cuenta: { ID: 1 } con lo hecho (explícito Sí/Parcial o por defecto). */
 function hiHechosIds_(plan, reg) {
   var H = hiMapa_(reg || listar_(HOJAS.REGISTRO)), o = {};
