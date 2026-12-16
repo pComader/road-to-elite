@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.52.0',
+  VERSION: '0.52.1',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -16240,7 +16240,6 @@ function infRellenar_(E, out) {
   // 2.1d · v0.51 · fuerza en fatiga SS (46_fuerza_fatiga.gs): 2 exposiciones de ~12′ al final de la sesión, focos rotatorios
   try { ffRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eFF) { Logger.log('Fuerza en fatiga: ' + eFF); item('FF-DED', 'SS', 'no', 'error: ' + eFF, ''); }
   // 2.1e · v0.51 · flexores de cadera + abductores SS (47_flexores_abductores.gs): 2 exposiciones de ~8′, focos A/B
-  try { fcaRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eFCA) { Logger.log('Flexores y abductores: ' + eFCA); item('FCA-DED', 'SS', 'no', 'error: ' + eFCA, ''); }
   // 2.2 · S: 2 exposiciones por ciclo abierto
   var C = out && out.ciclos ? (out.ciclos.activas || []).map(function (a) { return { id: a.id, k: a.semana - 1, n: a.de, hecho: a.hecho }; }).concat((out.ciclos.nuevas || []).map(function (a) { return { id: a.id, k: 0, n: a.semanas, hecho: a.hecho }; })) : (E.ciclos || []);
   C.forEach(function (a) {
@@ -18195,7 +18194,8 @@ CARENCIAS_S49_.push({ tier: 'SS', est: 'Fuerza en fatiga', carencia: 'Transferen
   if (B.tipos.empuje_invertido && B.tipos.empuje_invertido.f.indexOf('X31') < 0) B.tipos.empuje_invertido.f.push('X31', 'R06');
   B.codigos.M76 = 'fuerza_fatiga';
 })();
-// ===================== v0.51 · FLEXORES DE CADERA + ABDUCTORES (SS) =====================
+// ===================== v0.52 · CADERA (flexores + abductores) dentro del SS «Low back + cadera» =====================
+// v0.52.1 · Pablo 16/12: ya no es un SS propio; sus focos y la ciencia se usan dentro de low back (40_lumbar.gs).
 /*
  * Bloque corto de fuerza de cadera que se cuela al final del warm-up o al final de la sesión: flexores en rango final (>90°) y abductores
  * (glúteo medio/menor, plano frontal y rotación). Copia el patrón de «Fuerza en fatiga» (46_fuerza_fatiga.gs).
@@ -18223,44 +18223,30 @@ function fcaContenido_(F, k) {
   return 'FLEXORES DE CADERA + ABDUCTORES · ' + F.foco + ' · S' + kk + ' de 4 (' + ['base: isométricos y control', 'carga', 'rango y velocidad', 'KPI'][kk - 1] + ')\n' + F.S[kk - 1] + '\n' +
     'Reglas: al final del warm-up o de la sesión, bajo coste de fatiga; ≥48 h entre las 2 exposiciones. Si la rodilla pasa de 3/10 (0 = sin dolor · 10 = dolor máximo), quita rango.';
 }
-/** Coloca las 2 exposiciones (lo llama infRellenar_ tras fuerza en fatiga). Mismo X que ffRellenar_. */
-function fcaRellenar_(E, X) {
-  var c = X.cobDe().filter(function (x) { return x.id === 'FCA-DED'; })[0]; if (!c) return null;
-  var D = c.D, F = X.F || { k: 1, desc: false }, obj = Math.max(D.min, dsNum_(c.obj, D.min)), dias = {}, puestos = [], motivo = '';
-  c.fuentes.forEach(function (f) { if (f.v >= 1) dias[f.iso] = 1; });
-  var n0 = Object.keys(dias).length;
-  for (var i = n0; i < obj; i++) {
-    var s = X.est(); if (s.min + 8 > X.P.max) { motivo = 'tope presupuesto ' + X.P.max + '′'; break; }
-    var ev = Object.assign({}, infCerca_(dias));
-    (s.f || []).forEach(function (r) {   // nunca la víspera ni el mismo día antes de una calidad de carrera o de un P1–P4 / grabación
-      if (DS_EXCL_.test(String(r.ESTADO || ''))) return;
-      if (codigosDe_(r['CÓDIGOS']).some(function (cd) { return /^(W04|R01|R04)$/.test(cd); })) { var d = celdaIso_(r.FECHA); ev[d] = 1; ev[sumarDias(d, -1)] = 1; }
-    });
-    var Fo = fcaFoco_(i), kk = F.desc ? 4 : F.k;
-    var por = 'Dosis SS · Flexores de cadera + abductores (' + (i + 1) + '.ª de ' + obj + ', ' + (kk === 4 ? 'S4 · KPI' : 'S' + kk + '/4') + ' · foco ' + Fo.k + '): ~8′ al final del warm-up o de la sesión, ≥48 h de la otra y nunca la víspera de una calidad de carrera o un P1–P4. ' + D.fuente;
-    var h = X.poner(E, 'M77', por, { propio: true, completo: true, evitar: ev, titulo: 'DOSIS SS · Flexores + abductores', etiqueta: 'dosis SS flexores de cadera y abductores' });
-    if (!h || !h.o) { motivo = 'sin hueco a ≥48 h fuera de la víspera de calidad o P1–P4'; break; }
-    h.o['TÍTULO'] = 'DOSIS SS · Flexores de cadera + abductores · ' + Fo.foco; h.o.CONTENIDO = fcaContenido_(Fo, kk) + '\n\nKPI: ' + D.kpi + '\n\nRegistra: series, reps o segundos, rango alcanzado, esfuerzo (1 = muy fácil · 10 = máximo) y molestia de rodilla (0 = sin dolor · 10 = dolor máximo)';
-    h.o.MIN = 8; h.o['CÓDIGOS'] = 'M77'; h.o['POR QUÉ (cursiva)'] = por; h.o._inf = 'SS'; h.o._ds = true;
-    try { infAlFinal_(E, h.o); } catch (eF) {}
-    dias[h.iso] = 1; puestos.push(Fo.k + ' ' + diaDe_(h.iso).slice(0, 3).toLowerCase()); X.R.anadidos.push(h.o);
-    E.log.push('Dosis SS · flexores + abductores ' + Fo.k + ' → ' + diaDe_(h.iso).slice(0, 3).toLowerCase());
-  }
-  var nT = Object.keys(dias).length;
-  X.item('FCA-DED', 'SS', nT >= obj ? 'sí' : nT ? 'parcial' : 'no', nT >= obj ? '' : motivo || 'sin hueco', nT >= obj ? '' : 'semana del ' + infDdmm_(X.sig), puestos.join(', '));
-  return { puestos: puestos, motivo: motivo };
-}
-
-// ---------- registro en dosis, catálogo, carencias y ciencia ----------
-DOSIS_BASE_.push({ id: 'FCA-DED', tier: 'SS', est: 'Flexores de cadera + abductores', comp: 'Fuerza de cadera (8′): flexores en rango final > 90° y abductores (glúteo medio/menor)', per: 'Semana', ud: 'exposición', min: 2, opt: 2, tope: 2, obj: 2, umb: 0, medida: 'fca', propio: true, cods: 'M77', ded: 'M77', acc: 'M77',
-  intens: '2 exposiciones de ~8′, ≥48 h entre ellas, al final del warm-up o de la sesión (bajo coste de fatiga). Foco A flexores de cadera en rango final (psoas march, elevación de rodilla con banda, compression, L-sit/tuck, hanging knee raise lento) y foco B abductores (side-lying con tobillera, plancha lateral con abducción, monster walk, hip airplane asistido). S1 isométricos y control (RIR 3) → S2 carga (RIR 2) → S3 rango y velocidad (excéntrico 3″) → S4 KPI. Si la rodilla pasa de 3/10, quitar rango.',
-  fab: 'No: Fabrik no trabaja estos músculos de forma dedicada. Cuenta solo el bloque dedicado (M77).',
-  kpi: 'Pike lift-off sentado (reps limpias) · tuck / L-sit hold en paralelas (s) · plancha lateral con abducción (s por lado) · elevación de rodilla en pie con 2,5 kg por encima de 90° (s) · línea base en la primera S4 · 2027: T2B y pistol sin pérdida de rango, rodilla estable en el split',
-  fuente: 'Transferencia a T2B/GHD, compresión, pistol, zancada de carrera y control del valgo de rodilla. Ciencia: fuerza de flexores de cadera y sprint (Deane 2005), cadera + rodilla en dolor femoropatelar (Nascimento 2018; Khayambashi 2012), fuerza de cadera y mecánica en carrera y sentadilla unipodal (Willy y Davis 2011).' });
-DS_COMP_.M77 = ['Flexores de cadera + abductores · dedicado (SS)', 8, 'Flexores en rango final (> 90°) o abductores (glúteo medio/menor) según el foco; ver el bloque.', '🟢 Bajo coste', 'EXTRA', 'Series, reps o segundos, esfuerzo (1 = muy fácil · 10 = máximo) y molestia de rodilla (0 = sin dolor · 10 = dolor máximo)'];
+// ---------- v0.52.1 · Pablo 16/12: flexores de cadera + abductores se UNIFICAN con low back en un solo SS («Low back + cadera», LUM-DED) ----------
+// Cada exposición de low back (2/semana, ≥48 h) añade ~4′ de cadera: la 1.ª foco A (flexores > 90°), la 2.ª foco B (abductores), misma semana k (S1–S4).
+(function () {
+  var L = DOSIS_BASE_.filter(function (x) { return x.id === 'LUM-DED'; })[0]; if (!L) return;
+  L.est = 'Low back + cadera';
+  L.comp = 'Columna completa + cadera R/F (10–12′): extensores, multífidos, cuadrado lumbar, oblicuos, transverso, torácica, flexores de cadera (> 90°) y abductores';
+  L.cods = 'M75|M77'; L.ded = 'M75|M77';
+  L.intens += ' + ~4′ de cadera por exposición (1.ª: flexores de cadera en rango final > 90° · 2.ª: abductores, glúteo medio/menor), S1 base → S2 carga → S3 rango y velocidad → S4 KPI. Rodilla > 3/10: quitar rango.';
+  L.kpi += ' · Cadera: pike lift-off sentado (reps limpias), tuck/L-sit hold en paralelas (s), plancha lateral con abducción (s por lado) y elevación de rodilla en pie con 2,5 kg por encima de 90° (s)';
+  L.fuente += ' Pablo 16/12/2026: se le suman flexores de cadera y abductores en el mismo SS (T2B/GHD, compresión, pistol, zancada y valgo de rodilla).';
+  CARENCIAS_S49_.forEach(function (c) { if (c.tier === 'SS' && c.est === 'Low back') { c.est = 'Low back + cadera'; c.carencia += ' · flexión de cadera en rango final y control frontal de cadera (T2B/GHD, pistol, zancada, valgo de rodilla)'; } });
+})();
+var lumComplementoV052_ = lumComplemento_;
+lumComplemento_ = function (lunes, idx, k) { var c = lumComplementoV052_(lunes, idx, k); c.cad = { F: fcaFoco_(idx), k: Math.min(4, Math.max(1, k || 1)) }; return c; };
+var lumContenidoV052_ = lumContenido_;
+lumContenido_ = function (tipo, k, ciclo, motivoL, comp) {
+  var K = lumContenidoV052_(tipo, k, ciclo, motivoL, comp); if (!K || !comp || !comp.cad) return K;
+  var F = comp.cad.F, kk = tipo === 'L' ? 1 : comp.cad.k;
+  K.t = K.t.replace(/^Low back/, 'Low back + cadera');
+  K.txt = K.txt.replace(/^LOW BACK/, 'LOW BACK + CADERA') + '\nCadera · ' + F.foco + ' (S' + kk + ' de 4, ~4′): ' + F.S[kk - 1] + '. Rodilla > 3/10: quita rango.';
+  K.min = (K.min || 8) + 4; return K;
+};
+DS_COMP_.M77 = ['Low back + cadera · parte de cadera (SS)', 4, 'Flexores en rango final (> 90°) o abductores (glúteo medio/menor); cuenta dentro de «Low back + cadera».', '🟢 Bajo coste', 'EXTRA', 'Series, reps o segundos, esfuerzo (1 = muy fácil · 10 = máximo) y rodilla (0 = sin dolor · 10 = dolor máximo)'];
 DS_FINAL_ = /^(M59|M69|M75|M76|M77)$/;
-EST_BASE.push(['M77', 'Flexores de cadera + abductores · dedicado', 'FLEXORES DE CADERA + ABDUCTORES', 'EXTRA', 'PM', 8, '🟢 Bajo coste', 'Psoas march con banda / elevación de rodilla en pie · side-lying con tobillera / plancha lateral con abducción', 'Rango final de cadera y control frontal para T2B, pistol, zancada y valgo.', 'Fisiología: fuerza de flexores y abductores de cadera.', 'Nunca la víspera de calidad de carrera o P1–P4 si va al final; rodilla > 3/10: quitar rango.', 'FLEXORES ABDUCTORES', 'CADERA', 'Series, reps o segundos y molestia de rodilla']);
-CARENCIAS_S49_.push({ tier: 'SS', est: 'Flexores de cadera + abductores', carencia: 'Flexión de cadera en rango final y control frontal de cadera · T2B/GHD, compresión, pistol, zancada y valgo de rodilla', hoy: 'Línea base: KPI de la primera S4', o27: 'T2B y pistol sin perder rango; rodilla estable en la recepción del split', o28: 'Cadera fuerte y estable en todo el rango bajo fatiga', corto: 'Flexores + abductores', re: /FLEXORES DE CADERA \+ ABDUCTORES/i });
 
 (function () {
   var B = CIENCIA_BLOQUES_;
