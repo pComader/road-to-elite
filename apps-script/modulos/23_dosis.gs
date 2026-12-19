@@ -536,7 +536,7 @@ function dsOpDe_(c) {
   try { if (OP_COD_.apoyo_cabeza.test(c)) return ['apoyo_cabeza']; if (OP_COD_.inversiones.test(c)) return ['inversiones']; if (OP_COD_.impacto_carrera.test(c)) return ['impacto_carrera']; } catch (e) {}
   return DS_FATIGA_.test(c) ? ['ejercicio_intenso'] : ['ejercicio_moderado'];
 }
-/** Coloca un código: dentro de un microbloque que lo admita (dosis corta) o en un bloque propio. Jueves técnico: nada de fatiga. */
+/** Coloca un código: dentro de un microbloque que lo admita (dosis corta) o en un bloque propio. v0.57: lo de fatiga solo en días duros de Fabrik (flujoExigentePermitido_). */
 function dsPoner_(E, c, por, opts) {
   opts = opts || {};
   var comp = dsComp_(c, E.cat); if (!comp) return null;
@@ -544,7 +544,7 @@ function dsPoner_(E, c, por, opts) {
   if (DS_FINAL_.test(c)) opts.propio = true;   // al final de la sesión: nunca dentro de un microbloque de antes de la clase
   if (E.MBE && E.MBE.mb && !opts.propio) {
     var b = null; try { b = mbDestino_(E.MBE, comp.cods[0]); } catch (e) { b = null; }
-    if (b && !(DS_FATIGA_.test(c) && b.dia === 3) && !ev[b.iso]) {
+    if (b && !(DS_FATIGA_.test(c) && !flujoExigentePermitido_(b.iso)) && !ev[b.iso]) {
       if (!b.recienCreado) mbAnadirComp_(b, comp, opts.etiqueta || 'dosis', !!opts.completo);
       b.o['POR QUÉ (cursiva)'] = por + ' ' + String(b.o['POR QUÉ (cursiva)'] || '');
       b.recienCreado = false; b.o._ds = true;
@@ -554,7 +554,7 @@ function dsPoner_(E, c, por, opts) {
   }
   var e = { c: comp.cods[0], n: comp.nombre, min: comp.min, op: dsOpDe_(c), anillas: MATERIAL_.anillasCuerda.test(comp.cods[0]), pierna: false, comp: { min: comp.min, prep: false } };
   var perm = {}, dias = E.ctx.dias.map(function (d) { return d.iso; });
-  dias.forEach(function (iso, i) { if ((!E.permitidos || E.permitidos[iso]) && !(DS_FATIGA_.test(c) && i === 3) && !ev[iso] && !(c === 'M69' && fbMetconPM_(E, iso))) perm[iso] = 1; });   // v0.49 · el agarre (M59) sí va tras el metcon: deciden su carga y sus reglas (agrHueco_)
+  dias.forEach(function (iso, i) { if ((!E.permitidos || E.permitidos[iso]) && !(DS_FATIGA_.test(c) && !flujoExigentePermitido_(iso)) && !ev[iso] && !(c === 'M69' && fbMetconPM_(E, iso))) perm[iso] = 1; });   // v0.49 · el agarre (M59) sí va tras el metcon: deciden su carga y sus reglas (agrHueco_)
   var E2 = Object.assign({}, E, { permitidos: perm }), h = null, run = MB_CARRERA_.test(comp.cods[0]);
   if (run) {   // carrera y ergo: solo mañanas (Endurance de mañana), con la puntuación clásica de huecos
     try { h = puntuarHuecos_(E.candDe({ 'TÍTULO': comp.nombre, CONTENIDO: comp.contenido, 'CÓDIGOS': comp.cods.join('|'), MIN: comp.min, ORIGEN: 'CARRERA' }), E.ctx).filter(function (x) { return x.turno === 'AM' && perm[x.iso]; })[0] || null; } catch (eR) { h = null; }
@@ -672,7 +672,7 @@ function csSemana_(E, cob, reg) {
       return 'Plan · ' + host.FECHA.slice(0, 5) + ' · dentro de «' + host['TÍTULO'] + '» · ID ' + host.ID;
     }
     var e = csE_(x), hh = null, perm = {};
-    E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !((x.fam === 'metabolico' || x.fat) && i === 3) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
+    E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !((x.fam === 'metabolico' || x.fat) && !flujoExigentePermitido_(d.iso)) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
     try { hh = fbHueco_(Object.assign({}, E, { permitidos: perm }), e, 'prog', null, E.yaFB || []); } catch (eh) { hh = null; }
     if (!hh) return 'Sin hueco · ' + isoAFecha(lunes).slice(0, 5);
     var o = { ORIGEN: x.fam === 'metabolico' || x.fam === 'fuerza' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1), CONTENIDO: csContenido_(x, k, n, sumarDias(lunes, -7 * k)), INTENSIDAD: x.fam === 'metabolico' || x.fat ? '🟠 Interferencia RPE 7' : x.fam === 'fuerza' ? '🟠 Fuerza · RPE 7–8,5' : '🟢 Técnico', MIN: x.min,

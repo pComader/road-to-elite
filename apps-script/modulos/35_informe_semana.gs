@@ -133,7 +133,7 @@ function infPonerCiclo_(E, x, k, n, por, ev) {
   var G = null; try { if (typeof csGate_ === 'function') G = csGate_(E, x); } catch (e) { G = null; }
   if (G && G.salta) return null;
   var e = csE_(x), perm = {};
-  E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !ev[d.iso] && !((x.fam === 'metabolico' || x.fat) && i === 3) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
+  E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !ev[d.iso] && !((x.fam === 'metabolico' || x.fat) && !flujoExigentePermitido_(d.iso)) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
   var hh = null; try { hh = fbHueco_(Object.assign({}, E, { permitidos: perm }), e, 'prog', null, E.yaFB || []); } catch (eh) { hh = null; }
   if (!hh) return null;
   var o = { ORIGEN: x.fam === 'metabolico' || x.fam === 'fuerza' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1) + ' · 2.ª exposición',
@@ -274,7 +274,7 @@ function infRellenar_(E, out) {
       R.recortes.push(t + ' «' + o['TÍTULO'] + '» (sesión ' + infDdmm_(celdaIso_(o.FECHA)) + ' > ' + P.sesMax + '′)');
     });
   });
-  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′/semana y ' + P.sesMin + '–' + P.sesMax + '′/sesión: recortado ' + R.recortes.join(', '));
+  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′/semana y tope por día (35′ duro · 40′ resto): recortado ' + R.recortes.join(', '));
   var fin2 = est(); R.presupuesto = { min: P.min, max: P.max, total: Math.round(fin2.min) }; R.hspu = fin2.hspu; R.intensos = fin2.intensos; R.cob = cobDe();
   return R;
 }

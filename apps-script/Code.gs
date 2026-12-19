@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.57.0',
+  VERSION: '0.58.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -1619,9 +1619,10 @@ function aprobarPlanSemana_(lunes) {
   return n;
 }
 
-/** v0.44 · al banco de pendientes (APP · BANCO PENDIENTES) con su carencia, tier y clase. No se programa solo: «Semana que viene» = No. */
+/** Al banco de pendientes con su carencia, tier y clase. v0.57 (Pablo 19/12): pasa a la semana siguiente («Semana que viene» = Sí) sin duplicar el estímulo. */
 function anadirPendiente_(r, motivo) {
-  filasEnHoja_(HOJAS.PENDIENTES, [bancoFilaDe_(r, motivo)]);
+  if (pendYaEnBanco_(r)) { MEMO = null; return; }
+  filasEnHoja_(HOJAS.PENDIENTES, [bancoFilaDe_(r, motivo, { 'SEMANA QUE VIENE': /MOLESTIA/i.test(String(motivo || '')) ? 'No' : 'Sí' })]);
   MEMO = null; BANCO_SUCIO_ = true;
 }
 
@@ -2229,6 +2230,7 @@ function configurarSin_() {
   try { logc_('OK · ' + prepararDepuracionV053_()); } catch (e) { logc_('AVISO · v0.53 depuración: ' + e); }
   try { logc_('OK · ' + prepararBarraPV055_()); } catch (e) { logc_('AVISO · v0.55 barra P: ' + e); }
   try { logc_('OK · ' + prepararFlujoV057_()); } catch (e) { logc_('AVISO · v0.57 flujo: ' + e); }
+  try { logc_('OK · ' + prepararPendientesV058_()); } catch (e) { logc_('AVISO · v0.58 pendientes: ' + e); }
   try { logc_('OK · v0.48 uso de la app: ' + prepararUsoApp_()); } catch (e) { logc_('AVISO · v0.48 uso de la app: ' + e); }
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoDiario') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('usoDiario').timeBased().everyDays(1).atHour(4).nearMinute(45).inTimezone(CONFIG.ZONA).create(); }, 'disparador usoDiario');   // v0.48 · resumen de uso diario (el semanal va dentro de domingoNoche)
@@ -3462,7 +3464,6 @@ function generarExtras_(lunes, opts) {
       log.push(c === 'MU1' ? 'Ensayo de Murph con chaleco' : 'Taper: test de WODs + estrategia');
     });
   } catch (eV29) { Logger.log('Murph/taper: ' + eV29); }
-  if (!MBM) try { ordenarHalteroJueves_(lunes, nuevos); } catch (eHj) { Logger.log('Haltero jueves: ' + eHj); }   // v0.31 · deathnote A2
   try { warmupLunes_(lunes, nuevos, sello, permitidos, log); } catch (eWu) { Logger.log('Warm-up lunes: ' + eWu); }   // v0.31
   if (OP) try { nuevos = nuevos.concat(opBloques_(lunes, OP, sello, permitidos)); } catch (eOp3) { Logger.log('Modo operación · bloques: ' + eOp3); }
   // 6.6 · escribir (o devolver la simulación)
@@ -3582,7 +3583,7 @@ function carreraSemana_(lunes) {
   var ini = (String(g[1] && g[1][0]).match(/(\d{1,2})\s+([A-Z]{3})\s+(\d{4})/i) || []);
   var MES = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SEP: 9, OCT: 10, NOV: 11, DIC: 12 };
   if (!ini[1]) return [];
-  var base = ini[3] + '-' + ('0' + MES[norm(ini[2])]).slice(-2) + '-' + ('0' + ini[1]).slice(-2), nSem = Math.round((Date.parse(lunes) - Date.parse(lunesDe_(base))) / 864e5 / 7) + 1;
+  var base = ini[3] + '-' + ('0' + MES[norm(ini[2])]).slice(-2) + '-' + ('0' + ini[1]).slice(-2), nSem = Math.round((Date.parse(lunes) - Date.parse(lunesDe_(base))) / 864e5 / 7) + 1 - carreraRetraso_(lunes);   // v0.57 · calidad/potencia no hecha → la progresión de carrera se prolonga una semana
   var dentro = false, out = [], titulo = '';
   g.forEach(function (r) {
     var t = String(r[0]).trim(), m = t.match(/^(\d{2})\s*·/);
@@ -8646,9 +8647,10 @@ function asegurarWarmupLunes_(lunes) {
  *  · Fabrik cuenta primero: si un bloque de Fabrik (o un extra tuyo) del mismo día ya trae un código, ese componente se quita (el bloque encoge, nunca se apila).
  *    Un microbloque sin componentes no se crea.
  *  · Carrera y ergo solo de mañana y solo los días con mañana (hasta APP · CONFIG › regla_am_hasta_…: mar, mié y vie; sáb solo Z2 ≤35′).
- *  · Jueves: sesión propia, técnica sin fatiga; el metcon de Fabrik del jueves queda OCULTO y va P1–P4 + un metcon corto de poca fatiga.
+ *  · Jueves (v0.57): si Gabi lo marca Z2 (transición), su metcon se interpreta (ergo Z2 + SS/S de bajo coste). Los días de cada microbloque
+ *    NO son fijos: 52_flujo_semana.gs los recoloca cada semana según la carga real de Fabrik (exigente → días duros; técnico → tranquilos).
  *  · Cuerda y RMU justo antes de la clase. Días sin mañana: nada antes de la clase (solo el warm-up diario).
- *  · Una grabación de WOD de competición (APP · EVENTOS) sustituye al P1–P4 del jueves (la 2.ª, al integrado R04 del sábado).
+ *  · Una grabación de WOD de competición (APP · EVENTOS) sustituye al P1–P4 de la semana (integrado del día más duro).
  *  · Estímulos IA (IA1/IA2): solo se colocan si hay fila vigente en «MOTOR · ESTÍMULOS IA» (libro Motor). Si no, nada.
  *  · Al final se comprueban las metas con avanceMetas_ (lo mismo que ve la app): lo que falte de la semana (y del mes, repartido) se añade al microbloque afín.
  */
@@ -8794,8 +8796,9 @@ function mbConstruirSemana_(E) {
   var cfg = mbCfg_(), lunes = E.lunes, cat = E.cat, SM = mbSemanaMes_(lunes), k = Math.min(SM.s, 4) - 1, log = E.log;
   var pl = mbDiasPlan_(lunes, E.esAuto), jue = sumarDias(lunes, 3);
   E.mb = { built: [], pl: pl, cfg: cfg, SM: SM, ocultos: [], contador: {} };
-  // 1 · jueves: el metcon de Fabrik queda OCULTO (no hay metcon de Gabi; va P1–P4 + metcon corto de poca fatiga)
-  if (!E.permitidos || E.permitidos[jue]) pl[jue].fab.filter(mbEsMetcon_).forEach(function (r) { E.mb.ocultos.push(r); pl[jue].fab.splice(pl[jue].fab.indexOf(r), 1); pl[jue].filas.splice(pl[jue].filas.indexOf(r), 1); });
+  // 1 · jueves (v0.57): SOLO si el metcon de Gabi del jueves es Z2 (día de transición) queda OCULTO y se interpreta (ergo Z2 + SS/S de bajo coste).
+  //     Si ese jueves Fabrik trae otro metcon, se respeta tal cual (día a día según Fabrik).
+  if (!E.permitidos || E.permitidos[jue]) pl[jue].fab.filter(function (r) { return mbEsMetcon_(r) && /ZONA 2|\bZ2\b|AEROBIC CONDITIONING/.test(norm((r['TÍTULO'] || '') + ' ' + (r.CONTENIDO || ''))); }).forEach(function (r) { E.mb.ocultos.push(r); pl[jue].fab.splice(pl[jue].fab.indexOf(r), 1); pl[jue].filas.splice(pl[jue].filas.indexOf(r), 1); });
   if (E.mb.ocultos.length) {
     if (!E.sim) E.mb.ocultos.forEach(function (r) { actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: 'OCULTO', ACTUALIZADO: ahora_() }); });
     MEMO = null; log.push('Jueves: metcon de Fabrik oculto (' + E.mb.ocultos.map(function (r) { return r['TÍTULO']; }).join(', ') + ')');
@@ -8935,7 +8938,7 @@ function mbAcepta_(E, b, c) {
   if (b.ia || codigosDe_(b.o['CÓDIGOS']).indexOf(c) >= 0 || mbCodsDia_(E, b.iso).indexOf(c) >= 0) return false;
   if (MB_CARRERA_.test(c) !== (b.mb === 'MB1')) return false;   // carrera y ergo solo en MB1 (mañana) y MB1 solo admite carrera
   if (MATERIAL_.anillasCuerda.test(c) && b.mb !== 'MB3') return false;
-  if (b.dia === 3 && (MB_FATIGA_ALTA_.test(c) || (familiaSin_([c]) === 'fatiga' && b.mb !== 'MB6'))) return false;
+  if (!flujoExigentePermitido_(b.iso || sumarDias(E.lunes, b.dia)) && (MB_FATIGA_ALTA_.test(c) || (familiaSin_([c]) === 'fatiga' && b.mb !== 'MB6'))) return false;   // v0.57 · fatiga solo en días duros de Fabrik
   if (/^R0[14]$/.test(c) && b.mb !== 'MB6' && b.mb !== 'MB8') return false;
   if (b.mb === 'MB6' && !/^(R01|C0\d|T0\d|M33|M32|M35|V01|M57|M05|M07|M64)$/.test(c)) return false;
   if (c === 'M38' && b.iso <= E.mb.cfg.corteAM) return false;
@@ -9023,6 +9026,7 @@ function mbRellenar_(E) {
 /** Jueves: metcon corto de poca fatiga con movimientos no tocados en 3 semanas (candidatos del libro Motor › MOTOR · JUEVES, columnas I:N). */
 function mbMetconJueves_(E) {
   var jue = sumarDias(E.lunes, 3), d = E.ctx.dias[3]; if ((E.permitidos && !E.permitidos[jue]) || d.descanso || d.bloqPM) return;
+  if (!E.mb.ocultos.length && !listar_(HOJAS.PLAN).some(function (r) { return celdaIso_(r.FECHA) === jue && norm(r.ORIGEN) === 'FABRIK' && /OCULTO/.test(norm(r.ESTADO)); })) return;   // v0.57 · solo si el de Gabi era Z2
   var cand = [];
   try { var sh = motorLibro_().getSheetByName('MOTOR · JUEVES'); if (sh && sh.getLastRow() > 1) sh.getRange(2, 9, sh.getLastRow() - 1, 6).getDisplayValues().forEach(function (r) { r.forEach(function (v) { (String(v).toUpperCase().match(/\b[A-Z]{1,2}\d{2}\b/g) || []).forEach(function (c) { if (cand.indexOf(c) < 0) cand.push(c); }); }); }); } catch (e) {}
   MB_POOL_JUEVES_.forEach(function (c) { if (cand.indexOf(c) < 0) cand.push(c); });
@@ -12820,7 +12824,7 @@ var FB_ = [
     sust: 'Peso muerto rumano con KB 3 × 8 · RIR 3 · respiración continua.',
     comp: { t: 'Movilidad de cadera + dorsal + antiextensión', c: 'Colgado pasivo 2 × 30″ · 90/90 de cadera 2 × 6+6 · bird dog 2 × 8+8 con pausa 2″. Sin Nordic ni hip thrust si esa semana hay carrera de calidad.', min: 8 },
     ciencia: 'Fisiología: fuerza de cadena posterior y de agarre que sostiene el primer tirón y el trineo. Biología: alto coste neural y lumbar: pocas series pesadas, nunca al fallo, y vigilar la respuesta a 24–48 h (BIBLIA §4.3).',
-    interf: '≥72 h antes del haltero técnico pesado (jueves) si se puede, no la víspera de la calidad ni de la larga, y no junto a trineo o sandbag pesados en 48 h.' },
+    interf: '≥72 h antes del haltero técnico pesado si se puede, no la víspera de la calidad ni de la larga, y no junto a trineo o sandbag pesados en 48 h.' },
   { c: 'FB04', n: 'Peso muerto agarre de snatch', p: 'Bisagra', prio: 8, tipo: 'barra', rm: 'DEADLIFT', pctRm: 0.8, min: 18, pierna: true, bisagra: true, carga: 'PIERNA AGARRE SNC', op: ['ejercicio_intenso'],
     re: /SNATCH[- ]?GRIP DEADLIFT|SNATCH DEADLIFT|\bSG ?DL\b|PESO MUERTO (CON )?AGARRE (DE )?SNATCH/, no: /\bRDL\b|ROMANIAN/,
     acc: 'Agarre de gancho: 2 × 20″ hold al final · torácica: open book 8+8.',
@@ -13775,7 +13779,7 @@ function dsOpDe_(c) {
   try { if (OP_COD_.apoyo_cabeza.test(c)) return ['apoyo_cabeza']; if (OP_COD_.inversiones.test(c)) return ['inversiones']; if (OP_COD_.impacto_carrera.test(c)) return ['impacto_carrera']; } catch (e) {}
   return DS_FATIGA_.test(c) ? ['ejercicio_intenso'] : ['ejercicio_moderado'];
 }
-/** Coloca un código: dentro de un microbloque que lo admita (dosis corta) o en un bloque propio. Jueves técnico: nada de fatiga. */
+/** Coloca un código: dentro de un microbloque que lo admita (dosis corta) o en un bloque propio. v0.57: lo de fatiga solo en días duros de Fabrik (flujoExigentePermitido_). */
 function dsPoner_(E, c, por, opts) {
   opts = opts || {};
   var comp = dsComp_(c, E.cat); if (!comp) return null;
@@ -13783,7 +13787,7 @@ function dsPoner_(E, c, por, opts) {
   if (DS_FINAL_.test(c)) opts.propio = true;   // al final de la sesión: nunca dentro de un microbloque de antes de la clase
   if (E.MBE && E.MBE.mb && !opts.propio) {
     var b = null; try { b = mbDestino_(E.MBE, comp.cods[0]); } catch (e) { b = null; }
-    if (b && !(DS_FATIGA_.test(c) && b.dia === 3) && !ev[b.iso]) {
+    if (b && !(DS_FATIGA_.test(c) && !flujoExigentePermitido_(b.iso)) && !ev[b.iso]) {
       if (!b.recienCreado) mbAnadirComp_(b, comp, opts.etiqueta || 'dosis', !!opts.completo);
       b.o['POR QUÉ (cursiva)'] = por + ' ' + String(b.o['POR QUÉ (cursiva)'] || '');
       b.recienCreado = false; b.o._ds = true;
@@ -13793,7 +13797,7 @@ function dsPoner_(E, c, por, opts) {
   }
   var e = { c: comp.cods[0], n: comp.nombre, min: comp.min, op: dsOpDe_(c), anillas: MATERIAL_.anillasCuerda.test(comp.cods[0]), pierna: false, comp: { min: comp.min, prep: false } };
   var perm = {}, dias = E.ctx.dias.map(function (d) { return d.iso; });
-  dias.forEach(function (iso, i) { if ((!E.permitidos || E.permitidos[iso]) && !(DS_FATIGA_.test(c) && i === 3) && !ev[iso] && !(c === 'M69' && fbMetconPM_(E, iso))) perm[iso] = 1; });   // v0.49 · el agarre (M59) sí va tras el metcon: deciden su carga y sus reglas (agrHueco_)
+  dias.forEach(function (iso, i) { if ((!E.permitidos || E.permitidos[iso]) && !(DS_FATIGA_.test(c) && !flujoExigentePermitido_(iso)) && !ev[iso] && !(c === 'M69' && fbMetconPM_(E, iso))) perm[iso] = 1; });   // v0.49 · el agarre (M59) sí va tras el metcon: deciden su carga y sus reglas (agrHueco_)
   var E2 = Object.assign({}, E, { permitidos: perm }), h = null, run = MB_CARRERA_.test(comp.cods[0]);
   if (run) {   // carrera y ergo: solo mañanas (Endurance de mañana), con la puntuación clásica de huecos
     try { h = puntuarHuecos_(E.candDe({ 'TÍTULO': comp.nombre, CONTENIDO: comp.contenido, 'CÓDIGOS': comp.cods.join('|'), MIN: comp.min, ORIGEN: 'CARRERA' }), E.ctx).filter(function (x) { return x.turno === 'AM' && perm[x.iso]; })[0] || null; } catch (eR) { h = null; }
@@ -13911,7 +13915,7 @@ function csSemana_(E, cob, reg) {
       return 'Plan · ' + host.FECHA.slice(0, 5) + ' · dentro de «' + host['TÍTULO'] + '» · ID ' + host.ID;
     }
     var e = csE_(x), hh = null, perm = {};
-    E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !((x.fam === 'metabolico' || x.fat) && i === 3) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
+    E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !((x.fam === 'metabolico' || x.fat) && !flujoExigentePermitido_(d.iso)) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
     try { hh = fbHueco_(Object.assign({}, E, { permitidos: perm }), e, 'prog', null, E.yaFB || []); } catch (eh) { hh = null; }
     if (!hh) return 'Sin hueco · ' + isoAFecha(lunes).slice(0, 5);
     var o = { ORIGEN: x.fam === 'metabolico' || x.fam === 'fuerza' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1), CONTENIDO: csContenido_(x, k, n, sumarDias(lunes, -7 * k)), INTENSIDAD: x.fam === 'metabolico' || x.fat ? '🟠 Interferencia RPE 7' : x.fam === 'fuerza' ? '🟠 Fuerza · RPE 7–8,5' : '🟢 Técnico', MIN: x.min,
@@ -15093,8 +15097,10 @@ catalogo_ = function () {
  *    después los METCON; dentro, por fecha original. El banco se reordena solo al escribir en él.
  *  · ESTADO: Pendiente · Programado dd/mm · Descartado. «SEMANA QUE VIENE» = Sí → «Cargar extras» de la semana siguiente lo coloca
  *    con el motor de siempre; con «No» se queda esperando (no caduca).
+ *  · v0.57 (Pablo 19/12): lo que no se completa en la semana pasa SOLO a la semana siguiente (Sí por defecto, salvo molestia),
+ *    sin duplicar el estímulo, y si es una progresión se prolonga una semana (53_pendientes_progresion.gs).
  *  · «Programar ahora» (pend_programar): mejor hueco de la semana con el motor de colocación (contextoSemana_ / puntuarHuecos_, 48 h,
- *    dobles de la semana) + reglas de la dosis (jueves técnico, máx. 2 intensos añadidos, tope de HSPU EXTRA). Si la semana está cargada,
+ *    dobles de la semana) + reglas de la dosis (exigente solo en días duros de Fabrik, máx. 2 intensos añadidos, tope de HSPU EXTRA). Si la semana está cargada,
  *    propone sustituir un EXTRA generado por la app (nunca Fabrik ni lo tuyo, salvo que lo elijas tú) con su motivo.
  *    Confirmar: hueco propuesto · sustituir el extra X · día/turno a mano · sustituir a mano cualquier bloque.
  */
@@ -15235,7 +15241,7 @@ function bancoBloque_(p) {
     MIN: p.MIN || 15, 'CÓDIGOS': p['CÓDIGOS'] || '', INTENSIDAD: p.CLASE === 'METCON' ? 'RPE 7–8' : '', PENDIENTE_ID: p.ID,
     'POR QUÉ (cursiva)': 'Del banco de pendientes' + (p['FECHA ORIGINAL'] ? ' (original del ' + p['FECHA ORIGINAL'] + (p.MOTIVO ? ': ' + String(p.MOTIVO).slice(0, 120) : '') + ')' : '') + '.' + car };
 }
-/** ¿Es «intenso» para la ley 2 o fatigante para el jueves técnico? */
+/** ¿Es «intenso» para la ley 2 o fatigante (solo días duros de Fabrik)? */
 function bancoIntenso_(o) { try { return dsIntensos_([Object.assign({ FECHA: '2000-01-01', TURNO: 'PM' }, o)]) > 0; } catch (e) { return /^(W04|R0\d)$/.test(codigosDe_(o['CÓDIGOS'])[0] || ''); } }
 function bancoFatiga_(o, cand) { var f = false; try { f = dsFatiga_(o); } catch (e) {} return f || cand.duro || norm(o.ORIGEN) === 'Z6–Z8' || bancoEsMetcon_(o); }
 /** Filas del PLAN de la semana (vivas) para las reglas de la dosis. */
@@ -15252,10 +15258,9 @@ function bancoReglasSemana_(o, filas) {
   if (mio && hs + mio > tope) mal.push('pasaría de ' + tope + ' HSPU EXTRA en la semana (' + hs + ' + ' + mio + ')');
   return mal;
 }
-/** Penalizaciones propias del hueco: jueves técnico (sin fatiga) y días pasados. */
+/** Penalizaciones propias del hueco. v0.57: lo exigente solo en días duros de Fabrik (los tranquilos y el jueves de transición, no). */
 function bancoAjusteHueco_(h, o, cand) {
-  var dow = (new Date(h.iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  if (dow === 3 && h.turno === 'PM' && bancoFatiga_(o, cand)) { h.puntos += 10; h.choques = ['jueves técnico: sesión sin fatiga'].concat(h.choques || []); }
+  if (bancoFatiga_(o, cand) && !flujoExigentePermitido_(h.iso)) { h.puntos += 10; h.choques = ['día tranquilo de Fabrik: lo exigente va a los días duros'].concat(h.choques || []); }
   return h;
 }
 function bancoLunesObjetivo_(b) { var hoy = hoyIso_(), l = lunesDe_(b && b.lunes || hoy); return l < lunesDe_(hoy) ? lunesDe_(hoy) : l; }
@@ -16155,7 +16160,7 @@ function infPonerCiclo_(E, x, k, n, por, ev) {
   var G = null; try { if (typeof csGate_ === 'function') G = csGate_(E, x); } catch (e) { G = null; }
   if (G && G.salta) return null;
   var e = csE_(x), perm = {};
-  E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !ev[d.iso] && !((x.fam === 'metabolico' || x.fat) && i === 3) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
+  E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !ev[d.iso] && !((x.fam === 'metabolico' || x.fat) && !flujoExigentePermitido_(d.iso)) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
   var hh = null; try { hh = fbHueco_(Object.assign({}, E, { permitidos: perm }), e, 'prog', null, E.yaFB || []); } catch (eh) { hh = null; }
   if (!hh) return null;
   var o = { ORIGEN: x.fam === 'metabolico' || x.fam === 'fuerza' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1) + ' · 2.ª exposición',
@@ -16296,7 +16301,7 @@ function infRellenar_(E, out) {
       R.recortes.push(t + ' «' + o['TÍTULO'] + '» (sesión ' + infDdmm_(celdaIso_(o.FECHA)) + ' > ' + P.sesMax + '′)');
     });
   });
-  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′/semana y ' + P.sesMin + '–' + P.sesMax + '′/sesión: recortado ' + R.recortes.join(', '));
+  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′/semana y tope por día (35′ duro · 40′ resto): recortado ' + R.recortes.join(', '));
   var fin2 = est(); R.presupuesto = { min: P.min, max: P.max, total: Math.round(fin2.min) }; R.hspu = fin2.hspu; R.intensos = fin2.intensos; R.cob = cobDe();
   return R;
 }
@@ -18422,7 +18427,7 @@ SOP_TIER_ = 'A';
 // ===================== v0.55.0 · BARRA EN LOS P1–P4 + AUDITORÍA (Pablo 19/12/2026) =====================
 /**
  * Pablo 19/12/2026: «Si hay carencias de barra, aprovechar los estímulos P1–P4 para ello.»
- *  1. El P1–P4 de la semana (MB6, cierre del jueves de haltero) deja su rotación habitual y pasa a una variante de
+ *  1. El P1–P4 de la semana (desde v0.57, el integrado del día más duro de Fabrik) deja su rotación habitual y pasa a una variante de
  *     BARRA cuando un estímulo de barra (ahora tier A) lleva ≥ barra_p_dias (10 por defecto) sin tocarse en el plan
  *     (Fabrik incluido). Elige el que más días lleva:
  *       snatch → P4 hang snatch / T&G snatch en fatiga · jerk → P4 STOH / jerk drive en fatiga
@@ -18783,3 +18788,169 @@ motorDiario_sin_ = function () {
   return (m ? m + ' · ' : '') + r;
 };
 function menuReajustarFabrik() { var r = reajustarAFabrik(); try { SpreadsheetApp.getUi().alert(String(r).slice(0, 1500)); } catch (e) {} return r; }
+// ===================== v0.58.0 · PENDIENTES SIN DUPLICAR Y PROGRESIONES QUE SE PROLONGAN (Pablo 19/12/2026, 12:41) =====================
+/**
+ * «Estímulos/bloques que por lo que sea no se pueden completar en la semana se marcan como pendiente para la siguiente. Es importante
+ *  que no se duplique el estímulo y, si es una progresión, que se prolongue una semana más en el tiempo.»
+ *
+ * Qué cuenta como «no completado» (extras de la semana; Fabrik no, porque la semana siguiente Gabi ya programa la suya):
+ *   · quedó «SIN HUECO» (no cupo o el reajuste diario lo sacó), · lo marcaste «No hecho» en el registro, · lo mandaste a pendientes.
+ *   Un bloque pasado sin marcar sigue contando como hecho (regla del 07/12).
+ * Qué se hace al cerrar la semana (domingo 22:15 y, por seguridad, al «Cargar extras» de la siguiente; es idempotente):
+ *   1. PROGRESIÓN (ciclo S, fuerza base, progresión dirigida, calidad/potencia del plan de carrera): no va al banco. La progresión se
+ *      corre una semana (INICIO y «SE COMPLETA» +7 días; en carrera, APP · CONFIG › carrera_retrasos), así la semana siguiente repite
+ *      el mismo paso y el resto se desplaza. Nunca se hace el paso viejo y el nuevo a la vez.
+ *   2. RESTO: al banco con «Semana que viene» = Sí (si ya estaba, se marca Sí; con molestia se queda en No).
+ *      Un solo pendiente por estímulo: si ya hay uno abierto del mismo estímulo, no se añade otro.
+ *   3. Al generar la semana siguiente, el pendiente SUSTITUYE al bloque nuevo del mismo estímulo (no se suman los dos).
+ */
+var PEND_PROG_RUN_ = /^(W04|R0[1-3])$/;
+
+function flujoExigentePermitido_(iso) {
+  try {
+    var FL = flujoSemana_(lunesDe_(iso)), d = FL.dias.filter(function (x) { return x.iso === iso; })[0];
+    if (!d) return true;
+    if (d.flujo === 'duro') return true;
+    if (d.flujo === 'descanso' || d.flujo === 'transicion') return false;
+    return !FL.dias.some(function (x) { return x.flujo === 'duro'; });   // semana sin Fabrik cargado: no bloquea
+  } catch (e) { return true; }
+}
+
+/** Código principal de un bloque (el que define el estímulo): el primero que no es Z2, calentamiento ni genérico. */
+function pendPrincipal_(r) {
+  var cs = codigosDe_(r['CÓDIGOS']).filter(function (c) { return !/^(W0[123]|WU\d*)$/.test(c); });
+  return cs[0] || '';
+}
+function pendMb_(r) { return (String(r['TÍTULO'] || r.BLOQUE || '').match(/^(?:Pendiente · )?(MB\d)\b/) || [])[1] || ''; }
+/** ¿Mismo estímulo? mismo microbloque o el código principal de uno está en el otro. */
+function pendMismo_(a, b) {
+  var ma = pendMb_(a), mb = pendMb_(b); if (ma && ma === mb) return true;
+  var pa = pendPrincipal_(a), pb = pendPrincipal_(b), ca = codigosDe_(a['CÓDIGOS']), cb = codigosDe_(b['CÓDIGOS']);
+  return !!((pa && cb.indexOf(pa) >= 0) || (pb && ca.indexOf(pb) >= 0));
+}
+/** ¿Ya hay un pendiente abierto del mismo estímulo (o de este mismo bloque)? */
+function pendYaEnBanco_(r) {
+  try {
+    return listar_(HOJAS.PENDIENTES).some(function (p) {
+      if (!BANCO_ABIERTO_.test(String(p.ESTADO || ''))) return false;
+      if (p.ID_PLAN && p.ID_PLAN === r.ID) return true;
+      return pendMismo_({ 'TÍTULO': p.BLOQUE, 'CÓDIGOS': p['CÓDIGOS'] }, r);
+    });
+  } catch (e) { return false; }
+}
+
+/** Retraso acumulado del plan de carrera en la semana `lunes` (nº de semanas repetidas hasta esa fecha). */
+function carreraRetraso_(lunes) {
+  var v = ''; try { v = String(leerConfig_().carrera_retrasos || ''); } catch (e) {}
+  return v.split(/[,;\s]+/).map(function (x) { return celdaIso_(x); }).filter(function (x) { return x && x <= lunes; }).length;
+}
+
+/** Progresión a la que pertenece un bloque del plan: { tipo, hoja, row } o null. */
+function pendProgresionDe_(r, lunes) {
+  var id = String(r.ID || ''), tiene = function (row, n) { for (var k = 1; k <= 3; k++) if (String(row['S' + k] || '').indexOf('ID ' + id) >= 0) return true; return false; };
+  if (id) {
+    try { var cs = csFilas_(true).filter(function (row) { return row.ESTADO === 'Activa' && tiene(row); })[0]; if (cs) return { tipo: 'ciclo S', hoja: HOJAS.CICLOS_S, row: cs, nombre: cs['ESTÍMULO'] }; } catch (e) {}
+    try { var fb = fbFilas_(true).filter(function (row) { return row.ESTADO === 'Activa' && tiene(row); })[0]; if (fb) return { tipo: 'fuerza base', hoja: HOJAS.FUERZA_BASE, row: fb, nombre: fb.EJERCICIO }; } catch (e) {}
+  }
+  if (/^PROGRESI[OÓ]N · /.test(String(r['TÍTULO'] || ''))) {
+    var cods = codigosDe_(r['CÓDIGOS']);
+    try { var pd = progLeer_().filter(function (row) { return norm(row.ESTADO) === 'ACTIVA' && cods.indexOf(String(row['CÓDIGO'] || '').trim()) >= 0 && progSemana_(row, lunes) > 0; })[0]; if (pd) return { tipo: 'progresión dirigida', hoja: HOJAS.PROGRESIONES, row: pd, nombre: pd['ESTÍMULO'] }; } catch (e) {}
+  }
+  if (/Plan de carrera/.test(String(r['POR QUÉ (cursiva)'] || '')) && codigosDe_(r['CÓDIGOS']).some(function (c) { return PEND_PROG_RUN_.test(c); })) return { tipo: 'carrera', nombre: r['TÍTULO'] };
+  return null;
+}
+function pendProlongar_(P, lunes, sim) {
+  var sig = sumarDias(lunes, 7);
+  if (P.tipo === 'carrera') {
+    var v = String(leerConfig_().carrera_retrasos || '').trim(), ya = v.split(/[,;\s]+/).some(function (x) { return celdaIso_(x) === sig; });
+    if (!ya && !sim) ponerConfig_('carrera_retrasos', (v ? v + ', ' : '') + isoAFecha(sig), 'v0.58 · Lunes en los que el plan de carrera repite la semana anterior (calidad o potencia no hecha): la progresión se prolonga una semana');
+    return !ya;
+  }
+  var row = P.row, u = { INICIO: isoAFecha(sumarDias(celdaIso_(row.INICIO), 7)) };
+  if (row['SE COMPLETA'] !== undefined && celdaIso_(row['SE COMPLETA'])) u['SE COMPLETA'] = isoAFecha(sumarDias(celdaIso_(row['SE COMPLETA']), 7));
+  if (row.ACTUALIZADO !== undefined) u.ACTUALIZADO = ahora_();
+  if (!sim) actualizarFila_(P.hoja, row._fila, u);
+  return true;
+}
+
+/** Cierra la semana `lunes`: lo no completado pasa a la siguiente sin duplicar; las progresiones se prolongan. Devuelve el resumen. */
+function pendCerrarSemana_(lunes, sim) {
+  lunes = lunesDe_(lunes); var fin = sumarDias(lunes, 6), hechos = [], cfg = {};
+  try { cfg = leerConfig_(); } catch (e) {}
+  var cerrados = {}; try { cerrados = JSON.parse(cfg.pend_cerrados || '{}'); } catch (e) { cerrados = {}; }
+  var reg = {}; try { listar_(HOJAS.REGISTRO).forEach(function (x) { if (x.ID_PLAN) reg[x.ID_PLAN] = x; }); } catch (e) {}
+  var banco = []; try { banco = listar_(HOJAS.PENDIENTES); } catch (e) {}
+  var bancoDe = function (id) { return banco.filter(function (p) { return p.ID_PLAN === id; })[0]; };
+  var nuevas = [];
+  listar_(HOJAS.PLAN).forEach(function (r) {
+    var d = celdaIso_(r.FECHA); if (d < lunes || d > fin || !r.ID || cerrados[r.ID]) return;
+    if (dsEsFab_(r) || /WARM|CLASE/.test(norm(r.ORIGEN)) || infEsClase_(r)) return;
+    var p = bancoDe(r.ID), est = norm(r.ESTADO), rg = reg[r.ID];
+    var falto = est === 'SIN HUECO' || (rg && rg.HECHO === 'No') || (p && BANCO_ABIERTO_.test(String(p.ESTADO || '')));
+    if (!falto) return;
+    if (p && /^Descartado/i.test(String(p.ESTADO || ''))) return;
+    var P = pendProgresionDe_(r, lunes);
+    if (P) {
+      var ok = pendProlongar_(P, lunes, sim);
+      if (p && !sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: 'Reprogramado · progresión +1 semana', 'SEMANA QUE VIENE': 'No', NOTAS: String(p.NOTAS || '') + ' · v0.58: la ' + P.tipo + ' se prolonga una semana (repite este paso)' });
+      hechos.push('«' + (r['TÍTULO'] || '') + '» → ' + P.tipo + (P.nombre ? ' «' + String(P.nombre).slice(0, 40) + '»' : '') + (ok ? ' +1 semana' : ' (ya prolongada)'));
+    } else if (p) {
+      if (!/MOLESTIA/i.test(String(p.MOTIVO || '') + String(p.NOTAS || '')) && !bancoSi_(p)) { if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { 'SEMANA QUE VIENE': 'Sí' }); hechos.push('«' + (r['TÍTULO'] || '') + '» → semana que viene'); }
+    } else {
+      var dup = banco.concat(nuevas).some(function (q) { return BANCO_ABIERTO_.test(String(q.ESTADO || '')) && pendMismo_({ 'TÍTULO': q.BLOQUE, 'CÓDIGOS': q['CÓDIGOS'] }, r); });
+      if (dup) hechos.push('«' + (r['TÍTULO'] || '') + '» ya tenía un pendiente del mismo estímulo (no se duplica)');
+      else { var f = bancoFilaDe_(r, est === 'SIN HUECO' ? 'Sin hueco en la semana' : 'No completado en la semana', { 'SEMANA QUE VIENE': 'Sí' }); nuevas.push(f); hechos.push('«' + (r['TÍTULO'] || '') + '» → pendiente para la semana que viene'); }
+    }
+    cerrados[r.ID] = lunes;
+  });
+  if (!sim) {
+    if (nuevas.length) { filasEnHoja_(HOJAS.PENDIENTES, nuevas); BANCO_SUCIO_ = true; }
+    var lim = sumarDias(lunes, -42); Object.keys(cerrados).forEach(function (k) { if (cerrados[k] < lim) delete cerrados[k]; });
+    ponerConfig_('pend_cerrados', JSON.stringify(cerrados), 'v0.58 · Bloques ya revisados al cerrar su semana (para no duplicar pendientes ni prolongar dos veces)');
+    MEMO = null;
+  }
+  return hechos.length ? 'Cierre de la semana del ' + isoAFecha(lunes).slice(0, 5) + ': ' + hechos.join(' · ') : 'Cierre de la semana del ' + isoAFecha(lunes).slice(0, 5) + ': todo completado';
+}
+
+/** Al generar: el pendiente SUSTITUYE al bloque nuevo del mismo estímulo; y nunca dos pendientes del mismo estímulo. */
+function pendSinDuplicar_(E) {
+  var nv = E.nuevos || [], fuera = [];
+  var pend = nv.filter(function (o) { return o.PENDIENTE_ID && o.ESTADO !== 'SIN HUECO'; });
+  pend.forEach(function (p, i) {
+    pend.slice(0, i).forEach(function (q) { if (nv.indexOf(p) >= 0 && nv.indexOf(q) >= 0 && pendMismo_(p, q)) { nv.splice(nv.indexOf(p), 1); fuera.push(p['TÍTULO'] + ' (pendiente repetido)'); } });
+  });
+  nv.filter(function (o) { return o.PENDIENTE_ID && nv.indexOf(o) >= 0; }).forEach(function (p) {
+    nv.slice().forEach(function (o) {
+      if (o === p || o.PENDIENTE_ID || dsEsFab_(o) || o._prog || /^(CICLO S|PROGRESI)/.test(String(o['TÍTULO'] || '')) || /WARM/.test(norm(o.ORIGEN))) return;
+      if (/CANDADO|MANUAL/i.test(String(o.GENERADO || ''))) return;
+      if (infEsMotor_(o) && !PEND_PROG_RUN_.test(pendPrincipal_(o))) return;
+      if (!pendMismo_(p, o)) return;
+      nv.splice(nv.indexOf(o), 1); fuera.push(o['TÍTULO'] + ' (lo cubre el pendiente «' + String(p['TÍTULO'] || '').replace(/^Pendiente · /, '') + '»)');
+    });
+  });
+  if (fuera.length) (E.log = E.log || []).push('Sin duplicar: fuera ' + fuera.join(', '));
+  return fuera;
+}
+var infRellenarV058_ = infRellenar_;
+infRellenar_ = function (E, out) {
+  var r = infRellenarV058_(E, out);
+  try { var q = pendSinDuplicar_(E); if (r && typeof r === 'object') r.sinDuplicar = q; } catch (e) { Logger.log('Pendientes sin duplicar: ' + e); }
+  return r;
+};
+
+// --- cuándo se cierra la semana ---
+var generarExtrasV058_ = generarExtras_;
+generarExtras_ = function (lunes, opts) {
+  if (!(opts && opts.simular)) { try { Logger.log(pendCerrarSemana_(sumarDias(lunesDe_(lunes), -7))); } catch (e) { Logger.log('Cierre de semana: ' + e); } }
+  return generarExtrasV058_.apply(this, arguments);
+};
+var domingoNocheSinV058_ = domingoNoche_sin_;
+domingoNoche_sin_ = function () {
+  var r = ''; try { r = pendCerrarSemana_(lunesDe_(hoyIso_())); Logger.log(r); } catch (e) { r = 'Cierre de semana FALLO ' + e; }
+  var m = domingoNocheSinV058_.apply(this, arguments);
+  return (m ? m + ' · ' : '') + r;
+};
+function prepararPendientesV058_() {
+  try { var c = leerConfig_(); if (c.carrera_retrasos == null) ponerConfig_('carrera_retrasos', '', 'v0.58 · Lunes en los que el plan de carrera repite la semana anterior (calidad o potencia no hecha): la progresión se prolonga una semana'); } catch (e) { Logger.log('v0.58: ' + e); }
+  return 'v0.58 · lo no completado pasa a la semana siguiente sin duplicar · progresiones +1 semana';
+}

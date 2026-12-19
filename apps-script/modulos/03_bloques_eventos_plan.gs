@@ -459,9 +459,10 @@ function aprobarPlanSemana_(lunes) {
   return n;
 }
 
-/** v0.44 · al banco de pendientes (APP · BANCO PENDIENTES) con su carencia, tier y clase. No se programa solo: «Semana que viene» = No. */
+/** Al banco de pendientes con su carencia, tier y clase. v0.57 (Pablo 19/12): pasa a la semana siguiente («Semana que viene» = Sí) sin duplicar el estímulo. */
 function anadirPendiente_(r, motivo) {
-  filasEnHoja_(HOJAS.PENDIENTES, [bancoFilaDe_(r, motivo)]);
+  if (pendYaEnBanco_(r)) { MEMO = null; return; }
+  filasEnHoja_(HOJAS.PENDIENTES, [bancoFilaDe_(r, motivo, { 'SEMANA QUE VIENE': /MOLESTIA/i.test(String(motivo || '')) ? 'No' : 'Sí' })]);
   MEMO = null; BANCO_SUCIO_ = true;
 }
 

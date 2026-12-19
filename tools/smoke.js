@@ -805,6 +805,41 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const e = RJ.est.join('|');
       chk(/MB8 · interferencia@2026-12-2[13]:PROGRAMADO/.test(e) && /core@2026-12-27:SIN HUECO/.test(e) && /Mío@2026-12-22:PROGRAMADO/.test(e) && /HSPU estricto@2026-12-22:PROGRAMADO/.test(e), 'v0.57: reajuste diario: lo exigente de un día tranquilo pasa a un día duro, el descanso se vacía y lo que lleva candado no se toca', e + ' · ' + RJ.r);
     } catch (e) { fallo('v0.57 · reajuste lanzó: ' + e.message); }
+    // v0.58 · pendientes sin duplicar y progresiones +1 semana
+    try {
+      const PD = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, c: leerConfig_, cs: csFilas_, fb: fbFilas_, pl: progLeer_ };
+        try {
+          var X = function (id, iso, tit, cods, est, extra) { return Object.assign({ ID: id, FECHA: iso, ORIGEN: 'EXTRA', 'TÍTULO': tit, CONTENIDO: '', MIN: 15, ESTADO: est || 'PROGRAMADO', 'CÓDIGOS': cods, GENERADO: 'auto' }, extra || {}); };
+          var plan = [
+            X('a1', '15/12/2026', 'MB4 · EMOM fatiga + core', 'W31|T03|C01', 'SIN HUECO'),
+            X('a2', '16/12/2026', 'CICLO S · Pino · S2', 'W32|W33'),
+            X('a3', '17/12/2026', 'DOSIS A · tríceps', 'M69'),
+            X('a4', '18/12/2026', 'DOSIS SS · RMU técnica', 'W13|M30'),
+            X('a5', '19/12/2026', 'Series de calidad', 'W04|R02', 'PROGRAMADO', { ORIGEN: 'CARRERA', 'POR QUÉ (cursiva)': 'Plan de carrera · S2' }),
+            { ID: 'f1', FECHA: '15/12/2026', ORIGEN: 'FABRIK', 'TÍTULO': 'METCON', ESTADO: 'PROGRAMADO', 'CÓDIGOS': '' }];
+          var reg = [{ ID_PLAN: 'a2', HECHO: 'No' }, { ID_PLAN: 'a3', HECHO: 'Sí' }, { ID_PLAN: 'f1', HECHO: 'No' }, { ID_PLAN: 'a4', HECHO: 'No' }, { ID_PLAN: 'a5', HECHO: 'No' }];
+          var banco = [{ ID: 'p0', BLOQUE: 'DOSIS SS · RMU técnica (de antes)', 'CÓDIGOS': 'W13', ESTADO: 'Pendiente', ID_PLAN: 'zz' }];
+          listar_ = function (n) { return n === HOJAS.PLAN ? plan : n === HOJAS.REGISTRO ? reg : n === HOJAS.PENDIENTES ? banco : []; };
+          leerConfig_ = function () { return {}; };
+          csFilas_ = function () { return [{ ESTADO: 'Activa', INICIO: '07/12/2026', 'SE COMPLETA': '27/12/2026', S2: 'Plan · 16/12 · ID a2', 'ESTÍMULO': 'Pino', _fila: 3 }]; };
+          fbFilas_ = function () { return []; }; progLeer_ = function () { return []; };
+          var r = pendCerrarSemana_('2026-12-14', true);
+          var E = { log: [], nuevos: [
+            X('n1', '22/12/2026', 'Pendiente · MB4 · EMOM fatiga + core', 'W31|T03|C01', 'BORRADOR', { PENDIENTE_ID: 'p1' }),
+            X('n2', '21/12/2026', 'MB4 · EMOM fatiga + core', 'W31|C02|C03'),
+            X('n3', '23/12/2026', 'DOSIS SS · HSPU estricto', 'W17'),
+            X('n4', '24/12/2026', 'Pendiente · MB4 · EMOM (otra vez)', 'W31|M08', 'BORRADOR', { PENDIENTE_ID: 'p2' })] };
+          var q = pendSinDuplicar_(E);
+          leerConfig_ = function () { return { carrera_retrasos: '21/12/2026, 04/01/2027' }; };
+          return { r: r, quedan: E.nuevos.map(function (o) { return o.ID; }), q: q.length, ret: [carreraRetraso_('2026-12-14'), carreraRetraso_('2026-12-21'), carreraRetraso_('2027-01-11')] };
+        } finally { listar_ = g.l; leerConfig_ = g.c; csFilas_ = g.cs; fbFilas_ = g.fb; progLeer_ = g.pl; }
+      })()` + ')', ctx));
+      chk(/MB4 · EMOM fatiga \+ core» → pendiente para la semana que viene/.test(PD.r) && /CICLO S · Pino · S2» → ciclo S/.test(PD.r) && /\+1 semana/.test(PD.r) && /RMU técnica» ya tenía un pendiente/.test(PD.r) && /Series de calidad» → carrera/.test(PD.r) && !/METCON/.test(PD.r) && !/tríceps/.test(PD.r),
+        'v0.58: cierre de semana: lo no hecho pasa a la siguiente, sin duplicar estímulo; ciclo S y carrera se prolongan una semana; Fabrik y lo hecho no se tocan', PD.r);
+      chk(PD.quedan.join() === 'n1,n3' && PD.q === 2, 'v0.58: al generar, el pendiente sustituye al bloque nuevo del mismo estímulo y no entran dos pendientes iguales', JSON.stringify(PD.quedan));
+      chk(PD.ret.join() === '0,1,2', 'v0.58: el plan de carrera se retrasa una semana por cada calidad no hecha', JSON.stringify(PD.ret));
+    } catch (e) { fallo('v0.58 · pendientes lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)

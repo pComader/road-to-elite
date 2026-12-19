@@ -8,8 +8,10 @@
  *    después los METCON; dentro, por fecha original. El banco se reordena solo al escribir en él.
  *  · ESTADO: Pendiente · Programado dd/mm · Descartado. «SEMANA QUE VIENE» = Sí → «Cargar extras» de la semana siguiente lo coloca
  *    con el motor de siempre; con «No» se queda esperando (no caduca).
+ *  · v0.57 (Pablo 19/12): lo que no se completa en la semana pasa SOLO a la semana siguiente (Sí por defecto, salvo molestia),
+ *    sin duplicar el estímulo, y si es una progresión se prolonga una semana (53_pendientes_progresion.gs).
  *  · «Programar ahora» (pend_programar): mejor hueco de la semana con el motor de colocación (contextoSemana_ / puntuarHuecos_, 48 h,
- *    dobles de la semana) + reglas de la dosis (jueves técnico, máx. 2 intensos añadidos, tope de HSPU EXTRA). Si la semana está cargada,
+ *    dobles de la semana) + reglas de la dosis (exigente solo en días duros de Fabrik, máx. 2 intensos añadidos, tope de HSPU EXTRA). Si la semana está cargada,
  *    propone sustituir un EXTRA generado por la app (nunca Fabrik ni lo tuyo, salvo que lo elijas tú) con su motivo.
  *    Confirmar: hueco propuesto · sustituir el extra X · día/turno a mano · sustituir a mano cualquier bloque.
  */
@@ -150,7 +152,7 @@ function bancoBloque_(p) {
     MIN: p.MIN || 15, 'CÓDIGOS': p['CÓDIGOS'] || '', INTENSIDAD: p.CLASE === 'METCON' ? 'RPE 7–8' : '', PENDIENTE_ID: p.ID,
     'POR QUÉ (cursiva)': 'Del banco de pendientes' + (p['FECHA ORIGINAL'] ? ' (original del ' + p['FECHA ORIGINAL'] + (p.MOTIVO ? ': ' + String(p.MOTIVO).slice(0, 120) : '') + ')' : '') + '.' + car };
 }
-/** ¿Es «intenso» para la ley 2 o fatigante para el jueves técnico? */
+/** ¿Es «intenso» para la ley 2 o fatigante (solo días duros de Fabrik)? */
 function bancoIntenso_(o) { try { return dsIntensos_([Object.assign({ FECHA: '2000-01-01', TURNO: 'PM' }, o)]) > 0; } catch (e) { return /^(W04|R0\d)$/.test(codigosDe_(o['CÓDIGOS'])[0] || ''); } }
 function bancoFatiga_(o, cand) { var f = false; try { f = dsFatiga_(o); } catch (e) {} return f || cand.duro || norm(o.ORIGEN) === 'Z6–Z8' || bancoEsMetcon_(o); }
 /** Filas del PLAN de la semana (vivas) para las reglas de la dosis. */
@@ -167,10 +169,9 @@ function bancoReglasSemana_(o, filas) {
   if (mio && hs + mio > tope) mal.push('pasaría de ' + tope + ' HSPU EXTRA en la semana (' + hs + ' + ' + mio + ')');
   return mal;
 }
-/** Penalizaciones propias del hueco: jueves técnico (sin fatiga) y días pasados. */
+/** Penalizaciones propias del hueco. v0.57: lo exigente solo en días duros de Fabrik (los tranquilos y el jueves de transición, no). */
 function bancoAjusteHueco_(h, o, cand) {
-  var dow = (new Date(h.iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  if (dow === 3 && h.turno === 'PM' && bancoFatiga_(o, cand)) { h.puntos += 10; h.choques = ['jueves técnico: sesión sin fatiga'].concat(h.choques || []); }
+  if (bancoFatiga_(o, cand) && !flujoExigentePermitido_(h.iso)) { h.puntos += 10; h.choques = ['día tranquilo de Fabrik: lo exigente va a los días duros'].concat(h.choques || []); }
   return h;
 }
 function bancoLunesObjetivo_(b) { var hoy = hoyIso_(), l = lunesDe_(b && b.lunes || hoy); return l < lunesDe_(hoy) ? lunesDe_(hoy) : l; }

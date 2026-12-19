@@ -748,7 +748,6 @@ function generarExtras_(lunes, opts) {
       log.push(c === 'MU1' ? 'Ensayo de Murph con chaleco' : 'Taper: test de WODs + estrategia');
     });
   } catch (eV29) { Logger.log('Murph/taper: ' + eV29); }
-  if (!MBM) try { ordenarHalteroJueves_(lunes, nuevos); } catch (eHj) { Logger.log('Haltero jueves: ' + eHj); }   // v0.31 · deathnote A2
   try { warmupLunes_(lunes, nuevos, sello, permitidos, log); } catch (eWu) { Logger.log('Warm-up lunes: ' + eWu); }   // v0.31
   if (OP) try { nuevos = nuevos.concat(opBloques_(lunes, OP, sello, permitidos)); } catch (eOp3) { Logger.log('Modo operación · bloques: ' + eOp3); }
   // 6.6 · escribir (o devolver la simulación)
@@ -868,7 +867,7 @@ function carreraSemana_(lunes) {
   var ini = (String(g[1] && g[1][0]).match(/(\d{1,2})\s+([A-Z]{3})\s+(\d{4})/i) || []);
   var MES = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SEP: 9, OCT: 10, NOV: 11, DIC: 12 };
   if (!ini[1]) return [];
-  var base = ini[3] + '-' + ('0' + MES[norm(ini[2])]).slice(-2) + '-' + ('0' + ini[1]).slice(-2), nSem = Math.round((Date.parse(lunes) - Date.parse(lunesDe_(base))) / 864e5 / 7) + 1;
+  var base = ini[3] + '-' + ('0' + MES[norm(ini[2])]).slice(-2) + '-' + ('0' + ini[1]).slice(-2), nSem = Math.round((Date.parse(lunes) - Date.parse(lunesDe_(base))) / 864e5 / 7) + 1 - carreraRetraso_(lunes);   // v0.57 · calidad/potencia no hecha → la progresión de carrera se prolonga una semana
   var dentro = false, out = [], titulo = '';
   g.forEach(function (r) {
     var t = String(r[0]).trim(), m = t.match(/^(\d{2})\s*·/);

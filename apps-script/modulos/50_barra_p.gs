@@ -1,7 +1,7 @@
 // ===================== v0.55.0 · BARRA EN LOS P1–P4 + AUDITORÍA (Pablo 19/12/2026) =====================
 /**
  * Pablo 19/12/2026: «Si hay carencias de barra, aprovechar los estímulos P1–P4 para ello.»
- *  1. El P1–P4 de la semana (MB6, cierre del jueves de haltero) deja su rotación habitual y pasa a una variante de
+ *  1. El P1–P4 de la semana (desde v0.57, el integrado del día más duro de Fabrik) deja su rotación habitual y pasa a una variante de
  *     BARRA cuando un estímulo de barra (ahora tier A) lleva ≥ barra_p_dias (10 por defecto) sin tocarse en el plan
  *     (Fabrik incluido). Elige el que más días lleva:
  *       snatch → P4 hang snatch / T&G snatch en fatiga · jerk → P4 STOH / jerk drive en fatiga
