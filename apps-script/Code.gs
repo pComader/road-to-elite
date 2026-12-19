@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.58.0',
+  VERSION: '0.58.1',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -18571,6 +18571,10 @@ function flujoSemana_(lunes) {
   var comp = ''; try { comp = String(leerConfig_().domingo_compensar || ''); } catch (e) {}
   var compensa = comp.split(/[,;]/).some(function (x) { return celdaIso_(String(x).trim()) === dias[6].iso; });
   rest.forEach(function (d) { if (!(compensa && d.i === 6)) d.flujo = 'descanso'; });
+  // v0.58.1 · días «solo Fabrik» (APP · CONFIG › solo_fabrik = dd/mm/aaaa, …): se hace lo de Gabi y nada más (ni extras ni reajuste)
+  var sf = ''; try { sf = String(leerConfig_().solo_fabrik || ''); } catch (e) {}
+  var sfIso = sf.split(/[,;\s]+/).map(function (x) { return celdaIso_(x); }).filter(Boolean);
+  dias.forEach(function (d) { if (sfIso.indexOf(d.iso) >= 0) { d.flujo = 'descanso'; d.soloFab = true; } });
   // clasificación del resto
   var fabD = dias.filter(function (d) { return d.fab && d.flujo !== 'descanso'; }), max = Math.max.apply(null, fabD.map(function (d) { return d.score; }).concat([1]));
   fabD.forEach(function (d) {
@@ -18585,7 +18589,7 @@ function flujoSemana_(lunes) {
 }
 function flujoTexto_(FL) {
   var N = { descanso: 'descanso', transicion: 'transición Z2', duro: 'duro', medio: 'medio', suave: 'suave', libre: 'sin Fabrik' };
-  return FL.dias.map(function (d) { return diaDe_(d.iso).slice(0, 3) + ' ' + N[d.flujo] + (d.fab ? ' (' + d.score + ')' : ''); }).join(' · ');
+  return FL.dias.map(function (d) { return diaDe_(d.iso).slice(0, 3) + ' ' + (d.soloFab ? 'solo Fabrik' : N[d.flujo]) + (d.fab ? ' (' + d.score + ')' : ''); }).join(' · ');
 }
 
 // --- contexto: el descanso es descanso de verdad; cada día sabe su tipo ---
@@ -18718,7 +18722,7 @@ function flujoFiltrar_(E) {
   (E.nuevos || []).slice().forEach(function (o) {
     var d = por[celdaIso_(o.FECHA)]; if (!d || dsEsFab_(o) || /CANDADO/i.test(String(o.REESTRUCTURA || '') + String(o.GENERADO || ''))) return;
     var cods = codigosDe_(o['CÓDIGOS']), alto = cods.some(function (c) { return FLUJO_ALTO_.test(c); });
-    var quitar = d.flujo === 'descanso' ? 'día de descanso' : alto && d.flujo !== 'duro' && !o._mb ? (d.flujo === 'transicion' ? 'jueves de transición' : 'día tranquilo de Fabrik') : '';
+    var quitar = d.flujo === 'descanso' ? (d.soloFab ? 'día solo Fabrik' : 'día de descanso') : alto && d.flujo !== 'duro' && !o._mb ? (d.flujo === 'transicion' ? 'jueves de transición' : 'día tranquilo de Fabrik') : '';
     if (!quitar) return;
     E.nuevos.splice(E.nuevos.indexOf(o), 1);
     fuera.push((o['TÍTULO'] || o.BLOQUE) + ' (' + diaDe_(d.iso).slice(0, 3).toLowerCase() + ', ' + quitar + ')');
@@ -18767,7 +18771,7 @@ function flujoReajuste_(desdeIso, sim) {
   var mover = function (r, iso) { cambios.push('«' + r['TÍTULO'] + '» ' + diaDe_(celdaIso_(r.FECHA)).slice(0, 3).toLowerCase() + ' → ' + diaDe_(iso).slice(0, 3).toLowerCase() + ' (día duro de Fabrik)'); r.FECHA = isoAFecha(iso); if (!sim) actualizarFila_(HOJAS.PLAN, r._fila, { FECHA: r.FECHA, 'DÍA': diaDe_(iso), ACTUALIZADO: ahora_() }); };
   FL.dias.filter(function (d) { return d.iso >= hoy; }).forEach(function (d) {
     var deHoy = semana.filter(function (r) { return celdaIso_(r.FECHA) === d.iso && tocable(r); });
-    if (d.flujo === 'descanso') { deHoy.forEach(function (r) { sinHueco(r, 'día de descanso'); }); return; }
+    if (d.flujo === 'descanso') { deHoy.forEach(function (r) { sinHueco(r, d.soloFab ? 'día solo Fabrik' : 'día de descanso'); }); return; }
     if (d.flujo !== 'duro') deHoy.filter(alto).forEach(function (r) {
       var mn = dsNum_(r.MIN, 0) + 2, des = FL.dias.filter(function (x) { return x.iso >= hoy && x.iso !== d.iso && x.flujo === 'duro' && (infEsMotor_(r) || (!altoEn(x.iso) && minDia(x.iso) + mn <= flujoTope_('duro'))); })[0];
       if (des) mover(r, des.iso); else sinHueco(r, 'día tranquilo de Fabrik y ningún día duro con sitio');

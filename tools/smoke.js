@@ -758,7 +758,9 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
             F('26/12/2026', 'BACK SQUAT', '5 SETS BACK SQUAT 90/93%', 20), F('26/12/2026', 'METCON', 'METCON: TIME CAP 17', 17)];
           listar_ = function (n) { return n === HOJAS.PLAN ? plan : []; };
           fabrikSemana_ = function () { return { fabrik: { dias: [{ iso: '2026-12-21', rpe: '8' }, { iso: '2026-12-22', rpe: '7' }, { iso: '2026-12-23', rpe: '8' }, { iso: '2026-12-24', rpe: '5' }, { iso: '2026-12-25', rpe: '8' }, { iso: '2026-12-26', rpe: '8' }] } }; };
-          filaSemana_ = function () { return {}; }; leerConfig_ = function () { return {}; };
+          filaSemana_ = function () { return {}; }; leerConfig_ = function () { return { solo_fabrik: '22/12/2026' }; };
+          var SF = flujoSemana_('2026-12-21').dias[1]; FLUJO_MEMO_ = {}; var sfOk = SF.flujo === 'descanso' && SF.soloFab === true;
+          leerConfig_ = function () { return {}; };
           var FL = flujoSemana_('2026-12-21');
           var ctx = { dias: FL.dias.map(function (d) { return { iso: d.iso, flujo: d.flujo, cargaFab: d.score, vispera: d.vispera }; }) };
           var base = function () { return ctx.dias.map(function (d) { return { iso: d.iso, dia: d.iso, turno: 'PM', puntos: 0, motivos: [], choques: [] }; }); };
@@ -771,7 +773,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
           infSesMinV057_ = function () { return { '2026-12-21|PM': 30, '2026-12-22|PM': 38, '2026-12-22|AM': 5, '2026-12-25|PM': 36 }; };
           var tope = infSesMin_([], 2);
           var MP = flujoPlanMB_(FL), dias = {}; MP.plan.forEach(function (x) { var mb = MICROBLOQUES_.filter(function (M) { return M.partes.indexOf(x[0]) >= 0; })[0].mb; (dias[mb + (x[0].etiqueta ? ':' + x[0].etiqueta : ':' + x[0].dia)] = x[1]); });
-          return { tipos: FL.dias.map(function (d) { return d.flujo; }), scores: FL.dias.map(function (d) { return d.score; }), pP: pP, pS0: pS[0].iso, quedan: E.nuevos.map(function (o) { return o['TÍTULO']; }), q: q.length, tope: tope, mb: dias, carga: MP.carga };
+          return { sfOk: sfOk, tipos: FL.dias.map(function (d) { return d.flujo; }), scores: FL.dias.map(function (d) { return d.score; }), pP: pP, pS0: pS[0].iso, quedan: E.nuevos.map(function (o) { return o['TÍTULO']; }), q: q.length, tope: tope, mb: dias, carga: MP.carga };
         } finally { listar_ = g.l; fabrikSemana_ = g.f; filaSemana_ = g.s; leerConfig_ = g.c; puntuarHuecosV057_ = g.ph; infSesMinV057_ = g.sm; infPresupuesto_ = g.pr; FLUJO_MEMO_ = {}; }
       })()` + ')', ctx));
       chk(FLW.tipos[3] === 'transicion' && FLW.tipos[6] === 'descanso' && FLW.tipos.filter(t => t === 'duro').length >= 1 && (FLW.tipos.indexOf('suave') >= 0 || FLW.tipos.indexOf('medio') >= 0), 'v0.57: perfil de Fabrik por día (duro/medio/suave, jueves de transición, domingo descanso) ' + JSON.stringify(FLW.tipos) + JSON.stringify(FLW.scores), JSON.stringify(FLW.tipos) + ' ' + JSON.stringify(FLW.scores));
@@ -779,6 +781,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(['2026-12-21', '2026-12-23', '2026-12-25'].indexOf(FLW.pP[0]) >= 0 && FLW.pP.indexOf('2026-12-22') < 0 && FLW.pP.indexOf('2026-12-26') < 0, 'v0.57: lo exigente solo en días duros de Fabrik (nunca en el suave ni el medio)', JSON.stringify(FLW.pP));
       chk(!(FLW.tope['2026-12-21|PM'] > 40) && FLW.tope['2026-12-22|PM'] > 40 && FLW.tope['2026-12-25|PM'] > 40, 'v0.57: tope de extras por día: duro ≤35′, tranquilo ≤40′ (AM + PM)', JSON.stringify(FLW.tope));
       chk(FLW.mb['MB8:integrado'] === 4 && FLW.mb['MB2:estricto'] === 3 && FLW.mb['MB6:3'] === 6 && [0, 2, 4].indexOf(FLW.mb['MB4:2']) >= 0 && [1, 5].indexOf(FLW.mb['MB5:3']) >= 0 && Object.keys(FLW.carga).every(function (i) { return FLW.carga[i] <= (['duro'].indexOf(FLW.tipos[i]) >= 0 ? 35 : 40); }), 'v0.57: microbloques: integrado al día más duro, EMOM de fatiga a otro duro, haltero técnico a un día tranquilo, HSPU estricto al jueves, sin pasar topes ' + JSON.stringify(FLW.mb) + JSON.stringify(FLW.carga), JSON.stringify(FLW.mb) + ' ' + JSON.stringify(FLW.carga));
+      chk(FLW.sfOk, 'v0.58.1: día «solo Fabrik» (CONFIG solo_fabrik): sin extras ni reajuste', String(FLW.sfOk));
       chk(FLW.quedan.join() === 'HSPU estricto' && FLW.q === 2, 'v0.57: red de seguridad: nada en el descanso y nada intenso el jueves de transición', JSON.stringify(FLW.quedan));
     } catch (e) { fallo('v0.57 · flujo lanzó: ' + e.message); }
     // v0.57 · reajuste día a día
