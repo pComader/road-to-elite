@@ -34,7 +34,7 @@ var mbRotV055_ = mbRot_;
 mbRot_ = function (P, k, lunes) {
   var r = mbRotV055_(P, k, lunes);
   try {
-    if ((P.fijo || [])[0] !== 'R01' || P.pos !== 'cierre') return r;   // solo el P1–P4 de MB6
+    if ((P.fijo || []).indexOf('R01') < 0) return r;   // solo el P1–P4 de la semana (MB6 o, desde v0.57, el integrado del sábado)
     var b = barraCarencia_(lunes); if (!b) return r;
     return { c: b.c, p: b.p + ' (carencia de barra: ' + b.dias + ' días sin ' + b.est.toLowerCase() + ')', pos: r.pos };
   } catch (e) { return r; }

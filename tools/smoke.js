@@ -742,6 +742,38 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const src = leer('src/core.js') + leer('src/menu.js');
       chk(!/escalaTxt\('respiracion'\) \+ '<\/label>' \+ fbg/.test(src) && !/chipsEscala\('ch-ag'/.test(src) && !/id="ch-pe"/.test(src) && !/data-fbrpe="' \+ esc\(e\.id\)/.test(src) && /e\.kpi \?/.test(src), 'v0.56: feedback mínimo (fuera agujetas, peso, respiración y RPE por bloque; placeholder de KPI)');
     } catch (e) { fallo('v0.56 · feedback eficaz lanzó: ' + e.message); }
+    // v0.57 · flujo de la semana según el esfuerzo de Fabrik
+    try {
+      const FLW = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, f: fabrikSemana_, s: filaSemana_, c: leerConfig_, ph: puntuarHuecosV057_ };
+        try {
+          FLUJO_MEMO_ = {};
+          var F = function (iso, tit, txt, min, est) { return { ID: iso + tit, FECHA: iso, ORIGEN: 'FABRIK', 'TÍTULO': tit, CONTENIDO: txt, MIN: min, ESTADO: est || 'PROGRAMADO', 'CÓDIGOS': '' }; };
+          var plan = [
+            F('21/12/2026', 'POWER SNATCH', 'EMOM 6 1 POWER SNATCH 90%', 30), F('21/12/2026', 'METCON', 'METCON: TIME CAP 17 RPE 8', 20),
+            F('22/12/2026', 'FRONT SQUAT', '4 X 5 FRONT SQUAT 75%', 20), F('22/12/2026', 'METCON', 'METCON AMRAP 12', 15),
+            F('23/12/2026', 'SQUAT CLEAN', 'EMOM 12 1 SQUAT CLEAN 70%', 25), F('23/12/2026', 'METCON', 'METCON: AMRAP 16 RPE 8', 20), F('23/12/2026', 'ACCESSORIES', 'ACCESSORIES', 15),
+            F('24/12/2026', 'SKILLS FOR QUALITY', 'SKILLS FOR QUALITY · MOVILIDAD', 20), F('24/12/2026', 'METCON', 'METCON: ENDURANCE ZONA 2 · CREA TU PROPIO WOD', 30, 'OCULTO'),
+            F('25/12/2026', 'POWER CLEAN', 'EVERY 2 1 POWER CLEAN 95%', 30), F('25/12/2026', 'SPLIT JERK', '6 X 3 SPLIT JERK 80%', 20), F('25/12/2026', 'METCON', 'METCON: TIME CAP 15 RPE 8', 15),
+            F('26/12/2026', 'BACK SQUAT', '5 SETS BACK SQUAT 90/93%', 20), F('26/12/2026', 'METCON', 'METCON: TIME CAP 17', 17)];
+          listar_ = function (n) { return n === HOJAS.PLAN ? plan : []; };
+          fabrikSemana_ = function () { return { fabrik: { dias: [{ iso: '2026-12-21', rpe: '8' }, { iso: '2026-12-22', rpe: '7' }, { iso: '2026-12-23', rpe: '8' }, { iso: '2026-12-24', rpe: '5' }, { iso: '2026-12-25', rpe: '8' }, { iso: '2026-12-26', rpe: '8' }] } }; };
+          filaSemana_ = function () { return {}; }; leerConfig_ = function () { return {}; };
+          var FL = flujoSemana_('2026-12-21');
+          var ctx = { dias: FL.dias.map(function (d) { return { iso: d.iso, flujo: d.flujo, cargaFab: d.score, vispera: d.vispera }; }) };
+          var base = function () { return ctx.dias.map(function (d) { return { iso: d.iso, dia: d.iso, turno: 'PM', puntos: 0, motivos: [], choques: [] }; }); };
+          puntuarHuecosV057_ = base;
+          var pP = puntuarHuecos_({ codigos: ['R01'], duro: true }, ctx).map(function (h) { return h.iso; });
+          var pS = puntuarHuecos_({ codigos: ['W17'] }, ctx);
+          var E = { lunes: '2026-12-21', log: [], nuevos: [{ FECHA: '27/12/2026', ORIGEN: 'EXTRA', 'TÍTULO': 'Extra domingo', 'CÓDIGOS': 'M57' }, { FECHA: '24/12/2026', ORIGEN: 'Z6–Z8', 'TÍTULO': 'P jueves', 'CÓDIGOS': 'R01' }, { FECHA: '24/12/2026', ORIGEN: 'TÉCNICA', 'TÍTULO': 'HSPU estricto', 'CÓDIGOS': 'W17' }] };
+          var q = flujoFiltrar_(E);
+          return { tipos: FL.dias.map(function (d) { return d.flujo; }), scores: FL.dias.map(function (d) { return d.score; }), pP: pP, pS0: pS[0].iso, quedan: E.nuevos.map(function (o) { return o['TÍTULO']; }), q: q.length };
+        } finally { listar_ = g.l; fabrikSemana_ = g.f; filaSemana_ = g.s; leerConfig_ = g.c; puntuarHuecosV057_ = g.ph; FLUJO_MEMO_ = {}; }
+      })()` + ')', ctx));
+      chk(FLW.tipos[3] === 'transicion' && FLW.tipos[6] === 'descanso' && FLW.tipos.filter(t => t === 'duro').length >= 1 && (FLW.tipos.indexOf('suave') >= 0 || FLW.tipos.indexOf('medio') >= 0), 'v0.57: perfil de Fabrik por día (duro/medio/suave, jueves de transición, domingo descanso) ' + JSON.stringify(FLW.tipos) + JSON.stringify(FLW.scores), JSON.stringify(FLW.tipos) + ' ' + JSON.stringify(FLW.scores));
+      chk(FLW.pP.indexOf('2026-12-24') < 0 && FLW.pS0 === '2026-12-24', 'v0.57: el jueves de transición no admite Z6–Z8 y es el mejor hueco para SS/S de bajo coste', JSON.stringify(FLW));
+      chk(FLW.quedan.join() === 'HSPU estricto' && FLW.q === 2, 'v0.57: red de seguridad: nada en el descanso y nada intenso el jueves de transición', JSON.stringify(FLW.quedan));
+    } catch (e) { fallo('v0.57 · flujo lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)
