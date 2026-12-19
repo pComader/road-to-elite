@@ -745,7 +745,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
     // v0.57 · flujo de la semana según el esfuerzo de Fabrik
     try {
       const FLW = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
-        var g = { l: listar_, f: fabrikSemana_, s: filaSemana_, c: leerConfig_, ph: puntuarHuecosV057_ };
+        var g = { l: listar_, f: fabrikSemana_, s: filaSemana_, c: leerConfig_, ph: puntuarHuecosV057_, sm: infSesMinV057_, pr: infPresupuesto_ };
         try {
           FLUJO_MEMO_ = {};
           var F = function (iso, tit, txt, min, est) { return { ID: iso + tit, FECHA: iso, ORIGEN: 'FABRIK', 'TÍTULO': tit, CONTENIDO: txt, MIN: min, ESTADO: est || 'PROGRAMADO', 'CÓDIGOS': '' }; };
@@ -767,11 +767,18 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
           var pS = puntuarHuecos_({ codigos: ['W17'] }, ctx);
           var E = { lunes: '2026-12-21', log: [], nuevos: [{ FECHA: '27/12/2026', ORIGEN: 'EXTRA', 'TÍTULO': 'Extra domingo', 'CÓDIGOS': 'M57' }, { FECHA: '24/12/2026', ORIGEN: 'Z6–Z8', 'TÍTULO': 'P jueves', 'CÓDIGOS': 'R01' }, { FECHA: '24/12/2026', ORIGEN: 'TÉCNICA', 'TÍTULO': 'HSPU estricto', 'CÓDIGOS': 'W17' }] };
           var q = flujoFiltrar_(E);
-          return { tipos: FL.dias.map(function (d) { return d.flujo; }), scores: FL.dias.map(function (d) { return d.score; }), pP: pP, pS0: pS[0].iso, quedan: E.nuevos.map(function (o) { return o['TÍTULO']; }), q: q.length };
-        } finally { listar_ = g.l; fabrikSemana_ = g.f; filaSemana_ = g.s; leerConfig_ = g.c; puntuarHuecosV057_ = g.ph; FLUJO_MEMO_ = {}; }
+          infPresupuesto_ = function () { return { sesMax: 40, trans: 2 }; };
+          infSesMinV057_ = function () { return { '2026-12-21|PM': 30, '2026-12-22|PM': 38, '2026-12-22|AM': 5, '2026-12-25|PM': 36 }; };
+          var tope = infSesMin_([], 2);
+          var MP = flujoPlanMB_(FL), dias = {}; MP.plan.forEach(function (x) { var mb = MICROBLOQUES_.filter(function (M) { return M.partes.indexOf(x[0]) >= 0; })[0].mb; (dias[mb + (x[0].etiqueta ? ':' + x[0].etiqueta : ':' + x[0].dia)] = x[1]); });
+          return { tipos: FL.dias.map(function (d) { return d.flujo; }), scores: FL.dias.map(function (d) { return d.score; }), pP: pP, pS0: pS[0].iso, quedan: E.nuevos.map(function (o) { return o['TÍTULO']; }), q: q.length, tope: tope, mb: dias, carga: MP.carga };
+        } finally { listar_ = g.l; fabrikSemana_ = g.f; filaSemana_ = g.s; leerConfig_ = g.c; puntuarHuecosV057_ = g.ph; infSesMinV057_ = g.sm; infPresupuesto_ = g.pr; FLUJO_MEMO_ = {}; }
       })()` + ')', ctx));
       chk(FLW.tipos[3] === 'transicion' && FLW.tipos[6] === 'descanso' && FLW.tipos.filter(t => t === 'duro').length >= 1 && (FLW.tipos.indexOf('suave') >= 0 || FLW.tipos.indexOf('medio') >= 0), 'v0.57: perfil de Fabrik por día (duro/medio/suave, jueves de transición, domingo descanso) ' + JSON.stringify(FLW.tipos) + JSON.stringify(FLW.scores), JSON.stringify(FLW.tipos) + ' ' + JSON.stringify(FLW.scores));
       chk(FLW.pP.indexOf('2026-12-24') < 0 && FLW.pS0 === '2026-12-24', 'v0.57: el jueves de transición no admite Z6–Z8 y es el mejor hueco para SS/S de bajo coste', JSON.stringify(FLW));
+      chk(['2026-12-21', '2026-12-23', '2026-12-25'].indexOf(FLW.pP[0]) >= 0 && FLW.pP.indexOf('2026-12-22') < 0 && FLW.pP.indexOf('2026-12-26') < 0, 'v0.57: lo exigente solo en días duros de Fabrik (nunca en el suave ni el medio)', JSON.stringify(FLW.pP));
+      chk(!(FLW.tope['2026-12-21|PM'] > 40) && FLW.tope['2026-12-22|PM'] > 40 && FLW.tope['2026-12-25|PM'] > 40, 'v0.57: tope de extras por día: duro ≤35′, tranquilo ≤40′ (AM + PM)', JSON.stringify(FLW.tope));
+      chk(FLW.mb['MB8:integrado'] === 4 && FLW.mb['MB2:estricto'] === 3 && FLW.mb['MB6:3'] === 6 && [0, 2, 4].indexOf(FLW.mb['MB4:2']) >= 0 && [1, 5].indexOf(FLW.mb['MB5:3']) >= 0 && Object.keys(FLW.carga).every(function (i) { return FLW.carga[i] <= (['duro'].indexOf(FLW.tipos[i]) >= 0 ? 35 : 40); }), 'v0.57: microbloques: integrado al día más duro, EMOM de fatiga a otro duro, haltero técnico a un día tranquilo, HSPU estricto al jueves, sin pasar topes ' + JSON.stringify(FLW.mb) + JSON.stringify(FLW.carga), JSON.stringify(FLW.mb) + ' ' + JSON.stringify(FLW.carga));
       chk(FLW.quedan.join() === 'HSPU estricto' && FLW.q === 2, 'v0.57: red de seguridad: nada en el descanso y nada intenso el jueves de transición', JSON.stringify(FLW.quedan));
     } catch (e) { fallo('v0.57 · flujo lanzó: ' + e.message); }
   }
