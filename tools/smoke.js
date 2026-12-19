@@ -868,6 +868,15 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(/Pistol libre/.test(WL.b.texto) && /16 kg/.test(WL.b.texto), 'v0.59: sin lesiones de pierna ni hombro: pistol libre y TGU 16 kg', WL.b.texto);
       chk(WL.nv.length === 1 && /^22\/12\/2026\|PM\|/.test(WL.nv[0]), 'v0.59: un warm-up por día, antes de la sesión de fuerza (PM si la AM es motor); nada el día «solo Fabrik»', JSON.stringify(WL.nv));
     } catch (e) { fallo('v0.59 · warm-up lanzó: ' + e.message); }
+    // v0.59.1 · el warm-up no cuenta en el tiempo de extras
+    try {
+      const WX = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var wu = { FECHA: '22/12/2026', TURNO: 'PM', ORIGEN: 'MOVILIDAD', 'TÍTULO': 'Warm-up', MIN: 12, ESTADO: 'PROGRAMADO', 'CÓDIGOS': 'W41|W42|M19' };
+        var ex = { FECHA: '22/12/2026', TURNO: 'PM', ORIGEN: 'EXTRA', 'TÍTULO': 'RMU', MIN: 15, ESTADO: 'PROGRAMADO', 'CÓDIGOS': 'M02' };
+        return { tot: infMinExtras_([wu, ex]), fuera: infFueraComputo_(wu), ses: infSesMinV057_([wu, ex], 0)['2026-12-22|PM'] };
+      })()` + ')', ctx));
+      chk(WX.tot === 15 && WX.fuera === true && WX.ses === 15, 'v0.59.1: el warm-up (12′) no suma al tope de extras ni al total de la semana', JSON.stringify(WX));
+    } catch (e) { fallo('v0.59.1 · warm-up fuera de cómputo lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)

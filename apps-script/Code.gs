@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.59.0',
+  VERSION: '0.59.1',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -16137,7 +16137,9 @@ function infEsMotor_(r) { var cs = codigosDe_(r['CÓDIGOS']); return /CARRERA|Z6
 /** v0.48.2 · El metcon Z2 interpretado del jueves SUSTITUYE al de Gabi: es la clase, no un extra. */
 function infEsClase_(r) { return /^METCON Z2 \(INTERPRETACION/.test(norm(r['TÍTULO'] || '')); }
 /** v0.51.1 · Excepción de Pablo (13/12): bloques marcados «fuera de cómputo» (título) no cuentan para el tope de extras por sesión ni el de la semana. */
-function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')); }
+function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')) || infEsWarmup_(r); }
+/** v0.59.1 · Pablo 19/12: el warm-up (8–12′) NO cuenta en el tiempo de extras; por eso tiene su propio límite. */
+function infEsWarmup_(r) { return !!r && (norm(r.ORIGEN) === 'MOVILIDAD' || codigosDe_(r['CÓDIGOS']).indexOf('W41') >= 0); }
 function infMinExtras_(filas) { return filas.reduce(function (a, r) { return a + (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || infFueraComputo_(r) || norm(r.ORIGEN) === 'OPERACION' ? 0 : dsNum_(r.MIN, 0)); }, 0); }
 /** Filas que el generador nunca toca: Fabrik, con candado (a mano o de una reestructura) y ocultas o canceladas. */
 function infIntocable_(r) {
@@ -18764,9 +18766,9 @@ function flujoReajuste_(desdeIso, sim) {
   var FL = flujoSemana_(lunes), tipo = {}; FL.dias.forEach(function (d) { tipo[d.iso] = d.flujo; });
   var semana = listar_(HOJAS.PLAN).filter(function (r) { var iso = celdaIso_(r.FECHA); return iso >= lunes && iso <= sumarDias(lunes, 6) && !dsEsFab_(r); });
   var vivo = function (r) { return /^(PROGRAMADO|BORRADOR|)$/.test(norm(r.ESTADO)); };
-  var tocable = function (r) { return vivo(r) && celdaIso_(r.FECHA) >= hoy && !flujoCandado_(r) && !/WARM/.test(norm(r.ORIGEN)); };
+  var tocable = function (r) { return vivo(r) && celdaIso_(r.FECHA) >= hoy && !flujoCandado_(r) && !/WARM/.test(norm(r.ORIGEN)) && !infEsWarmup_(r); };
   var alto = function (r) { return codigosDe_(r['CÓDIGOS']).some(function (c) { return FLUJO_ALTO_.test(c); }); };
-  var minDia = function (iso) { var m = 0; semana.forEach(function (r) { if (celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && !infEsClase_(r)) m += dsNum_(r.MIN, 0) + 2; }); return m; };
+  var minDia = function (iso) { var m = 0; semana.forEach(function (r) { if (celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && !infEsClase_(r) && !infFueraComputo_(r)) m += dsNum_(r.MIN, 0) + 2; }); return m; };
   var altoEn = function (iso) { return semana.some(function (r) { return celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && alto(r); }); };
   var sinHueco = function (r, por) { cambios.push('«' + r['TÍTULO'] + '» ' + diaDe_(celdaIso_(r.FECHA)).slice(0, 3).toLowerCase() + ' → SIN HUECO (' + por + ')'); r.ESTADO = 'SIN HUECO'; if (!sim) actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: 'SIN HUECO', ACTUALIZADO: ahora_() }); };
   var mover = function (r, iso) { cambios.push('«' + r['TÍTULO'] + '» ' + diaDe_(celdaIso_(r.FECHA)).slice(0, 3).toLowerCase() + ' → ' + diaDe_(iso).slice(0, 3).toLowerCase() + ' (día duro de Fabrik)'); r.FECHA = isoAFecha(iso); if (!sim) actualizarFila_(HOJAS.PLAN, r._fila, { FECHA: r.FECHA, 'DÍA': diaDe_(iso), ACTUALIZADO: ahora_() }); };

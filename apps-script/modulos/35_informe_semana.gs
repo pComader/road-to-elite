@@ -109,7 +109,9 @@ function infEsMotor_(r) { var cs = codigosDe_(r['CÓDIGOS']); return /CARRERA|Z6
 /** v0.48.2 · El metcon Z2 interpretado del jueves SUSTITUYE al de Gabi: es la clase, no un extra. */
 function infEsClase_(r) { return /^METCON Z2 \(INTERPRETACION/.test(norm(r['TÍTULO'] || '')); }
 /** v0.51.1 · Excepción de Pablo (13/12): bloques marcados «fuera de cómputo» (título) no cuentan para el tope de extras por sesión ni el de la semana. */
-function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')); }
+function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')) || infEsWarmup_(r); }
+/** v0.59.1 · Pablo 19/12: el warm-up (8–12′) NO cuenta en el tiempo de extras; por eso tiene su propio límite. */
+function infEsWarmup_(r) { return !!r && (norm(r.ORIGEN) === 'MOVILIDAD' || codigosDe_(r['CÓDIGOS']).indexOf('W41') >= 0); }
 function infMinExtras_(filas) { return filas.reduce(function (a, r) { return a + (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || infFueraComputo_(r) || norm(r.ORIGEN) === 'OPERACION' ? 0 : dsNum_(r.MIN, 0)); }, 0); }
 /** Filas que el generador nunca toca: Fabrik, con candado (a mano o de una reestructura) y ocultas o canceladas. */
 function infIntocable_(r) {

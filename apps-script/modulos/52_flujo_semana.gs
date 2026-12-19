@@ -244,9 +244,9 @@ function flujoReajuste_(desdeIso, sim) {
   var FL = flujoSemana_(lunes), tipo = {}; FL.dias.forEach(function (d) { tipo[d.iso] = d.flujo; });
   var semana = listar_(HOJAS.PLAN).filter(function (r) { var iso = celdaIso_(r.FECHA); return iso >= lunes && iso <= sumarDias(lunes, 6) && !dsEsFab_(r); });
   var vivo = function (r) { return /^(PROGRAMADO|BORRADOR|)$/.test(norm(r.ESTADO)); };
-  var tocable = function (r) { return vivo(r) && celdaIso_(r.FECHA) >= hoy && !flujoCandado_(r) && !/WARM/.test(norm(r.ORIGEN)); };
+  var tocable = function (r) { return vivo(r) && celdaIso_(r.FECHA) >= hoy && !flujoCandado_(r) && !/WARM/.test(norm(r.ORIGEN)) && !infEsWarmup_(r); };
   var alto = function (r) { return codigosDe_(r['CÓDIGOS']).some(function (c) { return FLUJO_ALTO_.test(c); }); };
-  var minDia = function (iso) { var m = 0; semana.forEach(function (r) { if (celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && !infEsClase_(r)) m += dsNum_(r.MIN, 0) + 2; }); return m; };
+  var minDia = function (iso) { var m = 0; semana.forEach(function (r) { if (celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && !infEsClase_(r) && !infFueraComputo_(r)) m += dsNum_(r.MIN, 0) + 2; }); return m; };
   var altoEn = function (iso) { return semana.some(function (r) { return celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && alto(r); }); };
   var sinHueco = function (r, por) { cambios.push('«' + r['TÍTULO'] + '» ' + diaDe_(celdaIso_(r.FECHA)).slice(0, 3).toLowerCase() + ' → SIN HUECO (' + por + ')'); r.ESTADO = 'SIN HUECO'; if (!sim) actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: 'SIN HUECO', ACTUALIZADO: ahora_() }); };
   var mover = function (r, iso) { cambios.push('«' + r['TÍTULO'] + '» ' + diaDe_(celdaIso_(r.FECHA)).slice(0, 3).toLowerCase() + ' → ' + diaDe_(iso).slice(0, 3).toLowerCase() + ' (día duro de Fabrik)'); r.FECHA = isoAFecha(iso); if (!sim) actualizarFila_(HOJAS.PLAN, r._fila, { FECHA: r.FECHA, 'DÍA': diaDe_(iso), ACTUALIZADO: ahora_() }); };
