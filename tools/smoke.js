@@ -699,6 +699,30 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(T.a === 'duro' && T.b === 'suave' && /SEMANA SUAVE por fatiga \(2 días en rojo/.test(T.t) && T.c === 'duro' && T.d === 'suave', 'v0.53: semana suave por fatiga (≥2 rojos en los 7 días previos o forzada en CONFIG); fuera de la ventana no cuenta', JSON.stringify(T));
       chk(T.tiers['FF-DED'] === 'SS|Transferencia de potencia en fatiga' && T.tiers['AGR-DED'] === 'A|Soporte · agarre + low back + cadera' && T.tiers['LUM-DED'] === 'A|Soporte · agarre + low back + cadera', 'v0.53: SS = Motor, HSPU, RMU y transferencia de potencia en fatiga; agarre y low back + cadera unificados en S', JSON.stringify(T.tiers));
     } catch (e) { fallo('v0.53 · depuración lanzó: ' + e.message); }
+    // v0.55 · barra en los P1–P4 y pausa del ciclo de tirón con progresión dirigida
+    try {
+      const B = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, c: leerConfig_, t: csTironDirigido_ };
+        try {
+          leerConfig_ = function () { return {}; };
+          var hoy = '2026-12-21', snatch = { ID: 's', FECHA: '18/12/2026', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'FABRIK', 'CÓDIGOS': 'W20', 'TÍTULO': 'B · SQUAT SNATCH', MIN: 20, CONTENIDO: 'B · SQUAT SNATCH\\nEVERY 2 X 6 SETS\\n3 SQUAT SNATCH 75%' };
+          var a = barraCarencia_(hoy, []);
+          var b = barraCarencia_(hoy, [snatch]);
+          var P = { fijo: ['R01'], pos: 'cierre', rot: [{ p: 'P2 · RSA en bici', c: [] }] };
+          listar_ = function () { return []; };
+          var r = mbRot_(P, 0, hoy), r2 = mbRot_({ fijo: ['W31'], pos: 'antes', rot: [['T03']] }, 0, hoy);
+          leerConfig_ = function () { return { barra_p_dias: '99' }; };
+          var r3 = mbRot_(P, 0, hoy);
+          csTironDirigido_ = function () { return true; };
+          var gt = csGate_({ lunes: hoy, nuevos: [] }, { id: 'S-C2B', fam: 'tiron' });
+          csTironDirigido_ = function () { return false; };
+          var gt2 = csGate_({ lunes: hoy, nuevos: [] }, { id: 'S-C2B', fam: 'tiron' });
+          return { a: a && a.id, ad: a && a.dias, b: b && b.id, r: r, r2: r2.c, r3: r3.p, gt: gt && gt.salta, gt2: gt2 };
+        } finally { listar_ = g.l; leerConfig_ = g.c; csTironDirigido_ = g.t; }
+      })()` + ')', ctx));
+      chk(B.a === 'S-SNATCH' && B.ad >= 10 && B.b && B.b !== 'S-SNATCH' && /barra/.test(B.r.p) && B.r.c.length === 2 && B.r2.join() === 'T03' && /RSA/.test(B.r3), 'v0.55: con carencia de barra el P1–P4 pasa a variante de barra (el más olvidado); otros microbloques y umbral alto no cambian', JSON.stringify(B));
+      chk(/Progresión dirigida manda/.test(B.gt) && !B.gt2, 'v0.55: el ciclo de gimnásticos en fatiga se pausa mientras manda la progresión dirigida de tirón', JSON.stringify([B.gt, B.gt2]));
+    } catch (e) { fallo('v0.55 · barra P lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)
