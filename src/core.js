@@ -1461,7 +1461,7 @@
     abrirHoja('<div class="row"><h2>Cerrar ' + esc(NOMBRE_DIA[x.nombre] || '') + ' ' + esc(diaMes(iso)) + '</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
       '<div class="hint">Todo va marcado como hecho. Quita solo lo que <b>no</b> hiciste.</div><div class="pr-list">' +
       bl.map(function (b) { return '<label class="pr-row"><input type="checkbox" checked data-cd-id="' + esc(idPlanDe(x, b)) + '"> <span>' + esc(b.titulo || b.bloque || 'Bloque') + '</span></label>'; }).join('') + '</div>' +
-      '<div class="part-lbl">' + escalaTxt('rpe').replace('RPE ', 'RPE de la sesión ') + ' · opcional</div><div class="chips" role="group" aria-label="RPE del 1 al 10">' + chips + '</div>' +
+      '<div class="part-lbl">Esfuerzo de la sesión (1 = muy fácil · 10 = máximo) · 1 toque: con los minutos da tu carga semanal y la descarga</div><div class="chips" role="group" aria-label="RPE del 1 al 10">' + chips + '</div>' +
       '<button class="btn btn-primary" type="button" id="cd-ok">Cerrar día</button>');
     var rpe = '';
     $scrim.querySelectorAll('[data-cd-rpe]').forEach(function (c) {
@@ -1491,14 +1491,12 @@
   function htmlFeedbackAyer(d, x) {
     var L = d.feedbackAyer || []; if (x.iso !== d.hoy || !L.length) return '';
     var F = S.fbAy = S.fbAy || {};
-    return '<section class="fb-ayer" aria-label="Feedback de ayer"><h3>¿Cómo salieron ayer tus extras?</h3>' + L.map(function (e) {
+    return '<section class="fb-ayer" aria-label="Feedback de ayer"><h3>¿Cómo salieron ayer tus extras? · 1 toque por bloque SS/S</h3>' + L.map(function (e) {
       var v = F[e.id] || {};
       return '<div class="fb-i" data-fbi="' + esc(e.id) + '"><b>' + esc(e.titulo) + (e.codigos ? ' <span class="hint">' + esc(nombresCodigos(e.codigos)) + '</span>' : '') + '</b>' +
         '<div class="seg" role="group" aria-label="Resultado">' + ['Completado', 'A medias', 'No salió'].map(function (r) {
           return '<button type="button" data-fbr="' + esc(e.id) + '|' + r + '" aria-pressed="' + (v.res === r) + '">' + r + '</button>'; }).join('') + '</div>' +
-        '<div class="chips fb-rpe" role="group" aria-label="RPE (opcional)">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (k) {
-          return '<button type="button" class="rpe-chip' + (String(k) === String(v.rpe) ? ' on' : '') + '" style="--c:' + rpeColor(String(k)) + '" data-fbrpe="' + esc(e.id) + '|' + k + '">' + k + '</button>'; }).join('') + '</div><div class="hint">' + escalaTxt('rpe', false) + '</div>' +
-        '<textarea class="inp" rows="2" data-fbtxt="' + esc(e.id) + '" placeholder="Qué pasó y por qué (opcional)">' + esc(v.txt || '') + '</textarea></div>';
+        '<textarea class="inp" rows="1" data-fbtxt="' + esc(e.id) + '" placeholder="' + (e.kpi ? 'Semana de KPI: escribe el número (reps, kg, metros o tiempo) · se apunta solo en el ciclo' : 'Solo si no salió: por qué (decide si el ciclo repite o sube)') + '">' + esc(v.txt || '') + '</textarea></div>';
     }).join('') + '<button class="btn btn-primary" type="button" data-fb-guardar>Guardar</button></section>';
   }
   function esMetcon(b) {
@@ -2087,9 +2085,8 @@
     var sel = function (id, v, l) { return '<select id="' + id + '"><option value=""></option>' + l.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>'; };
     var cum = c['PARCIALES CUMPLIDOS'] || '';
     var fbg = function (k, l, v) { return '<div class="seg" role="group" data-fbg="' + k + '">' + l.map(function (x) { return '<button type="button" data-fb="' + esc(x) + '" aria-pressed="' + (x === v) + '">' + esc(x) + '</button>'; }).join('') + '</div>'; };
-    return '<div class="run-fb"><div class="part-lbl">Tu feedback · ajusta las carreras de la semana que viene</div>' +
+    return '<div class="run-fb"><div class="part-lbl">2 toques · ajustan el ritmo y la colocación de las carreras de la semana que viene</div>' +
       '<label>' + escalaTxt('piernas') + '</label>' + fbg('PIERNAS', ['Frescas', 'Normales', 'Cargadas'], c.PIERNAS || '') +
-      '<label>' + escalaTxt('respiracion') + '</label>' + fbg('RESPIRACIÓN', ['Cómoda', 'Justa', 'Ahogado'], c['RESPIRACIÓN'] || '') +
       '<label>' + escalaTxt('margen') + '</label>' + fbg('MARGEN', ['Sí, más ritmo', 'Sí, más volumen', 'Justo', 'Me pasé'], c.MARGEN || '') + '</div>' +
       '<details class="run-f"' + (abierto ? ' open' : '') + '><summary>🏃 Datos de carrera (Garmin)</summary><div class="exp-body">' +
       '<div class="two"><div><label for="ca-t">Tipo</label>' + sel('ca-t', c.TIPO || tipoDef || '', TIPOS_CARRERA) + '</div>' +

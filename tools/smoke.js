@@ -723,6 +723,25 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(B.a === 'S-SNATCH' && B.ad >= 10 && B.b && B.b !== 'S-SNATCH' && /barra/.test(B.r.p) && B.r.c.length === 2 && B.r2.join() === 'T03' && /RSA/.test(B.r3), 'v0.55: con carencia de barra el P1–P4 pasa a variante de barra (el más olvidado); otros microbloques y umbral alto no cambian', JSON.stringify(B));
       chk(/Progresión dirigida manda/.test(B.gt) && !B.gt2, 'v0.55: el ciclo de gimnásticos en fatiga se pausa mientras manda la progresión dirigida de tirón', JSON.stringify([B.gt, B.gt2]));
     } catch (e) { fallo('v0.55 · barra P lanzó: ' + e.message); }
+    // v0.56 · feedback eficaz: KPI del feedback de ayer → MOTOR · CICLOS S
+    try {
+      const K = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { cs: csFilas_, af: actualizarFila_, h: hoyIso_ }, esc = [];
+        try {
+          csFilas_ = function () { return [{ ID: 'c1', 'CÓDIGO': 'S-C2B', ESTADO: 'Activa', 'RESULTADO KPI': '', _fila: 5 }, { ID: 'c2', 'CÓDIGO': 'S-PINO', ESTADO: 'Activa', 'RESULTADO KPI': '', _fila: 6 }]; };
+          actualizarFila_ = function (h, f, o) { esc.push([h, f, o['RESULTADO KPI']]); };
+          hoyIso_ = function () { return '2026-12-21'; };
+          var p = { ID: 'x', FECHA: '21/12/2026', 'CÓDIGOS': 'M01', 'TÍTULO': 'Ciclo S · Gimnásticos · S3', CONTENIDO: 'KPI: tras 12 cal 2 × 18 C2B' };
+          var a = kpiACiclo_({ id: 'x', feedback: '18 y 15 C2B, 7 BMU' }, p);
+          var b = kpiACiclo_({ id: 'x', feedback: 'bien' }, p);
+          var c = kpiACiclo_({ id: 'x', feedback: '20' }, { ID: 'y', FECHA: '21/12/2026', 'CÓDIGOS': 'M01', 'TÍTULO': 'C2B', CONTENIDO: 'sin la palabra' });
+          return { a: a, b: b, c: c, esc: esc };
+        } finally { csFilas_ = g.cs; actualizarFila_ = g.af; hoyIso_ = g.h; }
+      })()` + ')', ctx));
+      chk(K.a && K.a.id === 'c1' && K.esc.length === 1 && K.esc[0][1] === 5 && /^21\/12 · 18 y 15 C2B/.test(K.esc[0][2]) && !K.b && !K.c, 'v0.56: el número del feedback en la semana de KPI se copia solo a RESULTADO KPI del ciclo S activo', JSON.stringify(K));
+      const src = leer('src/core.js') + leer('src/menu.js');
+      chk(!/escalaTxt\('respiracion'\) \+ '<\/label>' \+ fbg/.test(src) && !/chipsEscala\('ch-ag'/.test(src) && !/id="ch-pe"/.test(src) && !/data-fbrpe="' \+ esc\(e\.id\)/.test(src) && /e\.kpi \?/.test(src), 'v0.56: feedback mínimo (fuera agujetas, peso, respiración y RPE por bloque; placeholder de KPI)');
+    } catch (e) { fallo('v0.56 · feedback eficaz lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)
