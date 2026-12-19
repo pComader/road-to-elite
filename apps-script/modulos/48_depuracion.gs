@@ -16,6 +16,7 @@
  */
 var SOPORTE_EST_ = 'Soporte · agarre + low back + cadera';
 var FF_EST_ = 'Transferencia de potencia en fatiga';
+var SOP_TIER_ = 'S';   // v0.54: 49_s_tres.gs lo pasa a 'A'
 
 (function () {
   DOSIS_BASE_.forEach(function (b) {
@@ -36,13 +37,13 @@ var FF_EST_ = 'Transferencia de potencia en fatiga';
 
 // --- 2 · el soporte se etiqueta como S (informe, títulos y prioridad de recorte) ---
 function sopEnvolver_(fn, E, X) {
-  var X2 = Object.assign({}, X, { item: function () { var a = [].slice.call(arguments); if (a[1] === 'SS') a[1] = 'S'; return X.item.apply(null, a); } });
+  var X2 = Object.assign({}, X, { item: function () { var a = [].slice.call(arguments); if (a[1] === 'SS') a[1] = SOP_TIER_; return X.item.apply(null, a); } });
   var antes = ((X.R && X.R.anadidos) || []).length, r = fn(E, X2);
   ((X.R && X.R.anadidos) || []).slice(antes).forEach(function (o) {
     if (!(o._agr || o._lum)) return;
-    o._inf = 'S';
-    o['TÍTULO'] = String(o['TÍTULO'] || '').replace(/^DOSIS SS · /, 'DOSIS S · Soporte · ');
-    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)'] || '').replace(/^Dosis SS · /, 'Dosis S · Soporte (mantenimiento fijo) · ');
+    o._inf = SOP_TIER_;
+    o['TÍTULO'] = String(o['TÍTULO'] || '').replace(/^DOSIS SS · /, 'DOSIS ' + SOP_TIER_ + ' · Soporte · ');
+    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)'] || '').replace(/^Dosis SS · /, 'Dosis ' + SOP_TIER_ + ' · Soporte complementario · ');
   });
   return r;
 }

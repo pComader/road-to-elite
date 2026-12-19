@@ -153,7 +153,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       ctx.__ic = [{ ESTADO: 'Activa', 'CÓDIGO': 'S-JERK', INICIO: '2026-12-07', SEMANAS: '3', 'SE COMPLETA': '2026-12-27', S1: 'Plan · 07/12' }];
       const I = vm.runInContext("infInforme_('2026-12-09', { plan: __ip, reg: [], ciclos: __ic, motivos: __im })", ctx);
       const hs = I.filas.find(x => x.id === 'HSPU-EST'), sj = I.filas.find(x => x.id === 'S-JERK');
-      chk(I.filas.filter(x => x.tier === 'SS').length === 11 && I.filas.some(x => x.id === 'FF-DED' && x.tier === 'SS') && I.filas.some(x => x.id === 'AGR-DED' && x.tier === 'S') && I.filas.some(x => x.id === 'LUM-DED' && x.tier === 'S') && sj && sj.prog === 'sí', 'informe: 11 filas SS (transferencia de potencia en fatiga incluida; agarre y low back + cadera como S de soporte, v0.53) + el ciclo S abierto (2 exposiciones = sí)', I.filas.map(x => x.id + ':' + x.prog).join(' '));
+      chk(I.filas.filter(x => x.tier === 'SS').length === 11 && I.filas.some(x => x.id === 'FF-DED' && x.tier === 'SS') && I.filas.some(x => x.id === 'AGR-DED' && x.tier === 'A') && I.filas.some(x => x.id === 'LUM-DED' && x.tier === 'A') && sj && sj.prog === 'sí', 'informe: 11 filas SS (transferencia de potencia en fatiga incluida; agarre y low back + cadera como S de soporte, v0.53) + el ciclo S abierto (2 exposiciones = sí)', I.filas.map(x => x.id + ':' + x.prog).join(' '));
       chk(hs && hs.prog !== 'sí' && /tope HSPU 70 → semana del 14\/12/.test(hs.porque), 'informe: si no está programado da motivo y cuándo entra', hs && hs.porque);
       chk(I.filas.every(x => ['est', 'prog', 'vol', 'porque', 'objetivo'].every(k => x[k] && !/\n/.test(x[k]))), 'informe: una línea por celda');
       const Id = vm.runInContext("JSON.stringify((function(I){ return { n: I.nSS, ok: I.nSSok, d: I.filas.filter(function(r){return r.tier==='SS';}).every(function(r){return Array.isArray(r.donde);}), pct: I.filas.map(function(r){ return /(^|[^+0-9])[0-9]+ ?%/.test(r.porque) ? r.porque : 0; }).filter(Boolean)[0] || false }; })(infInforme_('2026-12-09', { plan: __ip, reg: [], ciclos: __ic, motivos: __im })))", ctx);
@@ -170,12 +170,13 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const J = e => JSON.parse(vm.runInContext('JSON.stringify(' + e + ')', ctx));
       const cat = J("DOSIS_BASE_.filter(function (d) { return /^(S-C2B|S-PISTOL|A-UNI)$/.test(d.id); }).map(function (d) { return { id: d.id, tier: d.tier, per: d.per, min: d.min, opt: d.opt, tope: d.tope, re: d.re, cods: d.cods }; })");
       const dC = cat.find(x => x.id === 'S-C2B'), dP = cat.find(x => x.id === 'S-PISTOL'), dU = cat.find(x => x.id === 'A-UNI');
-      chk(dC && dP && [dC, dP].every(d => d.tier === 'S' && d.per === 'Semana' && d.min === 1 && d.opt === 2 && d.tope >= 2), 'v0.49: S-C2B y S-PISTOL en el catálogo S (semana, 2 exposiciones, suelo 1)', JSON.stringify(cat));
+      chk(dC && dP && dC.tier === 'S' && dP.tier === 'A' && [dC, dP].every(d => d.per === 'Semana' && d.min === 1 && d.opt === 2 && d.tope >= 2), 'v0.54: S-C2B (gimnásticos en fatiga) en S y S-PISTOL en A (semana, 2 exposiciones, suelo 1)', JSON.stringify(cat));
       const cs = J("CICLOS_S_.filter(function (x) { return /^(S-C2B|S-PISTOL)$/.test(x.id); }).map(function (x) { return { id: x.id, fam: x.fam, c: x.c, min: x.min, s: x.s.length, kpi: !!x.kpi, v: x['var'], t: x.s.join(' ') + ' ' + x.ciencia, op: x.op, por: CS_POR_[x.id] === x }; })");
       const cC = cs.find(x => x.id === 'S-C2B'), cP = cs.find(x => x.id === 'S-PISTOL');
-      chk(cC && cP && cC.c === 'M01' && cP.c === 'M19' && cC.fam === 'tiron' && cs.every(x => x.s === 3 && x.kpi && x.por && x.min >= 10 && x.min <= 12 && x.op.length), 'v0.49: dos ciclos S de 3 semanas (C2B → M01 tirón, pistol → M19) con KPI, variable, permisos y CS_POR_', JSON.stringify(cs.map(x => [x.id, x.fam, x.c, x.min])));
-      chk(/reps sin romper en fatiga/.test(cC.v) && cP.v === 'asistencia/contrapeso' && /3 × máx\. de calidad/.test(cP.t) && /10\+10 sin contrapeso/.test(vm.runInContext("CS_POR_['S-PISTOL'].kpi", ctx)) && />3\/10/.test(cP.t), 'v0.49: una variable por ciclo y regla de rodilla (>3/10 corta) en el ciclo del pistol');
-      chk(dU && !/PISTOL/.test(dU.re) && !/(^|\|)(M19|FB13)(\||$)/.test(dU.cods) && /FB14/.test(dU.cods) && dC.cods === 'M01' && /M19/.test(dP.cods), 'v0.49: pistols ya no están en A (A-UNI sin PISTOL, M19 ni FB13)', JSON.stringify(dU));
+      const ids = J("CICLOS_S_.map(function (x) { return x.id + ':' + x.fam; })");
+      chk(cC && !cP && cC.c === 'M01|M48|M62' && cC.fam === 'tiron' && ids.join() === 'S-PINO:invertido,S-SANDBAG:metabolico,S-C2B:tiron' && cs.every(x => x.s === 3 && x.kpi && x.por), 'v0.54: solo 3 ciclos S, de familias distintas (gimnásticos en fatiga · pino · sandbag + cuerda)', JSON.stringify(ids));
+      chk(/reps sin romper en fatiga/.test(cC.v) && /BMU/.test(cC.t) && /T2B/.test(cC.t), 'v0.54: el ciclo de gimnásticos en fatiga junta C2B, BMU y T2B con una sola variable');
+      chk(dU && !/PISTOL/.test(dU.re) && !/(^|\|)(M19|FB13)(\||$)/.test(dU.cods) && /FB14/.test(dU.cods) && dC.cods === 'M01|M48|M62' && /M19/.test(dP.cods), 'v0.49: pistols ya no están en A-UNI (A-UNI sin PISTOL, M19 ni FB13)', JSON.stringify(dU));
       const v = (id, r) => { ctx.__r = r; return J("dsValorFila_(dsCatalogo_().filter(function (d) { return d.id === '" + id + "'; })[0], __r)"); };
       const met = (txt, extra) => Object.assign({ ID: 'x', FECHA: '2026-12-08', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'FABRIK', 'CÓDIGOS': '', 'TÍTULO': 'C · METCON', MIN: 15, CONTENIDO: txt }, extra || {});
       const mC = v('S-C2B', met('C · METCON\nAMRAP 12\n5 CHEST TO BAR\n10 CAL ROW')), sC = v('S-C2B', met('B · SKILL\n5 X 3 C2B ESTRICTOS', { 'TÍTULO': 'B · SKILL' })), nC = v('S-C2B', met('C · METCON\n10 PULL-UPS\n10 BURPEES'));
@@ -184,9 +185,9 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(mP.v === 0.5 && uP.v === 0 && eP.v === 1, 'v0.49: pistols de Fabrik cuentan a S-PISTOL (no a A-UNI) y el bloque propio M19 cuenta entero', JSON.stringify([mP, uP, eP]));
       // vistas: cobertura (polígono / ciclo y carencias / informe) y carencias sembradas
       const cob = J("dsCobertura_('2026-12-07', [], [], {}).filter(function (c) { return /^(S-C2B|S-PISTOL)$/.test(c.id); }).map(function (c) { return [c.id, c.tier, c.min]; })");
-      chk(cob.length === 2 && cob.every(c => c[1] === 'S' && c[2] === 1), 'v0.49: aparecen en la cobertura S (polígono, ciclo y carencias, informe)', JSON.stringify(cob));
+      chk(cob.length === 2 && cob[0][1] === 'S' && cob[1][1] === 'A' && cob.every(c => c[2] === 1), 'v0.54: C2B (S) y pistol (A) aparecen en la cobertura', JSON.stringify(cob));
       const fo = J("focoCarencias_().filter(function (c) { return /C2B|Pistol/i.test(c.carencia); }).map(function (c) { return c.tier + ':' + c.carencia; })");
-      chk(fo.length === 2 && fo.every(x => /^S:/.test(x)), 'v0.49: APP · CARENCIAS (semilla por catálogo) trae C2B y Pistol squat como S', JSON.stringify(fo));
+      chk(fo.length === 2 && /^S:Gimnásticos en fatiga/.test(fo[0]) && /^A:Pistol/.test(fo[1]), 'v0.54: APP · CARENCIAS (semilla por catálogo) trae gimnásticos en fatiga como S y pistol como A', JSON.stringify(fo));
       ctx.__ic2 = [{ ESTADO: 'Activa', 'CÓDIGO': 'S-C2B', INICIO: '2026-12-07', SEMANAS: '3', 'SE COMPLETA': '2026-12-27', S1: 'Plan · 07/12' }];
       const I3 = J("infInforme_('2026-12-09', { plan: [], reg: [], ciclos: __ic2, motivos: {} }).filas.filter(function (x) { return x.tier === 'S'; }).map(function (x) { return x.id; })");
       chk(I3.indexOf('S-C2B') >= 0, 'v0.49: el informe SS/S lista el ciclo S-C2B abierto', JSON.stringify(I3));
@@ -217,7 +218,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       // 1 · agarre: SS propio, fuera de A
       const cat = J("dsCatalogo_().filter(function (d) { return d.est === 'Agarre' || d.codsL.indexOf('M59') >= 0 || /^(A-AGARRE|S-PLIO|S-POT|AGR-DED)$/.test(d.id); }).map(function (d) { return { id: d.id, tier: d.tier, propio: !!d.propio, obj: d.obj, kpi: d.kpi || '' }; })");
       const ag = cat.find(x => x.id === 'AGR-DED');
-      chk(ag && ag.tier === 'S' && ag.propio && ag.obj === 1 && /120″/.test(ag.kpi) && !cat.some(x => x.tier === 'A') && !cat.some(x => /^(A-AGARRE|S-PLIO)$/.test(x.id)), 'v0.53: agarre es S de soporte (AGR-DED, 1 exposición, KPI) y sale de A; S-PLIO ya no está en el catálogo', JSON.stringify(cat));
+      chk(ag && ag.tier === 'A' && ag.propio && ag.obj === 1 && /120″/.test(ag.kpi) && !cat.some(x => /^(A-AGARRE|S-PLIO)$/.test(x.id)), 'v0.54: agarre es soporte A (AGR-DED, 1 exposición, KPI); S-PLIO ya no está en el catálogo', JSON.stringify(cat));
       const Fm = (id, iso, txt, extra) => Object.assign({ ID: id, FECHA: iso, TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'FABRIK', 'CÓDIGOS': '', 'TÍTULO': txt.split('\n')[0], MIN: 20, CONTENIDO: txt, ORDEN: 50 }, extra || {});
       ctx.__agF = Fm('f1', '2026-12-07', 'C · METCON\n5 ROUNDS\n10 PULL-UPS\n15 T2B\n20 KB SWINGS');
       const cf = J('agrCargaFila_(__agF)');
@@ -236,7 +237,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       })()`);
       const dd = AG.nv.map(x => x.iso);
       chk(AG.pr.join() === '2026-12-08,2026-12-09,2026-12-10,2026-12-11', 'v0.49: agarre prohibido la víspera de RMU/cuerda y el mismo día antes de ellos', AG.pr.join());
-      chk(AG.nv.length === 1 && !dd.some(d => AG.pr.includes(d)) && AG.it && AG.it.e === 'sí' && /^DOSIS S · Soporte · /.test(AG.nv[0].t), 'v0.53: 1 exposición de agarre (soporte S), fuera de la víspera de RMU/cuerda', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo])));
+      chk(AG.nv.length === 1 && !dd.some(d => AG.pr.includes(d)) && AG.it && AG.it.e === 'sí' && /^DOSIS A · Soporte · /.test(AG.nv[0].t), 'v0.53: 1 exposición de agarre (soporte S), fuera de la víspera de RMU/cuerda', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo])));
       chk(AG.nv[0].iso === '2026-12-07' && AG.nv[0].tipo === 'L' && /LIGERO/.test(AG.nv[0].c), 'v0.49: saturación de agarre (día con 175 ≥ 70) → solo extensores/ligero', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo, x.c.split('\n')[0]])));
       chk(J("[agrTipo_('2026-12-07', 0), agrTipo_('2026-12-07', 1), agrTipo_('2026-12-14', 0)]").join() === 'F,R,R' && /\+2,5 kg/.test(J("agrContenido_('F', 3, 1).txt")) && /DESCARGA/.test(J("agrContenido_('F', 4, 1).txt")) && /1′36″/.test(J("agrContenido_('R', 3, 1).txt")),
         'v0.49: F y R alternas (cambia la que abre cada semana), progresión semanal (+5″ / +2,5 kg · +20″ acumulados) y S4 de descarga');
@@ -263,7 +264,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       // 3 · informe: agarre como 4.º pilar SS con su carga y KPI
       ctx.__agI = ctx.__agP.concat(AG.nv.map((x, i) => ({ ID: 'ag' + i, FECHA: x.iso, TURNO: 'PM', ESTADO: 'BORRADOR', ORIGEN: 'EXTRA', 'CÓDIGOS': 'M59', 'TÍTULO': x.t, MIN: x.min, CONTENIDO: x.c })));
       const IA = J("(function () { var I = infInforme_('2026-12-09', { plan: __agI, reg: [], ciclos: [], motivos: {} }); return { f: I.filas.filter(function (x) { return x.id === 'AGR-DED'; })[0], pil: I.pilares.map(function (p) { return p.est; }) }; })()");
-      chk(IA.f && IA.f.prog === 'sí' && /carga de agarre \d+ u\/sem/.test(IA.f.vol) && /KPI/.test(IA.f.objetivo) && IA.f.tier === 'S' && IA.pil.join() === 'Motor,HSPU,RMU,Transferencia de potencia en fatiga', 'v0.53: informe con la fila de agarre como S de soporte (carga y KPI) y 4 pilares SS', JSON.stringify(IA));
+      chk(IA.f && IA.f.prog === 'sí' && /carga de agarre \d+ u\/sem/.test(IA.f.vol) && /KPI/.test(IA.f.objetivo) && IA.f.tier === 'A' && IA.pil.join() === 'Motor,HSPU,RMU,Transferencia de potencia en fatiga', 'v0.53: informe con la fila de agarre como S de soporte (carga y KPI) y 4 pilares SS', JSON.stringify(IA));
       // 4 · potencia absorbe la pliometría
       const v = (id, r) => { ctx.__r = r; return J("dsValorFila_(dsCatalogo_().filter(function (d) { return d.id === '" + id + "'; })[0], __r)"); };
       const pF = v('S-POT', Fm('p1', '2026-12-08', 'B · POWER\n4X3 BOX JUMP\n3X5 BROAD JUMP')), pM = v('S-POT', Fm('p2', '2026-12-08', 'C · METCON\nAMRAP 12\n10 BOX JUMPS\n10 BURPEES')),
@@ -276,7 +277,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(AI < 30, 'v0.49: potencia al inicio de la sesión (antes que todo lo de ese día y turno)', AI);
       // 5 · C2B · ciclo nuevo en fatiga
       const c2 = J("(function () { var x = CS_POR_['S-C2B']; return { s: x.s, kpi: x.kpi, v: x['var'] }; })()");
-      chk(/estrict/i.test(c2.s[0]) && /10 cal/.test(c2.s[0]) && /20–30/.test(c2.s[0]) && /10–15 C2B UB/.test(c2.s[1]) && /2 × 15–20/.test(c2.s[2]) && /6–8″/.test(c2.s[2]) && /2 × 20/.test(c2.kpi) && /2 × 30/.test(c2.kpi), 'v0.49: ciclo C2B en fatiga (S1 acumular 20–30 + base estricta · S2 10–15 UB · S3 2 × 15–20 con 6–8″) y KPI 2027/2028', JSON.stringify(c2.kpi));
+      chk(/10 cal/.test(c2.s[0]) && /BMU/.test(c2.s[0]) && /12 C2B UB/.test(c2.s[1]) && /2 × 15–20/.test(c2.s[2]) && /6–8″/.test(c2.s[2]) && /2 × 20/.test(c2.kpi) && /2 × 30/.test(c2.kpi), 'v0.54: ciclo de gimnásticos en fatiga (S1 tandas fijas C2B+BMU+T2B · S2 más reps · S3 KPI 2 × 15–20 con 6–8″) y KPI 2027/2028', JSON.stringify(c2.kpi));
       // 6 · EMOM de referencia: biblioteca, niveles (una variable), subida y calendario
       const bib = J("biblioteca_().filter(function (r) { return r.ID === 'EMR'; }).map(function (r) { return { t: r.TIPO, p: r.PROTOCOLO, c: r.CONTENIDO }; })")[0];
       chk(bib && bib.t === 'Z6–Z8' && bib.p === 'REF' && /15 THRUSTERS 42,5 kg/.test(bib.c) && /15 BURPEES/.test(bib.c) && /19 km\/h/.test(bib.c) && /12 cal/.test(bib.c) && /DESCANSO 120″/.test(bib.c), 'v0.49: EMOM de referencia en la biblioteca Z6–Z8 (nivel 1)');
@@ -363,7 +364,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
         { ID: 'b', 'ESTÍMULO': 'Jerk', 'CÓDIGO': 'S-JERK', INICIO: '2026-11-09', SEMANAS: '3', S1: 'hecho', S2: 'hecho', S3: 'hecho', 'KPI DE CIERRE': 'split jerk 85 %', 'RESULTADO KPI': '85 % con 8 de 10 limpias', ESTADO: 'Completada', 'SE COMPLETA': '2026-11-29' }];
       ctx.__FB = [];
       ctx.__X = vm.runInContext("({ lunes: '2026-12-07', hoy: '2026-12-09', plan: __T['APP · PLAN'], H: hiMapa_(__T['APP · REGISTRO']), cat: dsCatalogo_(), cs: __CS, marcas: __T['APP · MARCAS'], CC: null, vig: marcasVigentes_(__T['APP · MARCAS']), cfg: {} })", ctx);
-      const A = J("focoApartados_({ tier: 'S', carencia: 'C2B', est: ['C2B'], marca: '', hoy: '', o27: '2 × 20 con 6–8″', o28: '2 × 30' }, '', [], ['Lun PM'], 'Ciclo S · semana 1 de 3', __X)").ap;
+      const A = J("focoApartados_({ tier: 'S', carencia: 'C2B', est: ['Gimnásticos en fatiga · C2B · BMU · T2B'], marca: '', hoy: '', o27: '2 × 20 con 6–8″', o28: '2 × 30' }, '', [], ['Lun PM'], 'Ciclo S · semana 1 de 3', __X)").ap;
       chk(['acum', 'sem', 'prox', 'av'].every(k => A[k] && A[k].lineas.length), 'foco: 4 apartados por carencia (acumulado, semana, próximas, avance)', Object.keys(A).join());
       chk(/ciclo S desde el 07\/12/.test(A.acum.etq) && /reps/.test(A.acum.lineas.join(' ')) && /32 reps|\d+ reps/.test(A.acum.lineas.join(' ')), 'foco: acumulado en el ciclo = reps reales hechas desde el inicio del ciclo S', A.acum.etq + ' · ' + A.acum.lineas.join(' | '));
       chk(/programado/.test(A.sem.lineas.join(' ')) && /Días: Lun PM/.test(A.sem.lineas.join(' ')) && /Ciclo S · semana 1 de 3/.test(A.sem.lineas[0]), 'foco: semana en curso con paso del ciclo, dosis programada y días', A.sem.lineas.join(' | '));
@@ -488,7 +489,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
   if (cargado && esFn('dsComp_')) {
     try {
       const d = JSON.parse(vm.runInContext("JSON.stringify(DOSIS_BASE_.filter(function (x) { return x.id === 'S-OHSCG'; }).map(function (x) { return { tier: x.tier, min: x.min, opt: x.opt, cods: x.cods, re: x.re }; })[0] || null)", ctx));
-      chk(d && d.tier === 'S' && d.min === 1 && d.opt === 2 && d.cods === 'M74', 'v0.49.1: S-OHSCG en el catálogo S (2 exposiciones, suelo 1, M74)', JSON.stringify(d));
+      chk(d && d.tier === 'A' && d.min === 1 && d.opt === 2 && d.cods === 'M74', 'v0.54: S-OHSCG pasa a A (2 exposiciones, suelo 1, M74)', JSON.stringify(d));
       const re = new RegExp(d.re);
       chk(re.test('5 X 3 CLOSE GRIP OVERHEAD SQUAT') && re.test('CLEAN GRIP OHS') && !re.test('OVERHEAD SQUAT 5X3') && !re.test('SNATCH GRIP OHS'), 'v0.49.1: detecta OHS agarre cerrado y no el OHS de snatch');
       const c = JSON.parse(vm.runInContext("JSON.stringify({ n: CS_POR_['S-OHSCG'].s.length, c: CS_POR_['S-OHSCG'].c, comp: !!dsComp_('M74', {}) })", ctx));
@@ -536,7 +537,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
   if (cargado && esFn('lumCargaFila_')) {
     try {
       const d = JSON.parse(vm.runInContext("JSON.stringify(DOSIS_BASE_.filter(function (x) { return x.id === 'LUM-DED'; }).map(function (x) { return { tier: x.tier, min: x.min, obj: x.obj, cods: x.cods }; })[0] || null)", ctx));
-      chk(d && d.tier === 'S' && d.min === 1 && d.obj === 1 && d.cods === 'M75|M77', 'v0.53: low back + cadera es S de soporte con 1 exposición (M75|M77)', JSON.stringify(d));
+      chk(d && d.tier === 'A' && d.min === 1 && d.obj === 1 && d.cods === 'M75|M77', 'v0.53: low back + cadera es S de soporte con 1 exposición (M75|M77)', JSON.stringify(d));
       const fc = JSON.parse(vm.runInContext("JSON.stringify({m: infSesMin_([{ FECHA: '2026-12-15', TURNO: 'PM', ORIGEN: 'EXTRA', 'TÍTULO': 'GHD + T2B · fuera de cómputo', MIN: 12, 'CÓDIGOS': 'M57' }, { FECHA: '2026-12-15', TURNO: 'PM', ORIGEN: 'EXTRA', 'TÍTULO': 'Otro', MIN: 10, 'CÓDIGOS': 'M57' }], 0), w: infMinExtras_([{ ORIGEN: 'EXTRA', 'TÍTULO': 'X · fuera de cómputo', MIN: 12, 'CÓDIGOS': 'M57' }])})", ctx));
       chk(fc.m['2026-12-15|PM'] === 10 && fc.w === 0, 'v0.51.1: los bloques «fuera de cómputo» no suman al tope de extras por sesión ni de la semana', JSON.stringify(fc));
       const ff = JSON.parse(vm.runInContext("JSON.stringify({d: DOSIS_BASE_.filter(function (x) { return x.id === 'FF-DED'; })[0], c4: ffContenido_(FF_FOCOS_[0], 4), c1: ffContenido_(FF_FOCOS_[1], 1), cat: EST_BASE.some(function (e) { return e[0] === 'M76'; }), cie: (cienciaBloque_('fuerza_fatiga') || {}).fuentes.length})", ctx));
@@ -696,7 +697,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
         } finally { listar_ = g.l; leerConfig_ = g.c; faseFabrikV053_ = g.f; }
       })()` + ')', ctx));
       chk(T.a === 'duro' && T.b === 'suave' && /SEMANA SUAVE por fatiga \(2 días en rojo/.test(T.t) && T.c === 'duro' && T.d === 'suave', 'v0.53: semana suave por fatiga (≥2 rojos en los 7 días previos o forzada en CONFIG); fuera de la ventana no cuenta', JSON.stringify(T));
-      chk(T.tiers['FF-DED'] === 'SS|Transferencia de potencia en fatiga' && T.tiers['AGR-DED'] === 'S|Soporte · agarre + low back + cadera' && T.tiers['LUM-DED'] === 'S|Soporte · agarre + low back + cadera', 'v0.53: SS = Motor, HSPU, RMU y transferencia de potencia en fatiga; agarre y low back + cadera unificados en S', JSON.stringify(T.tiers));
+      chk(T.tiers['FF-DED'] === 'SS|Transferencia de potencia en fatiga' && T.tiers['AGR-DED'] === 'A|Soporte · agarre + low back + cadera' && T.tiers['LUM-DED'] === 'A|Soporte · agarre + low back + cadera', 'v0.53: SS = Motor, HSPU, RMU y transferencia de potencia en fatiga; agarre y low back + cadera unificados en S', JSON.stringify(T.tiers));
     } catch (e) { fallo('v0.53 · depuración lanzó: ' + e.message); }
   }
 
