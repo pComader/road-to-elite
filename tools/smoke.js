@@ -843,6 +843,31 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(PD.quedan.join() === 'n1,n3' && PD.q === 2, 'v0.58: al generar, el pendiente sustituye al bloque nuevo del mismo estímulo y no entran dos pendientes iguales', JSON.stringify(PD.quedan));
       chk(PD.ret.join() === '0,1,2', 'v0.58: el plan de carrera se retrasa una semana por cada calidad no hecha', JSON.stringify(PD.ret));
     } catch (e) { fallo('v0.58 · pendientes lanzó: ' + e.message); }
+    // v0.59 · warm-up por lesiones y cadenas
+    try {
+      const WL = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, c: leerConfig_, f: fabrikSemana_, s: filaSemana_ };
+        try {
+          FLUJO_MEMO_ = {};
+          var reg = [];
+          listar_ = function (n) { if (n === HOJAS.LES_REG) return reg; return n === HOJAS.PLAN ? plan : []; };
+          leerConfig_ = function () { return { solo_fabrik: '21/12/2026' }; }; fabrikSemana_ = function () { return { fabrik: { dias: [] } }; }; filaSemana_ = function () { return {}; };
+          var R = function (id, iso, tu, ori, tit, txt, min, cods) { return { ID: id, FECHA: iso, TURNO: tu, ORDEN: 50, ORIGEN: ori, 'TÍTULO': tit, CONTENIDO: txt, MIN: min, ESTADO: 'PROGRAMADO', 'CÓDIGOS': cods || '' }; };
+          var plan = [R('f1', '21/12/2026', 'PM', 'FABRIK', 'BACK SQUAT', '5 X 5 BACK SQUAT', 20),
+            R('c2', '22/12/2026', 'AM', 'CARRERA', 'Z2 · carrera 30′', 'Z2', 30, 'W02'), R('f2', '22/12/2026', 'PM', 'FABRIK', 'SQUAT SNATCH', 'EVERY 2 X 6 SQUAT SNATCH 70%', 25), R('f3', '22/12/2026', 'PM', 'FABRIK', 'HSPU', 'EMOM 10 5 HSPU', 10)];
+          var a = contenidoWarmupLesion_('2026-12-22', plan.slice(1));
+          reg = [{ ZONA: 'HOMBRO', LADO: 'Der', DESDE: '', ESTADO: 'Resuelta' }];
+          var b = contenidoWarmupLesion_('2026-12-22', plan.slice(1));
+          reg = [];
+          var nv = []; warmupLunes_('2026-12-21', nv, 'test', null, []);
+          return { a: a, b: b, nv: nv.map(function (o) { return o.FECHA + '|' + o.TURNO + '|' + o.MIN + '|' + o['CÓDIGOS']; }) };
+        } finally { listar_ = g.l; leerConfig_ = g.c; fabrikSemana_ = g.f; filaSemana_ = g.s; FLUJO_MEMO_ = {}; }
+      })()` + ')', ctx));
+      chk(WL.a.prioridad === 'CADERA / ISQUIOS' && /banco alto/.test(WL.a.texto) && /TGU completo lento/.test(WL.a.texto) && /Específico de hoy \(oh\)/.test(WL.a.texto) && WL.a.min >= 8 && WL.a.min <= 12 && /W41\|W42\|M19\|W10/.test(WL.a.codigos),
+        'v0.59: warm-up por lesión: prioriza la activa (isquio), pistol al banco, TGU según hombro, específico OH, 8–12′ ' + WL.a.min + '′\n' + WL.a.texto, WL.a.texto);
+      chk(/Pistol libre/.test(WL.b.texto) && /16 kg/.test(WL.b.texto), 'v0.59: sin lesiones de pierna ni hombro: pistol libre y TGU 16 kg', WL.b.texto);
+      chk(WL.nv.length === 1 && /^22\/12\/2026\|PM\|/.test(WL.nv[0]), 'v0.59: un warm-up por día, antes de la sesión de fuerza (PM si la AM es motor); nada el día «solo Fabrik»', JSON.stringify(WL.nv));
+    } catch (e) { fallo('v0.59 · warm-up lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)
