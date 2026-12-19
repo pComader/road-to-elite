@@ -781,6 +781,30 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(FLW.mb['MB8:integrado'] === 4 && FLW.mb['MB2:estricto'] === 3 && FLW.mb['MB6:3'] === 6 && [0, 2, 4].indexOf(FLW.mb['MB4:2']) >= 0 && [1, 5].indexOf(FLW.mb['MB5:3']) >= 0 && Object.keys(FLW.carga).every(function (i) { return FLW.carga[i] <= (['duro'].indexOf(FLW.tipos[i]) >= 0 ? 35 : 40); }), 'v0.57: microbloques: integrado al día más duro, EMOM de fatiga a otro duro, haltero técnico a un día tranquilo, HSPU estricto al jueves, sin pasar topes ' + JSON.stringify(FLW.mb) + JSON.stringify(FLW.carga), JSON.stringify(FLW.mb) + ' ' + JSON.stringify(FLW.carga));
       chk(FLW.quedan.join() === 'HSPU estricto' && FLW.q === 2, 'v0.57: red de seguridad: nada en el descanso y nada intenso el jueves de transición', JSON.stringify(FLW.quedan));
     } catch (e) { fallo('v0.57 · flujo lanzó: ' + e.message); }
+    // v0.57 · reajuste día a día
+    try {
+      const RJ = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, f: fabrikSemana_, s: filaSemana_, c: leerConfig_ };
+        try {
+          FLUJO_MEMO_ = {};
+          var F = function (iso, tit, txt, min) { return { FECHA: iso, ORIGEN: 'FABRIK', 'TÍTULO': tit, CONTENIDO: txt, MIN: min, ESTADO: 'PROGRAMADO', 'CÓDIGOS': '' }; };
+          var X = function (iso, tit, cods, min, gen) { return { FECHA: iso, ORIGEN: 'EXTRA', 'TÍTULO': tit, CONTENIDO: '', MIN: min, ESTADO: 'PROGRAMADO', 'CÓDIGOS': cods, GENERADO: gen || 'auto' }; };
+          var plan = [
+            F('21/12/2026', 'SNATCH', 'EMOM 6 1 POWER SNATCH 90%', 30), F('21/12/2026', 'METCON', 'METCON: TIME CAP 17 RPE 8', 20),
+            F('22/12/2026', 'TECNICA', 'SKILLS', 20),
+            F('23/12/2026', 'CLEAN', 'SQUAT CLEAN 90%', 30), F('23/12/2026', 'METCON', 'METCON: AMRAP 16 RPE 8', 20),
+            X('22/12/2026', 'MB8 · interferencia', 'M57|M38', 25), X('22/12/2026', 'DOSIS A · tríceps', 'M69', 15), X('22/12/2026', 'DOSIS SS · HSPU estricto', 'W17', 20),
+            X('27/12/2026', 'DOSIS A · core', 'M08', 10), X('22/12/2026', 'Mío', 'R01', 20, 'manual (candado)')];
+          listar_ = function (n) { return n === HOJAS.PLAN ? plan : []; };
+          fabrikSemana_ = function () { return { fabrik: { dias: [{ iso: '2026-12-21', rpe: '8' }, { iso: '2026-12-22', rpe: '5' }, { iso: '2026-12-23', rpe: '8' }] } }; };
+          filaSemana_ = function () { return {}; }; leerConfig_ = function () { return {}; };
+          var r = flujoReajuste_('2026-12-21', true);
+          return { r: r, est: plan.filter(function (p) { return p.ORIGEN !== 'FABRIK'; }).map(function (p) { return p['TÍTULO'] + '@' + celdaIso_(p.FECHA) + ':' + p.ESTADO; }) };
+        } finally { listar_ = g.l; fabrikSemana_ = g.f; filaSemana_ = g.s; leerConfig_ = g.c; FLUJO_MEMO_ = {}; }
+      })()` + ')', ctx));
+      const e = RJ.est.join('|');
+      chk(/MB8 · interferencia@2026-12-2[13]:PROGRAMADO/.test(e) && /core@2026-12-27:SIN HUECO/.test(e) && /Mío@2026-12-22:PROGRAMADO/.test(e) && /HSPU estricto@2026-12-22:PROGRAMADO/.test(e), 'v0.57: reajuste diario: lo exigente de un día tranquilo pasa a un día duro, el descanso se vacía y lo que lleva candado no se toca', e + ' · ' + RJ.r);
+    } catch (e) { fallo('v0.57 · reajuste lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)

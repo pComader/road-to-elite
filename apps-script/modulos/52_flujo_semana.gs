@@ -220,3 +220,52 @@ function prepararFlujoV057_() {
     if (c.extras_dia_suave_max == null) ponerConfig_('extras_dia_suave_max', '40', 'v0.57 · Tope de extras (min, con transiciones, sin motor) en días medios/suaves/transición: solo baja-media intensidad (Pablo 19/12: 35–40′).'); } catch (e) { Logger.log('Flujo v0.57: ' + e); }
   return 'v0.57 · flujo polarizado según Fabrik: exigente solo en días duros (≤35′) · resto baja-media (≤40′) · descanso limpio · jueves Z2 + SS/S';
 }
+
+// ===================== v0.57.0 · REAJUSTE DÍA A DÍA (Pablo 19/12, 12:04) =====================
+/**
+ * «No hay que hacer semanas fijas: hay que ajustarlo día a día a la programación de Fabrik.»
+ * Los extras se colocan el domingo, pero Fabrik puede cambiar entre semana (Gabi corrige, tú editas un bloque, cambias
+ * el día de descanso). Cada madrugada (motorDiario, 04:00) y al pulsar «Reajustar a Fabrik», se vuelve a medir cada día
+ * que queda de la semana con lo que hay AHORA en Fabrik y se corrige lo automático (nunca lo que lleva candado):
+ *   1. Día que pasa a descanso → sus extras quedan «SIN HUECO» (tú decides si los recolocas).
+ *   2. Día que ya no es duro con un extra exigente → ese extra se mueve al siguiente día duro con sitio (uno exigente
+ *      por día, dentro del tope); si no hay, «SIN HUECO».
+ *   3. Día que pasa de su tope (35′ duro · 40′ resto) → sale lo de menos prioridad (A → S → SS) hasta caber.
+ */
+function flujoRango_(r) { var t = String(r['TÍTULO'] || ''); return /DOSIS SS/.test(t) ? 3 : /DOSIS S\b/.test(t) || /^MB\d/.test(t) ? 2 : 1; }
+function flujoCandado_(r) { return /CANDADO|MANUAL|EDITADO/i.test(String(r.GENERADO || '') + ' ' + String(r.REESTRUCTURA || '')); }
+function flujoReajuste_(desdeIso, sim) {
+  var hoy = desdeIso || hoyIso_(), lunes = lunesDe_(hoy), cambios = [];
+  FLUJO_MEMO_ = {}; MEMO = null;
+  var FL = flujoSemana_(lunes), tipo = {}; FL.dias.forEach(function (d) { tipo[d.iso] = d.flujo; });
+  var semana = listar_(HOJAS.PLAN).filter(function (r) { var iso = celdaIso_(r.FECHA); return iso >= lunes && iso <= sumarDias(lunes, 6) && !dsEsFab_(r); });
+  var vivo = function (r) { return /^(PROGRAMADO|BORRADOR|)$/.test(norm(r.ESTADO)); };
+  var tocable = function (r) { return vivo(r) && celdaIso_(r.FECHA) >= hoy && !flujoCandado_(r) && !/WARM/.test(norm(r.ORIGEN)); };
+  var alto = function (r) { return codigosDe_(r['CÓDIGOS']).some(function (c) { return FLUJO_ALTO_.test(c); }); };
+  var minDia = function (iso) { var m = 0; semana.forEach(function (r) { if (celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && !infEsClase_(r)) m += dsNum_(r.MIN, 0) + 2; }); return m; };
+  var altoEn = function (iso) { return semana.some(function (r) { return celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && alto(r); }); };
+  var sinHueco = function (r, por) { cambios.push('«' + r['TÍTULO'] + '» ' + diaDe_(celdaIso_(r.FECHA)).slice(0, 3).toLowerCase() + ' → SIN HUECO (' + por + ')'); r.ESTADO = 'SIN HUECO'; if (!sim) actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: 'SIN HUECO', ACTUALIZADO: ahora_() }); };
+  var mover = function (r, iso) { cambios.push('«' + r['TÍTULO'] + '» ' + diaDe_(celdaIso_(r.FECHA)).slice(0, 3).toLowerCase() + ' → ' + diaDe_(iso).slice(0, 3).toLowerCase() + ' (día duro de Fabrik)'); r.FECHA = isoAFecha(iso); if (!sim) actualizarFila_(HOJAS.PLAN, r._fila, { FECHA: r.FECHA, 'DÍA': diaDe_(iso), ACTUALIZADO: ahora_() }); };
+  FL.dias.filter(function (d) { return d.iso >= hoy; }).forEach(function (d) {
+    var deHoy = semana.filter(function (r) { return celdaIso_(r.FECHA) === d.iso && tocable(r); });
+    if (d.flujo === 'descanso') { deHoy.forEach(function (r) { sinHueco(r, 'día de descanso'); }); return; }
+    if (d.flujo !== 'duro') deHoy.filter(alto).forEach(function (r) {
+      var mn = dsNum_(r.MIN, 0) + 2, des = FL.dias.filter(function (x) { return x.iso >= hoy && x.iso !== d.iso && x.flujo === 'duro' && (infEsMotor_(r) || (!altoEn(x.iso) && minDia(x.iso) + mn <= flujoTope_('duro'))); })[0];
+      if (des) mover(r, des.iso); else sinHueco(r, 'día tranquilo de Fabrik y ningún día duro con sitio');
+    });
+    var tope = flujoTope_(d.flujo);
+    semana.filter(function (r) { return celdaIso_(r.FECHA) === d.iso && tocable(r) && !infEsMotor_(r) && !infEsClase_(r); })
+      .sort(function (a, b) { return flujoRango_(a) - flujoRango_(b); })
+      .forEach(function (r) { if (minDia(d.iso) > tope) sinHueco(r, 'pasa de ' + tope + '′ ese día'); });
+  });
+  if (!sim && cambios.length) MEMO = null;
+  return cambios.length ? 'Reajuste a Fabrik: ' + cambios.join(' · ') : 'Reajuste a Fabrik: todo encaja (' + flujoTexto_(FL) + ')';
+}
+function reajustarAFabrik() { return conSalud_('reajustarAFabrik', function () { return flujoReajuste_(); }); }
+var motorDiarioSinV057_ = motorDiario_sin_;
+motorDiario_sin_ = function () {
+  var r; try { r = flujoReajuste_(); Logger.log(r); } catch (e) { r = 'Reajuste FALLO ' + e; }
+  var m = motorDiarioSinV057_.apply(this, arguments);
+  return (m ? m + ' · ' : '') + r;
+};
+function menuReajustarFabrik() { var r = reajustarAFabrik(); try { SpreadsheetApp.getUi().alert(String(r).slice(0, 1500)); } catch (e) {} return r; }
