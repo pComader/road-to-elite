@@ -877,6 +877,26 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       })()` + ')', ctx));
       chk(WX.tot === 15 && WX.fuera === true && WX.ses === 15, 'v0.59.1: el warm-up (12′) no suma al tope de extras ni al total de la semana', JSON.stringify(WX));
     } catch (e) { fallo('v0.59.1 · warm-up fuera de cómputo lanzó: ' + e.message); }
+    // v0.60 · comida y agua según el volumen del día (perfil de Fabrik) + recetario semanal
+    try {
+      const NV = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { fs: flujoSemana_ };
+        try {
+          var perfil = { '2026-12-22': 'duro', '2026-12-24': 'transicion', '2026-12-26': 'suave' };
+          flujoSemana_ = function (l) { return { dias: Object.keys(perfil).map(function (k) { return { iso: k, flujo: perfil[k], fab: true }; }) }; };
+          var R = function (iso, tu, ori, tit, min, cods, int) { return { FECHA: iso, TURNO: tu, ORIGEN: ori, 'TÍTULO': tit, MIN: min, 'CÓDIGOS': cods || '', INTENSIDAD: int || '' }; };
+          var duro = cargaDia_([R('22/12/2026', 'PM', 'MOVILIDAD', 'Warm-up', 12, 'W41'), R('22/12/2026', 'PM', 'FABRIK', 'BACK SQUAT', 25)]);
+          var trans = cargaDia_([R('24/12/2026', 'PM', 'FABRIK', 'METCON', 20, '', 'RPE 8')]);
+          var wu = cargaDia_([R('26/12/2026', 'PM', 'MOVILIDAD', 'Warm-up', 60, 'W41'), R('26/12/2026', 'PM', 'FABRIK', 'SNATCH', 45)]);
+          var txt = '# Merluza\\nSemana: 23/12/2026\\nComidas: comida, cena\\nPor ración: 598 kcal · Hidratos 94,6 g · Proteínas 38,7 g · Grasas 9,8 g\\n| **Por ración** | 598 kcal | 94,6 g |';
+          return { duro: duro.tipo, trans: trans.tipo, wu: [wu.tipo, wu.min], sem: recetaSemana_(txt), com: nutriRecetaComidas_(txt), def: nutriRecetaComidas_('Natillas caseras'), mac: nutriRecetaMacros_(txt) };
+        } finally { flujoSemana_ = g.fs; }
+      })()` + ')', ctx));
+      chk(NV.duro === 'duro' && NV.trans === 'normal' && NV.wu[0] === 'suave' && NV.wu[1] === 45,
+        'v0.60: la carga para comer sigue a Fabrik (duro → duro, transición sin Z6–Z8 → normal) y no cuenta el warm-up', JSON.stringify(NV));
+      chk(NV.sem === '2026-12-21' && NV.com.join() === 'comida,cena' && NV.def.indexOf('merienda') >= 0 && NV.mac.P === 38.7 && NV.mac.H === 94.6 && NV.mac.G === 9.8 && NV.mac.kcal === 598,
+        'v0.60: receta semanal: semana → lunes, línea «Comidas:» y macros por ración legibles', JSON.stringify(NV));
+    } catch (e) { fallo('v0.60 · nutrición por volumen lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)
