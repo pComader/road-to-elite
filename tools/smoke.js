@@ -897,6 +897,12 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(NV.sem === '2026-12-21' && NV.com.join() === 'comida,cena' && NV.def.indexOf('merienda') >= 0 && NV.mac.P === 38.7 && NV.mac.H === 94.6 && NV.mac.G === 9.8 && NV.mac.kcal === 598,
         'v0.60: receta semanal: semana → lunes, línea «Comidas:» y macros por ración legibles', JSON.stringify(NV));
     } catch (e) { fallo('v0.60 · nutrición por volumen lanzó: ' + e.message); }
+    // v0.61 · INICIO: semana de un vistazo en horizontal
+    try {
+      const VF = vm.runInContext('inicioVistazoFormula_(5, 3)', ctx);
+      chk(/^=ARRAYFORMULA\(LET\(d,TEXT\(\$B\$5\+3,/.test(VF) && VF.indexOf("'APP · PLAN'!$B$2:$B") > 0 && VF.indexOf('"CANCELADO"') > 0 && VF.indexOf(';') < 0,
+        'v0.61: INICIO tiene la semana en horizontal (fórmula viva por día sobre APP · PLAN, sintaxis inglesa)', VF.slice(0, 80));
+    } catch (e) { fallo('v0.61 · vistazo lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)
