@@ -295,13 +295,16 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
   });
   var ratio = Math.log((obj.H + 1) / (obj.P + 1)), puntos = function (p) {
     var fb = c.fb[p.id] || 0, fit = -Math.min(2, Math.abs(Math.log((p.H + 1) / (p.P + 1)) - ratio));
+    // v0.52.3 · Pablo 29/12: que la receta encaje en las kcal del día → penaliza la que trae mucha más grasa que el reparto de esa comida
+    if (p.kcal > 0 && obj.kcal > 0) fit -= Math.min(2, Math.max(0, (p.G * 9 / p.kcal) - (obj.G * 9 / obj.kcal) - 0.05) * 6);
     var rot = (parseInt(nutHash_(c.iso + '|' + comida + '|' + p.id), 36) % 1000) / 1000 * 1.5;
     return fb * 0.6 + fit + rot + (slot === 'pre' && p.pre ? 0.8 : 0) + (p.cuando === 'Solo finde' ? 1 : 0) + (usados[p.id] ? -5 : 0) + (fb <= -6 ? -4 : 0);
   };
   cand.sort(function (a, b) { return puntos(b) - puntos(a); });
   var el = cand[0] || null, out = { plato: null, alternativa: null, receta: null };
   var escala = function (p) {
-    var f = p.H > 8 ? obj.H / p.H : obj.P / Math.max(1, p.P); f = Math.max(0.5, Math.min(2.5, Math.round(f * 4) / 4));
+    var f = p.H > 8 ? obj.H / p.H : obj.P / Math.max(1, p.P); f = Math.max(0.5, Math.min(3, Math.round(f * 4) / 4));
+    while (f > 0.5 && p.kcal > 0 && obj.kcal > 0 && p.kcal * f > obj.kcal * 1.08) f -= 0.25;   // v0.52.3 · nunca más de +8 % de las kcal de esa comida
     var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente, mc: p.mc || null };
     var falta = obj.P - r.P; if (falta >= 10) r.completa = '+' + nutR_(falta) + ' g de proteína (claras, pavo, yogur proteico o queso batido)';
     return r;
