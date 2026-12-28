@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.52.1',
+  VERSION: '0.52.2',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -10980,7 +10980,7 @@ NUTRI_ESQ_[HOJAS.NUTRI_DIA] = { cab: ['FECHA', 'TIPO', 'KCAL', 'P (g)', 'H (g)',
 NUTRI_ESQ_[HOJAS.NUTRI_PESO] = { cab: ['FECHA', 'HORA', 'TIPO', 'PESO (kg)', 'ANTES (kg)', 'DESPUÉS (kg)', 'BEBIDO (L)', 'MIN', 'SUDOR (L/h)', 'CICLO', 'MEDIA CICLO', 'AJUSTE (kcal)', 'DESDE', 'NOTAS', 'REGISTRADO'],
   anchos: [95, 60, 110, 80, 80, 80, 80, 55, 80, 60, 90, 90, 95, 320, 120], fechas: ['FECHA', 'DESDE'], color: '#2e7d32',
   listas: { TIPO: ['Ayunas', 'Test de sudor', 'Ajuste'] }, colores: [['TIPO', 'Ajuste', '#e0f5e6']] };
-NUTRI_ESQ_[HOJAS.PLATOS] = { cab: ['ID', 'NOMBRE', 'COMIDAS', 'TIPO', 'RACIÓN', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'PREP (min)', 'CUÁNDO', 'PRE-ENTRENO', 'ETIQUETAS', 'NOTAS', 'FUENTE', 'ACTIVO', 'ACTUALIZADO'],
+NUTRI_ESQ_[HOJAS.PLATOS] = { cab: ['ID', 'NOMBRE', 'COMIDAS', 'TIPO', 'RACIÓN', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'PREP (min)', 'CUÁNDO', 'PRE-ENTRENO', 'ETIQUETAS', 'NOTAS', 'FUENTE', 'ACTIVO', 'ACTUALIZADO', 'MONSIEUR CUISINE'],
   anchos: [70, 260, 200, 80, 300, 60, 55, 55, 55, 70, 100, 90, 160, 320, 140, 60, 120], color: '#2e7d32', negrita: 'NOMBRE',
   listas: { TIPO: ['Salado', 'Dulce', 'Postre', 'Bebida'], 'CUÁNDO': ['Siempre', 'Entre semana', 'Solo finde'], 'PRE-ENTRENO': ['Sí', 'No'], ACTIVO: ['Sí', 'No'] } };
 NUTRI_ESQ_[HOJAS.NUTRI_FB] = { cab: ['FECHA', 'COMIDA', 'PLATO_ID', 'PLATO', 'VOTO', 'NOTA', 'REGISTRADO'], anchos: [95, 110, 80, 240, 60, 320, 120], fechas: ['FECHA'], color: '#2e7d32',
@@ -11261,18 +11261,24 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
   var el = cand[0] || null, out = { plato: null, alternativa: null, receta: null };
   var escala = function (p) {
     var f = p.H > 8 ? obj.H / p.H : obj.P / Math.max(1, p.P); f = Math.max(0.5, Math.min(2.5, Math.round(f * 4) / 4));
-    var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente };
+    var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente, mc: p.mc || null };
     var falta = obj.P - r.P; if (falta >= 10) r.completa = '+' + nutR_(falta) + ' g de proteína (claras, pavo, yogur proteico o queso batido)';
     return r;
   };
   if (el) { usados[el.id] = 1; out.plato = escala(el); }
-  if (cand[1]) out.alternativa = { id: cand[1].id, nombre: cand[1].nombre };
+  if (cand[1]) out.alternativa = { id: cand[1].id, nombre: cand[1].nombre, mc: cand[1].mc || null };
   var rec = (c.recetas || []).filter(function (r) { return r.comidas.indexOf(slot) >= 0 || (slot === 'pre' && r.comidas.indexOf('merienda') >= 0); });
-  if (rec.length) { var rr = rec[parseInt(nutHash_(c.iso + comida), 36) % rec.length]; out.receta = { id: rr.id, nombre: rr.nombre, fuente: rr.fuente }; }
+  if (rec.length) { var rr = rec[parseInt(nutHash_(c.iso + comida), 36) % rec.length]; out.receta = { id: rr.id, nombre: rr.nombre, fuente: rr.fuente, mc: rr.mc || null }; }
   return out;
 }
 
 // ---------- 4 · datos del Sheet ----------
+/** v0.52.2 · Pablo 28/12: receta oficial de Monsieur Cuisine asociada al plato. Celda «Nombre exacto | https://…» (el enlace es opcional). */
+function nutMc_(v) {
+  var t = String(v || '').trim(); if (!t) return null;
+  var m = t.match(/https?:\/\/\S+/), url = m ? m[0] : '', nom = t.replace(url, '').replace(/[|·\s]+$/, '').replace(/^[|·\s]+/, '').trim();
+  return { nombre: nom || 'Receta Monsieur Cuisine', url: /^https:\/\/(www\.|app\.)?(monsieur-cuisine\.com|recetas\.lidl\.es)\//.test(url) ? url : '' };
+}
 function nutriPlatos_() {
   var filas = []; try { filas = nutHojaOk_(HOJAS.PLATOS) ? listar_(HOJAS.PLATOS) : []; } catch (e) { filas = []; }
   if (!filas.length) filas = NUTRI_PLATOS_BASE_.map(function (f) { var o = {}; NUTRI_ESQ_[HOJAS.PLATOS].cab.forEach(function (h, i) { if (f[i] !== undefined) o[h] = f[i]; }); o.ACTIVO = 'Sí'; o.FUENTE = 'Base RTE'; return o; });
@@ -11281,7 +11287,7 @@ function nutriPlatos_() {
     if (!r.ID || !r.NOMBRE || /^NO$/i.test(String(r.ACTIVO || ''))) return;
     var p = { id: String(r.ID), nombre: String(r.NOMBRE), comidas: String(r.COMIDAS || '').toLowerCase().split(/\s*[,;]\s*/).map(function (x) { return x.replace('media mañana', 'media').replace('post-entreno', 'post').replace('pre-entreno', 'pre').trim(); }),
       racion: String(r['RACIÓN'] || ''), P: nutNum_(r['P (g)'], 0), H: nutNum_(r['H (g)'], 0), G: nutNum_(r['G (g)'], 0), prep: nutNum_(r['PREP (min)'], 0), cuando: String(r['CUÁNDO'] || 'Siempre'),
-      pre: /^S/i.test(String(r['PRE-ENTRENO'] || '')), etiquetas: String(r.ETIQUETAS || ''), fuente: String(r.FUENTE || ''), activo: true };
+      pre: /^S/i.test(String(r['PRE-ENTRENO'] || '')), etiquetas: String(r.ETIQUETAS || ''), fuente: String(r.FUENTE || ''), mc: nutMc_(r['MONSIEUR CUISINE']), activo: true };
     p.kcal = nutNum_(r.KCAL, 0) || (4 * p.P + 4 * p.H + 9 * p.G);
     if (/DRIVE/.test(norm(p.fuente)) && !(p.P + p.H > 0)) recetas.push(p); else { platos.push(p); if (/DRIVE/.test(norm(p.fuente))) recetas.push(p); }
   });
@@ -11437,7 +11443,7 @@ function nutriMd_(d, cfgIn) {
   L.push('', '## 4. Comidas propuestas');
   d.comidas.filter(function (i) { return i.tipo === 'comida' || i.clave === 'batido'; }).forEach(function (i) {
     L.push('- **' + i.hora + ' · ' + i.nombre + '**' + (i.obj ? ' — objetivo P ' + i.obj.P + ' · H ' + i.obj.H + ' · G ' + i.obj.G + ' g (' + i.obj.kcal + ' kcal)' : '') +
-      (i.plato ? ': ' + i.plato.nombre + (i.plato.factor !== 1 ? ' ×' + f(i.plato.factor) : '') + ' (' + i.plato.racion + ')' + (i.plato.completa ? '; ' + i.plato.completa : '') : '') + (i.texto ? '. ' + i.texto : ''));
+      (i.plato ? ': ' + i.plato.nombre + (i.plato.factor !== 1 ? ' ×' + f(i.plato.factor) : '') + ' (' + i.plato.racion + ')' + (i.plato.completa ? '; ' + i.plato.completa : '') + (i.plato.mc ? ' · Monsieur Cuisine: «' + i.plato.mc.nombre + '»' + (i.plato.mc.url ? ' ' + i.plato.mc.url : '') : '') : '') + (i.texto ? '. ' + i.texto : ''));
   });
   L.push('', '## 5. Pre / intra / post');
   d.comidas.filter(function (i) { return i.tipo === 'pre' || i.tipo === 'sesion' || (i.tipo === 'post' && i.clave !== 'batido'); }).forEach(function (i) { L.push('- ' + i.hora + ' · ' + i.nombre + ': ' + i.texto); });
