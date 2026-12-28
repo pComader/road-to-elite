@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.51.3',
+  VERSION: '0.52.2',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -10974,7 +10974,7 @@ NUTRI_ESQ_[HOJAS.NUTRI_DIA] = { cab: ['FECHA', 'TIPO', 'KCAL', 'P (g)', 'H (g)',
 NUTRI_ESQ_[HOJAS.NUTRI_PESO] = { cab: ['FECHA', 'HORA', 'TIPO', 'PESO (kg)', 'ANTES (kg)', 'DESPUÉS (kg)', 'BEBIDO (L)', 'MIN', 'SUDOR (L/h)', 'CICLO', 'MEDIA CICLO', 'AJUSTE (kcal)', 'DESDE', 'NOTAS', 'REGISTRADO'],
   anchos: [95, 60, 110, 80, 80, 80, 80, 55, 80, 60, 90, 90, 95, 320, 120], fechas: ['FECHA', 'DESDE'], color: '#2e7d32',
   listas: { TIPO: ['Ayunas', 'Test de sudor', 'Ajuste'] }, colores: [['TIPO', 'Ajuste', '#e0f5e6']] };
-NUTRI_ESQ_[HOJAS.PLATOS] = { cab: ['ID', 'NOMBRE', 'COMIDAS', 'TIPO', 'RACIÓN', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'PREP (min)', 'CUÁNDO', 'PRE-ENTRENO', 'ETIQUETAS', 'NOTAS', 'FUENTE', 'ACTIVO', 'ACTUALIZADO'],
+NUTRI_ESQ_[HOJAS.PLATOS] = { cab: ['ID', 'NOMBRE', 'COMIDAS', 'TIPO', 'RACIÓN', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'PREP (min)', 'CUÁNDO', 'PRE-ENTRENO', 'ETIQUETAS', 'NOTAS', 'FUENTE', 'ACTIVO', 'ACTUALIZADO', 'MONSIEUR CUISINE'],
   anchos: [70, 260, 200, 80, 300, 60, 55, 55, 55, 70, 100, 90, 160, 320, 140, 60, 120], color: '#2e7d32', negrita: 'NOMBRE',
   listas: { TIPO: ['Salado', 'Dulce', 'Postre', 'Bebida'], 'CUÁNDO': ['Siempre', 'Entre semana', 'Solo finde'], 'PRE-ENTRENO': ['Sí', 'No'], ACTIVO: ['Sí', 'No'] } };
 NUTRI_ESQ_[HOJAS.NUTRI_FB] = { cab: ['FECHA', 'COMIDA', 'PLATO_ID', 'PLATO', 'VOTO', 'NOTA', 'REGISTRADO'], anchos: [95, 110, 80, 240, 60, 320, 120], fechas: ['FECHA'], color: '#2e7d32',
@@ -11255,18 +11255,24 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
   var el = cand[0] || null, out = { plato: null, alternativa: null, receta: null };
   var escala = function (p) {
     var f = p.H > 8 ? obj.H / p.H : obj.P / Math.max(1, p.P); f = Math.max(0.5, Math.min(2.5, Math.round(f * 4) / 4));
-    var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente };
+    var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente, mc: p.mc || null };
     var falta = obj.P - r.P; if (falta >= 10) r.completa = '+' + nutR_(falta) + ' g de proteína (claras, pavo, yogur proteico o queso batido)';
     return r;
   };
   if (el) { usados[el.id] = 1; out.plato = escala(el); }
-  if (cand[1]) out.alternativa = { id: cand[1].id, nombre: cand[1].nombre };
+  if (cand[1]) out.alternativa = { id: cand[1].id, nombre: cand[1].nombre, mc: cand[1].mc || null };
   var rec = (c.recetas || []).filter(function (r) { return r.comidas.indexOf(slot) >= 0 || (slot === 'pre' && r.comidas.indexOf('merienda') >= 0); });
-  if (rec.length) { var rr = rec[parseInt(nutHash_(c.iso + comida), 36) % rec.length]; out.receta = { id: rr.id, nombre: rr.nombre, fuente: rr.fuente }; }
+  if (rec.length) { var rr = rec[parseInt(nutHash_(c.iso + comida), 36) % rec.length]; out.receta = { id: rr.id, nombre: rr.nombre, fuente: rr.fuente, mc: rr.mc || null }; }
   return out;
 }
 
 // ---------- 4 · datos del Sheet ----------
+/** v0.52.2 · Pablo 28/12: receta oficial de Monsieur Cuisine asociada al plato. Celda «Nombre exacto | https://…» (el enlace es opcional). */
+function nutMc_(v) {
+  var t = String(v || '').trim(); if (!t) return null;
+  var m = t.match(/https?:\/\/\S+/), url = m ? m[0] : '', nom = t.replace(url, '').replace(/[|·\s]+$/, '').replace(/^[|·\s]+/, '').trim();
+  return { nombre: nom || 'Receta Monsieur Cuisine', url: /^https:\/\/(www\.|app\.)?(monsieur-cuisine\.com|recetas\.lidl\.es)\//.test(url) ? url : '' };
+}
 function nutriPlatos_() {
   var filas = []; try { filas = nutHojaOk_(HOJAS.PLATOS) ? listar_(HOJAS.PLATOS) : []; } catch (e) { filas = []; }
   if (!filas.length) filas = NUTRI_PLATOS_BASE_.map(function (f) { var o = {}; NUTRI_ESQ_[HOJAS.PLATOS].cab.forEach(function (h, i) { if (f[i] !== undefined) o[h] = f[i]; }); o.ACTIVO = 'Sí'; o.FUENTE = 'Base RTE'; return o; });
@@ -11275,7 +11281,7 @@ function nutriPlatos_() {
     if (!r.ID || !r.NOMBRE || /^NO$/i.test(String(r.ACTIVO || ''))) return;
     var p = { id: String(r.ID), nombre: String(r.NOMBRE), comidas: String(r.COMIDAS || '').toLowerCase().split(/\s*[,;]\s*/).map(function (x) { return x.replace('media mañana', 'media').replace('post-entreno', 'post').replace('pre-entreno', 'pre').trim(); }),
       racion: String(r['RACIÓN'] || ''), P: nutNum_(r['P (g)'], 0), H: nutNum_(r['H (g)'], 0), G: nutNum_(r['G (g)'], 0), prep: nutNum_(r['PREP (min)'], 0), cuando: String(r['CUÁNDO'] || 'Siempre'),
-      pre: /^S/i.test(String(r['PRE-ENTRENO'] || '')), etiquetas: String(r.ETIQUETAS || ''), fuente: String(r.FUENTE || ''), activo: true };
+      pre: /^S/i.test(String(r['PRE-ENTRENO'] || '')), etiquetas: String(r.ETIQUETAS || ''), fuente: String(r.FUENTE || ''), mc: nutMc_(r['MONSIEUR CUISINE']), activo: true };
     p.kcal = nutNum_(r.KCAL, 0) || (4 * p.P + 4 * p.H + 9 * p.G);
     if (/DRIVE/.test(norm(p.fuente)) && !(p.P + p.H > 0)) recetas.push(p); else { platos.push(p); if (/DRIVE/.test(norm(p.fuente))) recetas.push(p); }
   });
@@ -11431,7 +11437,7 @@ function nutriMd_(d, cfgIn) {
   L.push('', '## 4. Comidas propuestas');
   d.comidas.filter(function (i) { return i.tipo === 'comida' || i.clave === 'batido'; }).forEach(function (i) {
     L.push('- **' + i.hora + ' · ' + i.nombre + '**' + (i.obj ? ' — objetivo P ' + i.obj.P + ' · H ' + i.obj.H + ' · G ' + i.obj.G + ' g (' + i.obj.kcal + ' kcal)' : '') +
-      (i.plato ? ': ' + i.plato.nombre + (i.plato.factor !== 1 ? ' ×' + f(i.plato.factor) : '') + ' (' + i.plato.racion + ')' + (i.plato.completa ? '; ' + i.plato.completa : '') : '') + (i.texto ? '. ' + i.texto : ''));
+      (i.plato ? ': ' + i.plato.nombre + (i.plato.factor !== 1 ? ' ×' + f(i.plato.factor) : '') + ' (' + i.plato.racion + ')' + (i.plato.completa ? '; ' + i.plato.completa : '') + (i.plato.mc ? ' · Monsieur Cuisine: «' + i.plato.mc.nombre + '»' + (i.plato.mc.url ? ' ' + i.plato.mc.url : '') : '') : '') + (i.texto ? '. ' + i.texto : ''));
   });
   L.push('', '## 5. Pre / intra / post');
   d.comidas.filter(function (i) { return i.tipo === 'pre' || i.tipo === 'sesion' || (i.tipo === 'post' && i.clave !== 'batido'); }).forEach(function (i) { L.push('- ' + i.hora + ' · ' + i.nombre + ': ' + i.texto); });
@@ -13462,6 +13468,9 @@ function dsValorFila_(D, r) {
       return out(L.some(function (l) { return /BACK EXTENSION|HIP EXTENSION|REVERSE HYPER|GOOD ?MORNING|PALLOF|DEAD BUG|SIDE PLANK|PLANCHA LATERAL|SUITCASE|BIRD DOG|AB WHEEL|ROLLOUT/.test(l); }) ? 1 : 0, 'trabajo de columna dedicado en un bloque de Fabrik');
     case 'ffat':   // v0.51 · fuerza en fatiga (SS): solo cuenta el bloque dedicado; los metcons de Fabrik son carga, no dosis
       if (!fab) return out(tiene || /FUERZA EN FATIGA/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de fuerza en fatiga' : '');
+      return out(0);
+    case 'fca':   // v0.51 · flexores de cadera + abductores (SS): solo cuenta el bloque dedicado
+      if (!fab) return out(tiene || /FLEXORES DE CADERA \+ ABDUCTORES/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de flexores y abductores' : '');
       return out(0);
     case 'duwb':
       if (!fab) return out(tiene ? 1 : 0);
@@ -16215,6 +16224,7 @@ function infRellenar_(E, out) {
   try { lumRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eL) { Logger.log('Low back: ' + eL); item('LUM-DED', 'SS', 'no', 'error: ' + eL, ''); }
   // 2.1d · v0.51 · fuerza en fatiga SS (46_fuerza_fatiga.gs): 2 exposiciones de ~12′ al final de la sesión, focos rotatorios
   try { ffRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eFF) { Logger.log('Fuerza en fatiga: ' + eFF); item('FF-DED', 'SS', 'no', 'error: ' + eFF, ''); }
+  // 2.1e · v0.51 · flexores de cadera + abductores SS (47_flexores_abductores.gs): 2 exposiciones de ~8′, focos A/B
   // 2.2 · S: 2 exposiciones por ciclo abierto
   var C = out && out.ciclos ? (out.ciclos.activas || []).map(function (a) { return { id: a.id, k: a.semana - 1, n: a.de, hecho: a.hecho }; }).concat((out.ciclos.nuevas || []).map(function (a) { return { id: a.id, k: 0, n: a.semanas, hecho: a.hecho }; })) : (E.ciclos || []);
   C.forEach(function (a) {
@@ -18168,4 +18178,75 @@ CARENCIAS_S49_.push({ tier: 'SS', est: 'Fuerza en fatiga', carencia: 'Transferen
   if (B.tipos.gimnastico_tiron && B.tipos.gimnastico_tiron.f.indexOf('X33') < 0) B.tipos.gimnastico_tiron.f.push('X33', 'X34');
   if (B.tipos.empuje_invertido && B.tipos.empuje_invertido.f.indexOf('X31') < 0) B.tipos.empuje_invertido.f.push('X31', 'R06');
   B.codigos.M76 = 'fuerza_fatiga';
+})();
+// ===================== v0.52 · CADERA (flexores + abductores) dentro del SS «Low back + cadera» =====================
+// v0.52.1 · Pablo 16/12: ya no es un SS propio; sus focos y la ciencia se usan dentro de low back (40_lumbar.gs).
+/*
+ * Bloque corto de fuerza de cadera que se cuela al final del warm-up o al final de la sesión: flexores en rango final (>90°) y abductores
+ * (glúteo medio/menor, plano frontal y rotación). Copia el patrón de «Fuerza en fatiga» (46_fuerza_fatiga.gs).
+ * Transferencia: T2B/GHD y compresión, profundidad del pistol, zancada de carrera (rodilla arriba), control del valgo de rodilla y recepción del split.
+ * Dosis: 2 exposiciones/semana de ~8′, ≥48 h entre ellas, bajo coste de fatiga. Si va al final de la sesión, nunca la víspera ni el mismo día
+ * antes de una calidad de carrera o de un P1–P4 / grabación. Si la rodilla pasa de 3/10 (0 = sin dolor · 10 = dolor máximo), quitar rango.
+ * Ciclo de 4 semanas: S1 base (isométricos y control, RIR 3) · S2 carga (RIR 2) · S3 rango y velocidad (excéntrico 3″ + concéntrico rápido) · S4 KPI.
+ * Repo público: sin datos personales; marcas y registros se leen del Sheet.
+ */
+var FCA_FOCOS_ = [
+  { k: 'A', foco: 'Flexores de cadera (rango final > 90°)',
+    S: ['3 series de 6 por lado · psoas march tumbado con banda (rodilla > 90°, 2″ arriba) · elevación de rodilla en pie con tobillera/banda, 3″ arriba · RIR 3',
+        '3 series de 6 por lado · elevación de rodilla en pie con tobillera/banda más dura (3″ arriba) · 3 × 8–10″ tuck hold en paralelas · RIR 2',
+        '3 series de 5 · compression / pike lift-off sentado (excéntrico 3″ + subida rápida) · hanging knee raise lento (3″ bajando)',
+        'KPI (S4): pike lift-off sentado (reps limpias) · tuck / L-sit hold en paralelas (s) · elevación de rodilla en pie con 2,5 kg por encima de 90° (s)'] },
+  { k: 'B', foco: 'Abductores (glúteo medio/menor, plano frontal y rotación)',
+    S: ['3 series de 8 por lado · side-lying hip abduction con tobillera · plancha lateral 2 × 20″ por lado · RIR 3',
+        '3 series de 8–10 por lado · side-lying hip abduction con tobillera más pesada · plancha lateral con abducción · monster walk lateral con banda más dura · RIR 2',
+        '3 series de 6 por lado · hip airplane asistido (excéntrico 3″ + vuelta rápida) · monster walk lateral con banda · plancha lateral con abducción',
+        'KPI (S4): plancha lateral con abducción (s por lado) · hip airplane asistido (control, reps limpias por lado)'] }
+];
+function fcaFoco_(idx) { return FCA_FOCOS_[(idx || 0) % FCA_FOCOS_.length]; }
+function fcaContenido_(F, k) {
+  var kk = Math.min(4, Math.max(1, k || 1));
+  return 'FLEXORES DE CADERA + ABDUCTORES · ' + F.foco + ' · S' + kk + ' de 4 (' + ['base: isométricos y control', 'carga', 'rango y velocidad', 'KPI'][kk - 1] + ')\n' + F.S[kk - 1] + '\n' +
+    'Reglas: al final del warm-up o de la sesión, bajo coste de fatiga; ≥48 h entre las 2 exposiciones. Si la rodilla pasa de 3/10 (0 = sin dolor · 10 = dolor máximo), quita rango.';
+}
+// ---------- v0.52.1 · Pablo 16/12: flexores de cadera + abductores se UNIFICAN con low back en un solo SS («Low back + cadera», LUM-DED) ----------
+// Cada exposición de low back (2/semana, ≥48 h) añade ~4′ de cadera: la 1.ª foco A (flexores > 90°), la 2.ª foco B (abductores), misma semana k (S1–S4).
+(function () {
+  var L = DOSIS_BASE_.filter(function (x) { return x.id === 'LUM-DED'; })[0]; if (!L) return;
+  L.est = 'Low back + cadera';
+  L.comp = 'Columna completa + cadera R/F (10–12′): extensores, multífidos, cuadrado lumbar, oblicuos, transverso, torácica, flexores de cadera (> 90°) y abductores';
+  L.cods = 'M75|M77'; L.ded = 'M75|M77';
+  L.intens += ' + ~4′ de cadera por exposición (1.ª: flexores de cadera en rango final > 90° · 2.ª: abductores, glúteo medio/menor), S1 base → S2 carga → S3 rango y velocidad → S4 KPI. Rodilla > 3/10: quitar rango.';
+  L.kpi += ' · Cadera: pike lift-off sentado (reps limpias), tuck/L-sit hold en paralelas (s), plancha lateral con abducción (s por lado) y elevación de rodilla en pie con 2,5 kg por encima de 90° (s)';
+  L.fuente += ' Pablo 16/12/2026: se le suman flexores de cadera y abductores en el mismo SS (T2B/GHD, compresión, pistol, zancada y valgo de rodilla).';
+  CARENCIAS_S49_.forEach(function (c) { if (c.tier === 'SS' && c.est === 'Low back') { c.est = 'Low back + cadera'; c.carencia += ' · flexión de cadera en rango final y control frontal de cadera (T2B/GHD, pistol, zancada, valgo de rodilla)'; } });
+})();
+var lumComplementoV052_ = lumComplemento_;
+lumComplemento_ = function (lunes, idx, k) { var c = lumComplementoV052_(lunes, idx, k); c.cad = { F: fcaFoco_(idx), k: Math.min(4, Math.max(1, k || 1)) }; return c; };
+var lumContenidoV052_ = lumContenido_;
+lumContenido_ = function (tipo, k, ciclo, motivoL, comp) {
+  var K = lumContenidoV052_(tipo, k, ciclo, motivoL, comp); if (!K || !comp || !comp.cad) return K;
+  var F = comp.cad.F, kk = tipo === 'L' ? 1 : comp.cad.k;
+  K.t = K.t.replace(/^Low back/, 'Low back + cadera');
+  K.txt = K.txt.replace(/^LOW BACK/, 'LOW BACK + CADERA') + '\nCadera · ' + F.foco + ' (S' + kk + ' de 4, ~4′): ' + F.S[kk - 1] + '. Rodilla > 3/10: quita rango.';
+  K.min = (K.min || 8) + 4; return K;
+};
+DS_COMP_.M77 = ['Low back + cadera · parte de cadera (SS)', 4, 'Flexores en rango final (> 90°) o abductores (glúteo medio/menor); cuenta dentro de «Low back + cadera».', '🟢 Bajo coste', 'EXTRA', 'Series, reps o segundos, esfuerzo (1 = muy fácil · 10 = máximo) y rodilla (0 = sin dolor · 10 = dolor máximo)'];
+DS_FINAL_ = /^(M59|M69|M75|M76|M77)$/;
+
+(function () {
+  var B = CIENCIA_BLOQUES_;
+  B.fuentes.X36 = { c: 'Deane RS, Chow JW, Tillman MD, Fournier KA (2005). Effects of hip flexor training on sprint, shuttle run, and vertical jump performance. Journal of Strength and Conditioning Research 19(3):615–621.', u: 'https://pubmed.ncbi.nlm.nih.gov/16095411/', n: 'Directa en sprint, muestra pequeña' };
+  B.fuentes.X37 = { c: 'Nascimento LR, Teixeira-Salmela LF, Souza RB, Resende RA (2018). Hip and knee strengthening is more effective than knee strengthening alone for reducing pain and improving activity in individuals with patellofemoral pain: a systematic review with meta-analysis. Journal of Orthopaedic & Sports Physical Therapy 48(1):19–31.', u: 'https://pubmed.ncbi.nlm.nih.gov/?term=Nascimento+hip+and+knee+strengthening+patellofemoral+meta-analysis', n: 'Metaanálisis: indirecta (dolor femoropatelar)' };
+  B.fuentes.X38 = { c: 'Khayambashi K, Mohammadkhani Z, Ghaznavi K, Lyle MA, Powers CM (2012). The effects of isolated hip abductor and external rotator muscle strengthening on pain, health status, and hip strength in females with patellofemoral pain: a randomized controlled trial. Journal of Orthopaedic & Sports Physical Therapy 42(1):22–29.', u: 'https://doi.org/10.2519/jospt.2012.3704', n: 'Indirecta, ensayo aleatorizado en mujeres con dolor femoropatelar' };
+  B.fuentes.X39 = { c: 'Willy RW, Davis IS (2011). The effect of a hip-strengthening program on mechanics during running and during a single-leg squat. Journal of Orthopaedic & Sports Physical Therapy 41(9):625–632.', u: 'https://pubmed.ncbi.nlm.nih.gov/21765220/', n: 'Indirecta, serie pequeña sin grupo control' };
+  B.tipos.flexores_abductores = {
+    nombre: 'Flexores de cadera + abductores (rango final y control frontal)',
+    rendimiento: 'Más rango activo de cadera para T2B/GHD, compresión y pistol; zancada de carrera con la rodilla arriba; rodilla más estable (menos valgo) en la recepción del split y en el pistol.',
+    porque: 'Los flexores de cadera trabajan poco en rango final (> 90°) en el entrenamiento habitual, y los abductores controlan el plano frontal de la rodilla. Dos bloques cortos y de bajo coste por semana añaden esa fuerza sin restar recuperación.',
+    ciencia: 'Técnica: foco A en rango final con isométricos y excéntrico lento (psoas march, elevación de rodilla con banda, compression, L-sit/tuck); foco B en glúteo medio/menor (side-lying, plancha lateral con abducción, monster walk, hip airplane asistido); progresión de base a carga y a rango y velocidad. Fisiología: entrenar los flexores de cadera mejoró el sprint y el salto en atletas jóvenes [X36]; fortalecer cadera además de rodilla reduce más el dolor femoropatelar que solo la rodilla [X37], y el trabajo aislado de abductores y rotadores externos redujo el dolor y subió la fuerza de cadera [X38]. Un programa de fuerza de cadera mejoró la mecánica de la rodilla en carrera y en sentadilla unipodal [X39].',
+    mejora: 'KPIs de la S4: pike lift-off sentado (reps limpias), tuck / L-sit hold en paralelas (s), plancha lateral con abducción (s por lado) y elevación de rodilla en pie con 2,5 kg por encima de 90° (s).',
+    evidencia: 'Indirecta y limitada: los estudios son de dolor femoropatelar, corredores recreativos o atletas jóvenes, con muestras pequeñas; no hay estudios directos en CrossFit. Es una aplicación razonable de la fuerza de cadera, no una promesa de rendimiento.',
+    f: ['X36', 'X37', 'X38', 'X39']
+  };
+  B.codigos.M77 = 'flexores_abductores';
 })();

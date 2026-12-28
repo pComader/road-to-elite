@@ -78,12 +78,17 @@
       (c.pre || []).map(function (p) { return '<p class="hint">Pre ' + esc(p.turno) + ' (' + esc(p.hora) + '): ' + esc(p.texto) + '</p>'; }).join('') + '</section>';
   }
   function macros(o) { return o ? '<span class="nutri-mac">P ' + o.P + ' · H ' + o.H + ' · G ' + o.G + ' · ' + miles(o.kcal) + ' kcal</span>' : ''; }
+  function mcHtml(m) { // v0.52.2 · receta oficial de Monsieur Cuisine (nombre exacto para buscarla en la máquina)
+    if (!m || !m.nombre) return '';
+    var n = '«' + esc(m.nombre) + '»';
+    return '<span class="nutri-mc">🍲 Monsieur Cuisine: ' + (m.url ? '<a href="' + esc(m.url) + '" target="_blank" rel="noopener">' + n + '</a>' : n) + '</span>';
+  }
   function linea(d) {
     return '<section class="nutri-tl" aria-label="Comidas del día">' + d.comidas.map(function (i) {
       var k = d.iso + '|' + i.clave, v = st.voto[k], pl = i.plato;
       var cuerpo = (i.obj ? macros(i.obj) : '') +
-        (pl ? '<div class="nutri-plato"><b>' + esc(pl.nombre) + (pl.factor !== 1 ? ' <span class="kg">×' + coma(pl.factor) + '</span>' : '') + '</b><span>' + esc(pl.racion) + '</span>' + (pl.completa ? '<span class="nutri-mas">' + esc(pl.completa) + '</span>' : '') + '</div>' : '') +
-        (i.receta ? '<div class="hint">📖 De tus recetas: ' + esc(i.receta.nombre) + '</div>' : '') +
+        (pl ? '<div class="nutri-plato"><b>' + esc(pl.nombre) + (pl.factor !== 1 ? ' <span class="kg">×' + coma(pl.factor) + '</span>' : '') + '</b><span>' + esc(pl.racion) + '</span>' + (pl.completa ? '<span class="nutri-mas">' + esc(pl.completa) + '</span>' : '') + mcHtml(pl.mc) + '</div>' : '') +
+        (i.receta ? '<div class="hint">📖 De tus recetas: ' + esc(i.receta.nombre) + mcHtml(i.receta.mc) + '</div>' : '') +
         (i.alternativa ? '<div class="hint">o bien: ' + esc(i.alternativa.nombre) + '</div>' : '') + (i.texto ? '<p>' + esc(i.texto) + '</p>' : '');
       var fb = i.tipo === 'comida' && pl ? '<div class="nutri-fb"><button type="button" data-n-voto="up" data-n-k="' + esc(i.clave) + '" aria-pressed="' + (v === 'up') + '" aria-label="Me gusta">👍</button>' +
         '<button type="button" data-n-voto="down" data-n-k="' + esc(i.clave) + '" aria-pressed="' + (v === 'down') + '" aria-label="No me gusta">👎</button></div>' : '';

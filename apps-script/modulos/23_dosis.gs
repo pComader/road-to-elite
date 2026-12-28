@@ -243,6 +243,9 @@ function dsValorFila_(D, r) {
     case 'ffat':   // v0.51 · fuerza en fatiga (SS): solo cuenta el bloque dedicado; los metcons de Fabrik son carga, no dosis
       if (!fab) return out(tiene || /FUERZA EN FATIGA/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de fuerza en fatiga' : '');
       return out(0);
+    case 'fca':   // v0.51 · flexores de cadera + abductores (SS): solo cuenta el bloque dedicado
+      if (!fab) return out(tiene || /FLEXORES DE CADERA \+ ABDUCTORES/.test(norm(r['TÍTULO'] || '')) ? 1 : 0, tiene ? 'bloque de flexores y abductores' : '');
+      return out(0);
     case 'duwb':
       if (!fab) return out(tiene ? 1 : 0);
       var n4 = [DS_RE_.du, DS_RE_.wbx, DS_RE_.thr, DS_RE_.bur].filter(function (re) { return re.test(txt); }).length;   // v0.49.8 · combinación DU · WB · thruster · burpee
