@@ -1382,3 +1382,7 @@ details.b-ia>span{padding-bottom:6px}
 .nutri-lote{display:block;margin-top:4px;font-size:.86em;line-height:1.35;padding:4px 8px;border-radius:8px;background:rgba(120,160,255,.10)}
 .nutri-lote-cocinar{background:rgba(255,170,60,.14)}
 .nutri-lote-congelador{background:rgba(90,180,255,.16)}
+.nutri-compra-it{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid rgba(127,127,127,.15)}
+.nutri-compra-it small{display:block;opacity:.7;font-size:.8em}
+.nutri-compra-it input:checked+span{opacity:.45;text-decoration:line-through}
+.nutri-compra details{margin-top:8px}

@@ -115,6 +115,20 @@
       '<ol class="nutri-src">' + (d.fuentes || []).map(function (f) { return '<li><a href="' + esc(f[1]) + '" target="_blank" rel="noopener">' + esc(f[0]) + '</a></li>'; }).join('') + '</ol></div></details>';
   }
 
+  // v0.54.0 · lista de la compra de la semana (lo que toca cocinar; lo del congelador y la nevera no se compra)
+  function compraMarcas(l) { try { return JSON.parse(localStorage.getItem('rte_compra_' + l) || '{}'); } catch (e) { return {}; } }
+  function compraHtml() {
+    var c = st.compra; if (!c) return '';
+    if (c.cargando) return '<section class="nutri-card"><h3>🛒 Lista de la compra</h3><p class="hint">Sumando las recetas de la semana…</p></section>';
+    var mk = compraMarcas(c.lunes), fecha = function (i) { return i.slice(8) + '/' + i.slice(5, 7); };
+    var fila = function (id, txt, sub) { return '<label class="nutri-compra-it"><input type="checkbox" data-n-compra="' + esc(id) + '"' + (mk[id] ? ' checked' : '') + '><span><b>' + txt + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></label>'; };
+    return '<section class="nutri-card nutri-compra"><h3>🛒 Compra · semana ' + fecha(c.lunes) + '–' + fecha(c.domingo) + '</h3>' +
+      '<div class="nutri-row"><button type="button" class="btn sm" data-n-act="compra" data-n-sig="0">Esta semana</button><button type="button" class="btn sm" data-n-act="compra" data-n-sig="1">Semana que viene</button><button type="button" class="btn sm" data-n-act="compra_cerrar">Cerrar</button></div>' +
+      (c.items.length ? c.items.map(function (i) { return fila(i.nombre + '|' + i.unidad, esc(i.nombre) + ' · ' + coma(i.cantidad) + ' ' + esc(i.unidad), i.recetas.join(', ')); }).join('') : '<p class="hint">No hay nada que cocinar esa semana todavía.</p>') +
+      (c.despensa.length ? '<details><summary>Despensa: revisa que tienes (' + c.despensa.length + ')</summary>' + c.despensa.map(function (x) { return fila('d|' + x, esc(x)); }).join('') + '</details>' : '') +
+      '<details><summary>Qué se cocina (' + c.recetas.length + ')</summary><ul class="nutri-sup">' + c.recetas.map(function (r) { return '<li>' + esc(r.dia) + ' ' + fecha(r.iso) + ' · ' + esc(r.nombre) + ' <span class="kg">receta ×' + coma(r.k) + '</span></li>'; }).join('') + '</ul></details>' +
+      (c.archivo ? '<p class="hint">Copia en Drive: ' + esc(c.archivo) + '</p>' : '') + '</section>';
+  }
   function pintar() {
     var root = st.root; if (!root) return;
     var d = st.dia || offline(st.iso), sem = st.semana || semanaOffline();
@@ -125,7 +139,8 @@
     h += pesoCard(d);
     h += '<section class="nutri-sum">' + anillo(d) + '<div class="nutri-bars">' + barra('P', 'Proteína', d.P, d.gkg.P, d.rangos.P, 'b-p') + barra('H', 'Hidratos', d.H, d.gkg.H, d.rangos.H, 'b-h') + barra('G', 'Grasa', d.G, d.gkg.G, d.rangos.G, 'b-g') + '</div></section>';
     h += tira(sem, d.iso) + avisos(d) + linea(d) + agua(d) + suplementos(d) + interruptores(d);
-    h += '<div class="nutri-acc"><button type="button" class="btn" data-n-act="md">Copiar .md</button><button type="button" class="btn" data-n-act="recalc">Recalcular</button></div>';
+    h += compraHtml();
+    h += '<div class="nutri-acc"><button type="button" class="btn" data-n-act="compra">🛒 Lista de la compra</button><button type="button" class="btn" data-n-act="md">Copiar .md</button><button type="button" class="btn" data-n-act="recalc">Recalcular</button></div>';
     h += porque(d) + '</div>';
     root.innerHTML = h;
   }
@@ -169,10 +184,17 @@
         var hecho = function (md) { copiar(md).then(function () { toast('.md copiado: pégalo en Gemini o ChatGPT'); }); };
         if (st.md) hecho(st.md); else cargar(st.iso).then(function (r) { if (r.md) hecho(r.md); }).catch(function () { toast('Sin conexión: el .md necesita el servidor'); });
       }
+      if (a === 'compra') {
+        var sig = b.dataset.nSig === '1'; st.compra = { cargando: true }; pintar();
+        llamar({ action: 'nutri_compra', iso: st.iso, siguiente: sig }).then(function (r) { st.compra = r; pintar(); }).catch(function (er) { st.compra = null; pintar(); toast('No se pudo sacar la lista: ' + er.message); });
+      }
+      if (a === 'compra_cerrar') { st.compra = null; pintar(); }
       if (a === 'recalc') { b.disabled = true; cargar(st.iso, 'nutri_aprobar').then(function () { toast('Recalculado'); }).catch(function (er) { toast('No se pudo: ' + er.message); }); }
     }
   }
   function alCambio(e) {
+    var cc = e.target.closest && e.target.closest('[data-n-compra]');
+    if (cc && st.compra) { var mk = compraMarcas(st.compra.lunes); if (cc.checked) mk[cc.dataset.nCompra] = 1; else delete mk[cc.dataset.nCompra]; try { localStorage.setItem('rte_compra_' + st.compra.lunes, JSON.stringify(mk)); } catch (er) {} return; }
     var c = e.target.closest && e.target.closest('[data-n-sw]'); if (!c) return;
     cargar(st.iso, 'nutri_config', { clave: c.dataset.nSw, valor: c.checked }).catch(function (er) { c.checked = !c.checked; toast('No se pudo cambiar: ' + er.message); });
   }
