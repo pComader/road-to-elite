@@ -1379,3 +1379,6 @@ details.b-ia>span{padding-bottom:6px}
 .inf-d.fab{background:rgba(245,158,11,.18)}
 .nutri-mc{display:block;font-size:.85em;margin-top:2px;opacity:.9}
 .nutri-mc a{color:inherit;text-decoration:underline}
+.nutri-lote{display:block;margin-top:4px;font-size:.86em;line-height:1.35;padding:4px 8px;border-radius:8px;background:rgba(120,160,255,.10)}
+.nutri-lote-cocinar{background:rgba(255,170,60,.14)}
+.nutri-lote-congelador{background:rgba(90,180,255,.16)}

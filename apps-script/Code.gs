@@ -10972,7 +10972,7 @@ function decorarCompetis_(lista) {
  *   (la semana, el registro, la configuración o el peso) o al «Aprobar día» (nutriRecalcDia_).
  * CONTRATO con INICIO (módulo 20): nutriRecalcDia_(iso) → {iso, kcal, P, H, G, tipo, chip} · nutriSemana_(lunes) → 7 resúmenes.
  */
-var NUTRI_VER_ = 'n1';
+var NUTRI_VER_ = 'n2';   // v0.53.0 · menú semanal con lotes
 HOJAS.NUTRI_DIA = 'APP · NUTRI DÍA'; HOJAS.NUTRI_PESO = 'APP · NUTRI PESO'; HOJAS.PLATOS = 'APP · PLATOS'; HOJAS.NUTRI_FB = 'APP · NUTRI FEEDBACK';
 var NUTRI_ESQ_ = {};
 NUTRI_ESQ_[HOJAS.NUTRI_DIA] = { cab: ['FECHA', 'TIPO', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'AGUA (vasos)', 'CAFÉS', 'CAFÉ ÚLTIMA', 'AVISOS', 'HUELLA', 'RESUMEN (JSON)', 'VERSIÓN', 'ACTUALIZADO'],
@@ -11195,6 +11195,7 @@ function nutriComidas_(c) {
   var cfg = c.cfg, kg = c.kg, am = c.ses.filter(function (s) { return s.turno === 'AM'; })[0], pm = c.ses.filter(function (s) { return s.turno === 'PM'; })[0];
   var patron = am && pm ? 'doble' : pm ? 'PM' : am ? 'AM' : 'descanso', R = NUTRI_REPARTO_[patron], b = c.batido || { P: 0, H: 0, G: 0 };
   var resto = { P: Math.max(0, c.P - b.P), H: Math.max(0, c.H - b.H), G: Math.max(0, c.G - b.G) }, items = [], usados = {};
+  try { var plS = nutriPlanSemana_(lunesDe_(c.iso), c.platos, c.fb, c.cfg); c.plan = plS && plS.slots[c.iso] ? plS.slots[c.iso] : null; c.planIds = {}; if (plS) plS.dias.forEach(function (d) { Object.keys(plS.slots[d]).forEach(function (o) { c.planIds[plS.slots[d][o].id] = 1; }); }); } catch (e) { c.plan = null; }
   var horas = {}; horas.desayuno = am ? am.fin + 30 : cfg.despertar + 30;
   horas.comida = pm ? Math.max(12 * 60 + 30, Math.min(cfg.comida, pm.ini - 210)) : cfg.comida;
   horas.media = Math.min(horas.desayuno + 180, horas.comida - 90); if (horas.media <= horas.desayuno + 60) horas.media = horas.desayuno + 90;
@@ -11260,6 +11261,9 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
     return fb * 0.6 + fit + rot + (slot === 'pre' && p.pre ? 0.8 : 0) + (p.cuando === 'Solo finde' ? 1 : 0) + (usados[p.id] ? -5 : 0) + (fb <= -6 ? -4 : 0);
   };
   cand.sort(function (a, b) { return puntos(b) - puntos(a); });
+  // v0.53.0 · Pablo 29/12: el menú semanal manda (sin repetir en la semana, cocinar para 2 días, congelador)
+  var asig = c.plan && c.plan[comida], asP = asig ? c.platos.filter(function (p) { return p.id === asig.id && p.activo; })[0] : null;
+  if (asP) cand = [asP].concat(cand.filter(function (p) { return p.id !== asP.id && !(c.planIds && c.planIds[p.id]); }));
   var el = cand[0] || null, out = { plato: null, alternativa: null, receta: null };
   var escala = function (p) {
     var f = p.H > 8 ? obj.H / p.H : obj.P / Math.max(1, p.P); f = Math.max(0.5, Math.min(3, Math.round(f * 4) / 4));
@@ -11268,11 +11272,73 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
     var falta = obj.P - r.P; if (falta >= 10) r.completa = '+' + nutR_(falta) + ' g de proteína (claras, pavo, yogur proteico o queso batido)';
     return r;
   };
-  if (el) { usados[el.id] = 1; out.plato = escala(el); }
+  if (el) { usados[el.id] = 1; out.plato = escala(el); if (asP) out.plato.lote = nutLoteTexto_(asig, asP, out.plato.factor, c); }
   if (cand[1]) out.alternativa = { id: cand[1].id, nombre: cand[1].nombre, mc: cand[1].mc || null };
   var rec = (c.recetas || []).filter(function (r) { return r.comidas.indexOf(slot) >= 0 || (slot === 'pre' && r.comidas.indexOf('merienda') >= 0); });
-  if (rec.length) { var rr = rec[parseInt(nutHash_(c.iso + comida), 36) % rec.length]; out.receta = { id: rr.id, nombre: rr.nombre, fuente: rr.fuente, mc: rr.mc || null }; }
+  if (rec.length && !asP) { var rr = rec[parseInt(nutHash_(c.iso + comida), 36) % rec.length]; out.receta = { id: rr.id, nombre: rr.nombre, fuente: rr.fuente, mc: rr.mc || null }; }
   return out;
+}
+
+// ---------- 3b · menú semanal: sin repetir, cocinar para 2 días y congelador (v0.53.0 · Pablo 29/12) ----------
+var NUTRI_LOTE_INICIO_ = '2026-12-29', NUTRI_PLAN_MEMO_ = {};
+function nutRecetaBase_(p) { var m = String(p.racion || '').match(/receta de (\d+)/i); return m ? +m[1] : 4; }
+function nutPorRacion_(p) { var m = String(p.racion || '').match(/^(\d+)\s/); return m ? +m[1] : 1; }   // «2 porciones (receta de 4)» → 2
+function nutFechaCorta_(iso) { return diaDe_(iso).toLowerCase() + ' ' + iso.slice(8, 10) + '/' + iso.slice(5, 7); }
+/** Orden de la semana: rota con la fecha, premia lo que le gusta y castiga la grasa alta (los hidratos mandan). */
+function nutOrdenPlan_(pool, sem, clave, fb) {
+  var pt = function (p) { var g = p.kcal > 0 ? p.G * 9 / p.kcal : 0; return (parseInt(nutHash_(sem + '|' + clave + '|' + p.id), 36) % 1000) / 1000 + (fb[p.id] || 0) * 0.15 - Math.max(0, g - 0.38) * 6; };
+  return pool.slice().sort(function (a, b) { return pt(b) - pt(a); });
+}
+/** Plan de la semana (lunes): comida/cena sin repetir, cenas del congelador (FIFO, lo cocinado la semana anterior) y desayuno/media/merienda en tandas de 2 días. */
+function nutriPlanSemana_(lunes, platos, fb, cfg) {
+  var ini = celdaIso_(cfg && cfg.loteInicio) || NUTRI_LOTE_INICIO_; fb = fb || {};
+  if (!lunes || sumarDias(lunes, 6) < ini) return null;
+  var key = lunes + '|' + ini + '|' + nutHash_(platos.map(function (p) { return p.id + ':' + p.comidas.join(',') + ':' + p.activo; }).join('|') + JSON.stringify(fb));
+  if (NUTRI_PLAN_MEMO_[key]) return NUTRI_PLAN_MEMO_[key];
+  var prev = lunes > lunesDe_(ini) ? nutriPlanSemana_(sumarDias(lunes, -7), platos, fb, cfg) : null;
+  var act = platos.filter(function (p) { return p.activo && p.P + p.H > 0 && (fb[p.id] || 0) > -6; }), byId = {};
+  act.forEach(function (p) { byId[p.id] = p; });
+  var dias = []; for (var k = 0; k < 7; k++) { var d = sumarDias(lunes, k); if (d >= ini) dias.push(d); }
+  var slots = {}, usados = {}; dias.forEach(function (d) { slots[d] = {}; });
+  // 1 · cenas del congelador (lo más antiguo primero; caduca a las 4 semanas)
+  var stock = (prev ? prev.stockFin : []).filter(function (s) { return byId[s.id] && sumarDias(s.cocinado, 28) >= dias[0]; });
+  dias.forEach(function (d) { var i = 0; while (i < stock.length && usados[stock[i].id]) i++; if (i < stock.length) { var s = stock.splice(i, 1)[0]; slots[d].cena = { id: s.id, lote: 'congelador', cocinado: s.cocinado }; usados[s.id] = 1; } });
+  // 2 · platos frescos (nunca lo que ya está en el congelador ni lo cocinado la semana pasada); cada uno se cocina para 2 comidas → 1 tupper al congelador
+  var excl = {}; stock.forEach(function (s) { excl[s.id] = 1; }); (prev ? prev.frescos : []).forEach(function (id) { excl[id] = 1; });
+  var main = nutOrdenPlan_(act.filter(function (p) { return p.comidas.indexOf('comida') >= 0 || p.comidas.indexOf('cena') >= 0; }), lunes, 'main', fb);
+  var cand = main.filter(function (p) { return !excl[p.id] && !usados[p.id]; }), resto = main.filter(function (p) { return excl[p.id] && !usados[p.id]; });
+  var frescos = [], nuevos = [];
+  dias.forEach(function (d) { ['comida', 'cena'].forEach(function (cm) {
+    if (slots[d][cm]) return; var p = cand.shift() || resto.shift(); if (!p) return;
+    usados[p.id] = 1; frescos.push(p.id); slots[d][cm] = { id: p.id, lote: 'cocinar' }; nuevos.push({ id: p.id, cocinado: d });
+  }); });
+  // 3 · desayuno, media y merienda: una tanda sirve para 2 días seguidos (nevera)
+  var tandas = []; for (var t = 0; t < dias.length; t += 2) tandas.push(dias.slice(t, t + 2));
+  var pools = { desayuno: ['desayuno'], media: ['media'], merienda: ['merienda', 'pre'] }, ya = {};   // ya: no repetir dulce entre desayuno, media y merienda en la semana
+  Object.keys(pools).forEach(function (cm) {
+    var pool = nutOrdenPlan_(act.filter(function (p) { return pools[cm].some(function (x) { return p.comidas.indexOf(x) >= 0; }); }), lunes, cm, fb);
+    tandas.forEach(function (td, j) {
+      var mismoDia = {}; td.forEach(function (d) { Object.keys(slots[d]).forEach(function (o) { mismoDia[slots[d][o].id] = 1; }); });
+      var p = pool.filter(function (x) { return !ya[x.id] && !mismoDia[x.id]; })[0] || pool.filter(function (x) { return !mismoDia[x.id]; })[j % Math.max(1, pool.length)] || pool[0];
+      if (!p) return; ya[p.id] = 1;
+      td.forEach(function (d, n) { slots[d][cm] = { id: p.id, lote: td.length < 2 ? 'sola' : n === 0 ? 'nevera1' : 'nevera2', con: td[1 - n] || null }; });
+    });
+  });
+  var out = { lunes: lunes, dias: dias, slots: slots, frescos: frescos, stockFin: stock.concat(nuevos) };
+  NUTRI_PLAN_MEMO_[key] = out; return out;
+}
+/** Texto de cocina para el plato: cuánto cocinar, qué congelar y para cuándo. */
+function nutLoteTexto_(a, p, f, c) {
+  var base = nutRecetaBase_(p), por = nutPorRacion_(p), rac = function (x) { return String(nutR_(x * por, 0.25)).replace('.', ','); };
+  var mult = function (x) { var k = Math.max(0.5, Math.ceil(x * por / base * 4) / 4); return k === 1 ? 'la receta entera' : 'la receta ×' + String(k).replace('.', ','); };
+  if (a.lote === 'cocinar') {
+    var para = null; try { [7, 14, 21].forEach(function (n) { if (para) return; var sig = nutriPlanSemana_(sumarDias(lunesDe_(c.iso), n), c.platos, c.fb, c.cfg); if (sig) sig.dias.forEach(function (d) { var s = sig.slots[d].cena; if (s && s.lote === 'congelador' && s.id === p.id && s.cocinado === c.iso) para = d; }); }); } catch (e) {}
+    return { tipo: 'cocinar', texto: 'Cocina para 2 días: ' + mult(2 * f) + ' (' + rac(2 * f) + ' raciones). Hoy comes ×' + String(f).replace('.', ',') + ' y congelas 1 tupper igual → ' + (para ? 'cena del ' + nutFechaCorta_(para) : 'una cena de las próximas semanas') + '. Etiqueta el tupper con nombre y fecha.' };
+  }
+  if (a.lote === 'congelador') return { tipo: 'congelador', texto: 'Del congelador: tupper cocinado el ' + nutFechaCorta_(a.cocinado) + '. Pásalo a la nevera la noche antes y caliéntalo bien. Hoy te toca ×' + String(f).replace('.', ',') + ': si el tupper trae menos, completa con pan, arroz o fruta; si trae más, deja el resto.' };
+  if (a.lote === 'nevera1') return { tipo: 'nevera', texto: 'Prepara para 2 días: ' + mult(2 * f) + '. Lo de mañana (' + nutFechaCorta_(a.con) + '), a la nevera.' };
+  if (a.lote === 'nevera2') return { tipo: 'nevera', texto: 'Ya hecho ayer (' + nutFechaCorta_(a.con) + '): sácalo de la nevera.' };
+  return { tipo: 'nevera', texto: 'Prepara ' + mult(2 * f) + ': lo que sobre, congélalo para la semana que viene.' };
 }
 
 // ---------- 4 · datos del Sheet ----------
@@ -11446,7 +11512,7 @@ function nutriMd_(d, cfgIn) {
   L.push('', '## 4. Comidas propuestas');
   d.comidas.filter(function (i) { return i.tipo === 'comida' || i.clave === 'batido'; }).forEach(function (i) {
     L.push('- **' + i.hora + ' · ' + i.nombre + '**' + (i.obj ? ' — objetivo P ' + i.obj.P + ' · H ' + i.obj.H + ' · G ' + i.obj.G + ' g (' + i.obj.kcal + ' kcal)' : '') +
-      (i.plato ? ': ' + i.plato.nombre + (i.plato.factor !== 1 ? ' ×' + f(i.plato.factor) : '') + ' (' + i.plato.racion + ')' + (i.plato.completa ? '; ' + i.plato.completa : '') + (i.plato.mc ? ' · Monsieur Cuisine: «' + i.plato.mc.nombre + '»' + (i.plato.mc.url ? ' ' + i.plato.mc.url : '') : '') : '') + (i.texto ? '. ' + i.texto : ''));
+      (i.plato ? ': ' + i.plato.nombre + (i.plato.factor !== 1 ? ' ×' + f(i.plato.factor) : '') + ' (' + i.plato.racion + ')' + (i.plato.completa ? '; ' + i.plato.completa : '') + (i.plato.lote ? ' · ' + i.plato.lote.texto : '') + (i.plato.mc ? ' · Monsieur Cuisine: «' + i.plato.mc.nombre + '»' + (i.plato.mc.url ? ' ' + i.plato.mc.url : '') : '') : '') + (i.texto ? '. ' + i.texto : ''));
   });
   L.push('', '## 5. Pre / intra / post');
   d.comidas.filter(function (i) { return i.tipo === 'pre' || i.tipo === 'sesion' || (i.tipo === 'post' && i.clave !== 'batido'); }).forEach(function (i) { L.push('- ' + i.hora + ' · ' + i.nombre + ': ' + i.texto); });
