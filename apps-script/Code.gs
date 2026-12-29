@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.54.0',
+  VERSION: '0.55.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -10966,7 +10966,7 @@ function decorarCompetis_(lista) {
  *   (la semana, el registro, la configuración o el peso) o al «Aprobar día» (nutriRecalcDia_).
  * CONTRATO con INICIO (módulo 20): nutriRecalcDia_(iso) → {iso, kcal, P, H, G, tipo, chip} · nutriSemana_(lunes) → 7 resúmenes.
  */
-var NUTRI_VER_ = 'n3';   // v0.53.0 · menú semanal con lotes
+var NUTRI_VER_ = 'n4';   // v0.53.0 · menú semanal con lotes
 HOJAS.NUTRI_DIA = 'APP · NUTRI DÍA'; HOJAS.NUTRI_PESO = 'APP · NUTRI PESO'; HOJAS.PLATOS = 'APP · PLATOS'; HOJAS.NUTRI_FB = 'APP · NUTRI FEEDBACK';
 var NUTRI_ESQ_ = {};
 NUTRI_ESQ_[HOJAS.NUTRI_DIA] = { cab: ['FECHA', 'TIPO', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'AGUA (vasos)', 'CAFÉS', 'CAFÉ ÚLTIMA', 'AVISOS', 'HUELLA', 'RESUMEN (JSON)', 'VERSIÓN', 'ACTUALIZADO'],
@@ -10974,8 +10974,8 @@ NUTRI_ESQ_[HOJAS.NUTRI_DIA] = { cab: ['FECHA', 'TIPO', 'KCAL', 'P (g)', 'H (g)',
 NUTRI_ESQ_[HOJAS.NUTRI_PESO] = { cab: ['FECHA', 'HORA', 'TIPO', 'PESO (kg)', 'ANTES (kg)', 'DESPUÉS (kg)', 'BEBIDO (L)', 'MIN', 'SUDOR (L/h)', 'CICLO', 'MEDIA CICLO', 'AJUSTE (kcal)', 'DESDE', 'NOTAS', 'REGISTRADO'],
   anchos: [95, 60, 110, 80, 80, 80, 80, 55, 80, 60, 90, 90, 95, 320, 120], fechas: ['FECHA', 'DESDE'], color: '#2e7d32',
   listas: { TIPO: ['Ayunas', 'Test de sudor', 'Ajuste'] }, colores: [['TIPO', 'Ajuste', '#e0f5e6']] };
-NUTRI_ESQ_[HOJAS.PLATOS] = { cab: ['ID', 'NOMBRE', 'COMIDAS', 'TIPO', 'RACIÓN', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'PREP (min)', 'CUÁNDO', 'PRE-ENTRENO', 'ETIQUETAS', 'NOTAS', 'FUENTE', 'ACTIVO', 'ACTUALIZADO', 'MONSIEUR CUISINE', 'INGREDIENTES'],
-  anchos: [70, 260, 200, 80, 300, 60, 55, 55, 55, 70, 100, 90, 160, 320, 140, 60, 120, 260, 360], color: '#2e7d32', negrita: 'NOMBRE',
+NUTRI_ESQ_[HOJAS.PLATOS] = { cab: ['ID', 'NOMBRE', 'COMIDAS', 'TIPO', 'RACIÓN', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'PREP (min)', 'CUÁNDO', 'PRE-ENTRENO', 'ETIQUETAS', 'NOTAS', 'FUENTE', 'ACTIVO', 'ACTUALIZADO', 'MONSIEUR CUISINE', 'INGREDIENTES', 'AJUSTE RTE', 'MACROS OFICIALES'],
+  anchos: [70, 260, 200, 80, 300, 60, 55, 55, 55, 70, 100, 90, 160, 320, 140, 60, 120, 260, 360, 320, 120], color: '#2e7d32', negrita: 'NOMBRE',
   listas: { TIPO: ['Salado', 'Dulce', 'Postre', 'Bebida'], 'CUÁNDO': ['Siempre', 'Entre semana', 'Solo finde'], 'PRE-ENTRENO': ['Sí', 'No'], ACTIVO: ['Sí', 'No'] } };
 NUTRI_ESQ_[HOJAS.NUTRI_FB] = { cab: ['FECHA', 'COMIDA', 'PLATO_ID', 'PLATO', 'VOTO', 'NOTA', 'REGISTRADO'], anchos: [95, 110, 80, 240, 60, 320, 120], fechas: ['FECHA'], color: '#2e7d32',
   listas: { VOTO: ['👍', '👎'] } };
@@ -11053,7 +11053,9 @@ function nutriCfg_(c) {
     altura: nutNum_(c.nut_altura_cm, 0), edad: nutNum_(c.nut_edad, 0), sexo: /^M|^F/i.test(String(c.nut_sexo || '')) ? 'M' : 'H', grasa: nutNum_(c.nut_grasa_pct, 0),
     pesoCfg: nutNum_(c.nut_peso_kg, 0) || nutNum_(c.peso_kg, 90), factor: nutNum_(c.nut_factor_actividad, 1.45),
     ajLJ: nutPct_(c.nut_ajuste_lj, 0), ajVD: nutPct_(c.nut_ajuste_vd, 0),   // v0.35.1 · Pablo 29/11: sin recorte fijo; solo el ajuste por tendencia de peso (cada 3 pesadas)
-    protKg: nutNum_(c.nut_proteina_g_kg, 2.0), grasaKg: nutNum_(c.nut_grasa_g_kg, 0.9),
+    protKg: nutNum_(c.nut_proteina_g_kg, 2.0), grasaKg: Math.max(0.6, nutNum_(c.nut_grasa_g_kg, 0.6)), grasaPct: nutNum_(c.nut_grasa_min_pct, 20) || 20,
+    // v0.55.0 · Pablo 29/12: recorte excepcional (fiestas) y proteína alta cuando hay déficit u operación
+    recPct: nutNum_(c.nut_recorte_pct, 0), recDesde: celdaIso_(c.nut_recorte_desde) || '', recHasta: celdaIso_(c.nut_recorte_hasta) || '', protDef: nutNum_(c.nut_proteina_deficit_g_kg, 2.4) || 2.4,
     gScoop: nutNum_(c.nut_proteina_g_scoop, 25), scoops: nutNum_(c.nut_batido_scoops, 2), proteina: String(c.nut_proteina || 'proteína vegetal (guisante o soja)'),
     creatina: nutNum_(c.nut_creatina_g, 5) || 5, suplementos: String(c.nut_suplementos || '').split(/\s*[,;]\s*/).filter(Boolean),
     viaje: nutBool_(c.nut_modo_viaje), recomp: nutBool_(c.nut_recomposicion), objetivo: String(c.nut_objetivo || 'mantener').toLowerCase(),
@@ -11126,13 +11128,18 @@ function nutriCalcular_(inp) {
   var recomp = cfg.recomp && (tipo === 'descanso' || tipo === 'suave') && !duroManana && !post07;
   if (recomp) { kcal *= 0.9; porque.push('Recomposición: −10 % (solo días suaves o de descanso y nunca antes de Z6–Z8, calidad, doble o test)'); }
   else if (cfg.recomp) porque.push('Recomposición activada pero hoy no aplica (' + (post07 ? 'D0–D7 de la operación' : duroManana ? 'mañana hay carga alta' : 'día de carga') + ')');
-  // macros (proteína y grasa por g/kg; los hidratos absorben el ajuste)
-  var protKg = post07 ? Math.max(2.2, cfg.protKg) : cfg.protKg, cho = post07 ? [3, 4] : NUTRI_CHO_[tipo], gKg = cfg.grasaKg;
-  var P = protKg * kg, G = gKg * kg;
-  if (post07) { var suelo = 4 * P + 4 * cho[0] * kg + 9 * G; if (kcal < suelo) { kcal = suelo; porque.push('Operación D0–D7: sin déficit → al menos ' + nutMiles_(suelo) + ' kcal (proteína 2,2 g/kg e hidratos 3 g/kg)'); } }
+  // v0.55.0 · Pablo 29/12: recorte excepcional por fechas (comidas fuera, picoteo) → −X % de kcal, grasa al mínimo y proteína alta para mantener músculo
+  var recorte = cfg.recPct > 0 && cfg.recDesde && iso >= cfg.recDesde && (!cfg.recHasta || iso <= cfg.recHasta);
+  if (recorte) { kcal *= 1 - cfg.recPct / 100; porque.push('Recorte excepcional −' + cfg.recPct + ' % (' + isoAFecha(cfg.recDesde) + (cfg.recHasta ? '–' + isoAFecha(cfg.recHasta) : '') + '): fechas de comer fuera y picar. Proteína alta y grasa al mínimo para no perder músculo.'); }
+  var opRecup = !!(op && op.dn != null && op.dn >= 0 && op.dn <= 15);
+  // macros: proteína por g/kg; grasa en su MÍNIMO saludable (≥20 % de las kcal y ≥0,6 g/kg; ACSM 2016); los hidratos absorben el resto
+  var protKg = (post07 || opRecup || recorte || recomp) ? Math.max(cfg.protDef, cfg.protKg) : cfg.protKg, cho = post07 ? [3, 4] : NUTRI_CHO_[tipo];
+  var gMinDe = function (k) { return Math.max(cfg.grasaKg * kg, cfg.grasaPct / 100 * k / 9); };
+  var P = protKg * kg, G = gMinDe(kcal), gKg = G / kg;
+  if (post07) { var suelo = 4 * P + 4 * cho[0] * kg + 9 * G; if (kcal < suelo) { kcal = suelo; G = gMinDe(kcal); porque.push('Operación D0–D7: sin déficit → al menos ' + nutMiles_(suelo) + ' kcal (proteína 2,2 g/kg e hidratos 3 g/kg)'); } }
   var H = (kcal - 4 * P - 9 * G) / 4;
-  if (H < cho[0] * kg && gKg > 0.8) { gKg = 0.8; G = gKg * kg; H = (kcal - 4 * P - 9 * G) / 4; }
-  if (H > cho[1] * kg && gKg < 1.0) { gKg = Math.min(1.0, (kcal - 4 * P - 4 * cho[1] * kg) / 9 / kg); G = gKg * kg; H = (kcal - 4 * P - 9 * G) / 4; }
+  if (H > cho[1] * kg) { G = Math.max(G, Math.min(0.25 * kcal / 9, (kcal - 4 * P - 4 * cho[1] * kg) / 9)); H = (kcal - 4 * P - 9 * G) / 4; }   // solo si sobran hidratos: la grasa sube como mucho al 25 %
+  gKg = G / kg;
   H = Math.max(0, H);
   kcal = nutR_(kcal, 10); P = nutR_(P); G = nutR_(G); H = nutR_((kcal - 4 * P - 9 * G) / 4);
   var hKg = H / kg;
@@ -11156,7 +11163,8 @@ function nutriCalcular_(inp) {
     if (op.dn != null && op.dn < 0) {
       avisos.push({ n: 'op', t: 'Modo operación (D' + op.dn + '): nada nuevo sin tu clínica (ni suplementos ni cambios de dieta).' + (op.confirmada ? '' : ' Confirma con ella si sigues con creatina y proteína.') });
       if (op.dn >= -7) avisos.push({ n: 'op', t: 'Días previos: la hoja de tu clínica manda. Suelen pedir dejar omega-3, vitamina E alta, alcohol y AINE/aspirina unos días antes (y la cafeína el día de la operación). Revisa qué dice la tuya sobre el omega-3 y la vitamina E.' });
-    } else if (post07) avisos.push({ n: 'op', t: 'Operación D' + op.dn + ': plan de descanso sin déficit, proteína 2,2 g/kg e hidratos 3–4 g/kg para cicatrizar. Suplementos solo los que autorice la clínica.' });
+    } else if (post07) avisos.push({ n: 'op', t: 'Operación D' + op.dn + ': el gasto baja mucho y las kcal bajan solas; aun así no hay déficit extra, proteína ' + String(protKg).replace('.', ',') + ' g/kg, grasa al mínimo saludable e hidratos 3–4 g/kg para cicatrizar. Suplementos solo los que autorice la clínica.' });
+    else if (opRecup) avisos.push({ n: 'op', t: 'Operación D' + op.dn + ' (sin sudar): proteína ' + String(protKg).replace('.', ',') + ' g/kg para mantener músculo con menos entreno; grasa al mínimo; los hidratos siguen al entreno que haya.' });
   }
   // hidratación (DN-29-25)
   var baseMl = 35 * kg, intra = 0, postMl = 0;
@@ -11175,12 +11183,12 @@ function nutriCalcular_(inp) {
   porque.push('Proteína en ' + tomas + ' tomas de ≥20 g (objetivo 4–5 tomas de 0,3–0,4 g/kg ≈ ' + nutR_(0.3 * kg) + '–' + nutR_(0.4 * kg) + ' g)');
   var chip = NUTRI_TIPO_NOM_[tipo] + (carga.z68 ? ' · Z6–Z8' : '') + (carga.calidad ? ' · calidad' : '') + (carga.test ? ' · test' : '') + (post07 ? ' · D' + op.dn : '');
   return { v: NUTRI_VER_, iso: iso, dia: diaDe_(iso), tipo: tipo, chip: chip, kcal: kcal, P: P, H: H, G: G,
-    gkg: { P: nutR_(P / kg, 0.1), H: nutR_(hKg, 0.1), G: nutR_(G / kg, 0.01) }, rangos: { P: [nutR_(1.8 * kg), nutR_(2.2 * kg)], H: [nutR_(cho[0] * kg), nutR_(cho[1] * kg)], G: [nutR_(0.8 * kg), nutR_(1.0 * kg)] },
+    gkg: { P: nutR_(P / kg, 0.1), H: nutR_(hKg, 0.1), G: nutR_(G / kg, 0.01) }, rangos: { P: [nutR_(1.8 * kg), nutR_(Math.max(2.2, protKg) * kg)], H: [nutR_(cho[0] * kg), nutR_(cho[1] * kg)], G: [nutR_(gMinDe(kcal)), nutR_(0.25 * kcal / 9)] },
     energia: { ree: nutR_(ree), base: nutR_(base), ejercicio: ej.kcal, bruto: nutR_(bruto), ajustePct: nutR_(aj * 100, 0.1), ajustado: nutR_(ajustado), ajustePeso: ajPeso, recomp: recomp, ea: nutR_(ea, 0.1), magra: nutR_(magra, 0.1) },
     peso: { kg: nutR_(kg, 0.1), fuente: inp.pesoFuente || 'APP · CONFIG', estado: inp.pesoEstado || null },
     bloques: ej.bloques, sesiones: ej.sesiones.map(function (s) { return { turno: s.turno, ini: nutHora_(s.ini), fin: nutHora_(s.fin), min: s.min, tipo: s.tipo, nombreTipo: s.nombreTipo, kcal: s.kcal, electrolitos: s.electrolitos, intraMl: s.intraMl, postMl: s.postMl, titulos: s.titulos }; }),
     comidas: tl.items, batido: batido, suplementos: sup, hidratacion: hid, cafeina: caf, avisos: avisos, porque: porque,
-    modos: { viaje: viaje, recomp: cfg.recomp, op: op && op.activo ? { dn: op.dn, fase: op.fase, post07: post07 } : null },
+    modos: { viaje: viaje, recomp: cfg.recomp, recorte: recorte ? cfg.recPct : 0, op: op && op.activo ? { dn: op.dn, fase: op.fase, post07: post07 } : null },
     manana: { tipo: m.tipo, duro: !!duroManana }, fuentes: NUTRI_FUENTES_ };
 }
 
@@ -11215,8 +11223,8 @@ function nutriComidas_(c) {
     else if ((t === 'z2run' || t === 'z2erg') && s.turno === 'AM') pre = pm && NUTRI_RANGO_[pm.tipo] >= 4 ? 'Por la tarde hay intensidad: 20–30 g de hidratos antes (un plátano o 2 tortitas de arroz).' : 'Opcional: 20–30 g de hidratos (puedes ir en ayunas si es suave).';
     else if (s.turno === 'AM') pre = 'Algo ligero 60–90′ antes: 0,5–1 g/kg de hidratos, poca grasa y fibra.';
     else pre = t === 'metcon' ? 'Merienda de ≈1 g/kg de hidratos.' : 'Merienda estándar.';
-    pre += ' Agua: ' + nutR_(5 * kg, 10) + '–' + nutR_(7 * kg, 10) + ' ml en las 2–4 h previas (+250 ml con una pizca de sal si la orina está oscura).';
-    intra = 'Agua ≈' + nutR_(s.intraMl / 1000, 0.1) + ' L (' + String(NUTRI_INTRA_LH_[t]).replace('.', ',') + ' L/h, 150–250 ml cada 15–20′).';
+    pre += ' 💧 Agua: ' + nutR_(5 * kg, 10) + '–' + nutR_(7 * kg, 10) + ' ml unas 4 h antes (5–7 ml/kg); si a las 2 h la orina sigue oscura, ' + nutR_(3 * kg, 10) + '–' + nutR_(5 * kg, 10) + ' ml más (3–5 ml/kg). Con algo de sal (comida salada o una pizca en el agua) para retenerla.';
+    intra = '💧 Durante: agua ≈' + nutR_(s.intraMl / 1000, 0.1) + ' L (' + String(NUTRI_INTRA_LH_[t]).replace('.', ',') + ' L/h, 150–250 ml cada 15–20′).';
     if (s.min > 75 && (t === 'z68' || t === 'competi' || t === 'metcon' || t === 'calidad')) intra += ' Pasa de 75′: 30–60 g/h de hidratos + 300–600 mg/h de sodio.';
     if (s.electrolitos) intra += ' Sesión muy dura: con electrolitos.';
     if (t === 'z68' || t === 'competi') post = 'Batido en ≤1 h + 1–1,2 g/kg de hidratos (' + nutR_(kg) + '–' + nutR_(1.2 * kg) + ' g).';
@@ -11224,7 +11232,7 @@ function nutriComidas_(c) {
     else if (t === 'calidad') post = '1 g/kg de hidratos + proteína.';
     else if ((t === 'z2run' || t === 'z2erg') && s.turno === 'AM') post = 'Desayuno completo.';
     else post = '0,4 g/kg de proteína (≈' + nutR_(0.4 * kg) + ' g) + 0,6–0,8 g/kg de hidratos.';
-    post += ' Rehidrata ≈' + nutR_(s.postMl / 1000, 0.1) + ' L (1,25–1,5 L por kg perdido) con sal en la comida.';
+    post += ' 💧 Rehidrata ≈' + nutR_(s.postMl / 1000, 0.1) + ' L en las 2–4 h siguientes (1,25–1,5 L por kg perdido), con sodio en la comida o la bebida. Si puedes, pésate antes y después: cada kg perdido = 1,5 L.';
     return [{ clave: 'pre_' + s.turno, tipo: 'pre', hora: nutHora_(s.ini - 60), min: s.ini - 60, nombre: 'Pre ' + s.turno, texto: pre },
       { clave: 'ses_' + s.turno, tipo: 'sesion', hora: nutHora_(s.ini), min: s.ini, nombre: 'Sesión ' + s.turno + ' · ' + s.nombreTipo + ' · ' + s.min + '′', texto: intra, electrolitos: s.electrolitos },
       { clave: 'post_' + s.turno, tipo: 'post', hora: nutHora_(s.fin + 5), min: s.fin + 5, nombre: 'Post ' + s.turno, texto: post }];
@@ -11251,6 +11259,7 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
     var fb = c.fb[p.id] || 0, fit = -Math.min(2, Math.abs(Math.log((p.H + 1) / (p.P + 1)) - ratio));
     // v0.52.3 · Pablo 29/12: que la receta encaje en las kcal del día → penaliza la que trae mucha más grasa que el reparto de esa comida
     if (p.kcal > 0 && obj.kcal > 0) fit -= Math.min(2, Math.max(0, (p.G * 9 / p.kcal) - (obj.G * 9 / obj.kcal) - 0.05) * 6);
+    if (p.dulce && !nutPeriSlot_(c, slot)) fit -= 3;   // v0.55.0 · azúcar solo antes o después de entrenar
     var rot = (parseInt(nutHash_(c.iso + '|' + comida + '|' + p.id), 36) % 1000) / 1000 * 1.5;
     return fb * 0.6 + fit + rot + (slot === 'pre' && p.pre ? 0.8 : 0) + (p.cuando === 'Solo finde' ? 1 : 0) + (usados[p.id] ? -5 : 0) + (fb <= -6 ? -4 : 0);
   };
@@ -11260,9 +11269,11 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
   if (asP) cand = [asP].concat(cand.filter(function (p) { return p.id !== asP.id && !(c.planIds && c.planIds[p.id]); }));
   var el = cand[0] || null, out = { plato: null, alternativa: null, receta: null };
   var escala = function (p) {
-    var f = p.H > 8 ? obj.H / p.H : obj.P / Math.max(1, p.P); f = Math.max(0.5, Math.min(3, Math.round(f * 4) / 4));
-    while (f > 0.5 && p.kcal > 0 && obj.kcal > 0 && p.kcal * f > obj.kcal * 1.08) f -= 0.25;   // v0.52.3 · nunca más de +8 % de las kcal de esa comida
-    var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente, mc: p.mc || null };
+    // v0.55.0 · la ración se ajusta a las kcal de esa comida (el cuarto de ración más cercano), sin pasarse de hidratos (+30 %) ni de grasa (×2)
+    var f = p.kcal > 0 && obj.kcal > 0 ? obj.kcal / p.kcal : (p.H > 8 ? obj.H / p.H : obj.P / Math.max(1, p.P));
+    f = Math.max(0.5, Math.min(3, Math.round(f * 4) / 4));
+    while (f > 0.5 && ((p.H > 8 && p.H * f > obj.H * 1.3 + 10) || (p.G * f > Math.max(obj.G * 2, obj.G + 8)))) f -= 0.25;
+    var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente, mc: p.mc || null, ajuste: p.ajuste || '', azucar: nutR_((p.azucar || 0) * f, 0.5), dulce: !!p.dulce };
     var falta = obj.P - r.P; if (falta >= 10) r.completa = '+' + nutR_(falta) + ' g de proteína (claras, pavo, yogur proteico o queso batido)';
     return r;
   };
@@ -11275,6 +11286,19 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
 
 // ---------- 3b · menú semanal: sin repetir, cocinar para 2 días y congelador (v0.53.0 · Pablo 29/12) ----------
 var NUTRI_LOTE_INICIO_ = '2026-12-29', NUTRI_PLAN_MEMO_ = {};
+/** v0.55.0 · ¿Esta comida cae antes o después de entrenar? (desayuno tras la AM, merienda antes de la PM, media entre dos sesiones) */
+var NUTRI_PERI_MEMO_ = {};
+function nutPeriDia_(iso, cfg) {
+  if (NUTRI_PERI_MEMO_[iso]) return NUTRI_PERI_MEMO_[iso];
+  var r = { desayuno: false, media: false, merienda: false, comida: false, cena: false };
+  try { var ses = nutriEjercicio_(filasActivasDia_(iso), {}, 90, cfg || nutriCfg_()).sesiones, am = ses.some(function (s) { return s.turno === 'AM'; }), pm = ses.some(function (s) { return s.turno === 'PM'; });
+    r = { desayuno: am, media: am && pm, merienda: pm, comida: false, cena: pm }; } catch (e) {}
+  NUTRI_PERI_MEMO_[iso] = r; return r;
+}
+function nutPeriSlot_(c, slot) {
+  var am = c.ses.some(function (s) { return s.turno === 'AM'; }), pm = c.ses.some(function (s) { return s.turno === 'PM'; });
+  return slot === 'pre' || slot === 'post' || (slot === 'desayuno' && am) || (slot === 'media' && am && pm) || (slot === 'merienda' && pm);
+}
 function nutRecetaBase_(p) { var m = String(p.racion || '').match(/receta de (\d+)/i); return m ? +m[1] : 4; }
 function nutPorRacion_(p) { var m = String(p.racion || '').match(/^(\d+)\s/); return m ? +m[1] : 1; }   // «2 porciones (receta de 4)» → 2
 function nutFechaCorta_(iso) { return diaDe_(iso).toLowerCase() + ' ' + iso.slice(8, 10) + '/' + iso.slice(5, 7); }
@@ -11312,8 +11336,9 @@ function nutriPlanSemana_(lunes, platos, fb, cfg) {
   Object.keys(pools).forEach(function (cm) {
     var pool = nutOrdenPlan_(act.filter(function (p) { return pools[cm].some(function (x) { return p.comidas.indexOf(x) >= 0; }); }), lunes, cm, fb);
     tandas.forEach(function (td, j) {
+      var dulceOk = td.every(function (d) { return nutPeriDia_(d, cfg)[cm]; });   // v0.55.0 · dulce solo si todos los días de la tanda es pre/post-entreno
       var mismoDia = {}; td.forEach(function (d) { Object.keys(slots[d]).forEach(function (o) { mismoDia[slots[d][o].id] = 1; }); });
-      var p = pool.filter(function (x) { return !ya[x.id] && !mismoDia[x.id]; })[0] || pool.filter(function (x) { return !mismoDia[x.id]; })[j % Math.max(1, pool.length)] || pool[0];
+      var p = pool.filter(function (x) { return !ya[x.id] && !mismoDia[x.id] && (dulceOk || !x.dulce); })[0] || pool.filter(function (x) { return !mismoDia[x.id] && (dulceOk || !x.dulce); })[0] || pool.filter(function (x) { return !ya[x.id] && !mismoDia[x.id]; })[0] || pool[0];
       if (!p) return; ya[p.id] = 1;
       td.forEach(function (d, n) { slots[d][cm] = { id: p.id, lote: td.length < 2 ? 'sola' : n === 0 ? 'nevera1' : 'nevera2', con: td[1 - n] || null }; });
     });
@@ -11396,8 +11421,13 @@ function nutriPlatos_() {
     if (!r.ID || !r.NOMBRE || /^NO$/i.test(String(r.ACTIVO || ''))) return;
     var p = { id: String(r.ID), nombre: String(r.NOMBRE), comidas: String(r.COMIDAS || '').toLowerCase().split(/\s*[,;]\s*/).map(function (x) { return x.replace('media mañana', 'media').replace('post-entreno', 'post').replace('pre-entreno', 'pre').trim(); }),
       racion: String(r['RACIÓN'] || ''), P: nutNum_(r['P (g)'], 0), H: nutNum_(r['H (g)'], 0), G: nutNum_(r['G (g)'], 0), prep: nutNum_(r['PREP (min)'], 0), cuando: String(r['CUÁNDO'] || 'Siempre'),
-      pre: /^S/i.test(String(r['PRE-ENTRENO'] || '')), etiquetas: String(r.ETIQUETAS || ''), fuente: String(r.FUENTE || ''), mc: nutMc_(r['MONSIEUR CUISINE']), ing: String(r.INGREDIENTES || ''), activo: true };
+      pre: /^S/i.test(String(r['PRE-ENTRENO'] || '')), etiquetas: String(r.ETIQUETAS || ''), fuente: String(r.FUENTE || ''), mc: nutMc_(r['MONSIEUR CUISINE']), ing: String(r.INGREDIENTES || ''), ajuste: String(r['AJUSTE RTE'] || ''), activo: true };
     p.kcal = nutNum_(r.KCAL, 0) || (4 * p.P + 4 * p.H + 9 * p.G);
+    // v0.55.0 · azúcar añadido por ración (azúcar, miel, sirope) → «dulce» = solo antes/después de entrenar
+    var bs = String(p.racion).match(/receta de (\d+)/i), ps = String(p.racion).match(/^(\d+)\s/), az = 0;
+    nutIng_(p.ing).forEach(function (i) { if (/^(AZUCAR|MIEL|SIROPE)/.test(norm(i.n)) && (i.u === 'g' || i.u === 'ml')) az += i.q; });
+    p.azucar = nutR_(az * (ps ? +ps[1] : 1) / (bs ? +bs[1] : 4), 0.5);
+    p.dulce = (p.kcal > 0 && p.azucar * 100 / p.kcal >= 1.5) || /BATIDO DE FRUTAS|ZUMO/.test(norm(p.nombre));
     if (/DRIVE/.test(norm(p.fuente)) && !(p.P + p.H > 0)) recetas.push(p); else { platos.push(p); if (/DRIVE/.test(norm(p.fuente))) recetas.push(p); }
   });
   return { platos: platos, recetas: recetas };
@@ -11552,7 +11582,7 @@ function nutriMd_(d, cfgIn) {
   L.push('', '## 4. Comidas propuestas');
   d.comidas.filter(function (i) { return i.tipo === 'comida' || i.clave === 'batido'; }).forEach(function (i) {
     L.push('- **' + i.hora + ' · ' + i.nombre + '**' + (i.obj ? ' — objetivo P ' + i.obj.P + ' · H ' + i.obj.H + ' · G ' + i.obj.G + ' g (' + i.obj.kcal + ' kcal)' : '') +
-      (i.plato ? ': ' + i.plato.nombre + (i.plato.factor !== 1 ? ' ×' + f(i.plato.factor) : '') + ' (' + i.plato.racion + ')' + (i.plato.completa ? '; ' + i.plato.completa : '') + (i.plato.lote ? ' · ' + i.plato.lote.texto : '') + (i.plato.mc ? ' · Monsieur Cuisine: «' + i.plato.mc.nombre + '»' + (i.plato.mc.url ? ' ' + i.plato.mc.url : '') : '') : '') + (i.texto ? '. ' + i.texto : ''));
+      (i.plato ? ': ' + i.plato.nombre + (i.plato.factor !== 1 ? ' ×' + f(i.plato.factor) : '') + ' (' + i.plato.racion + ')' + (i.plato.completa ? '; ' + i.plato.completa : '') + (i.plato.lote ? ' · ' + i.plato.lote.texto : '') + (i.plato.ajuste ? ' · ' + i.plato.ajuste : '') + (i.plato.mc ? ' · Monsieur Cuisine: «' + i.plato.mc.nombre + '»' + (i.plato.mc.url ? ' ' + i.plato.mc.url : '') : '') : '') + (i.texto ? '. ' + i.texto : ''));
   });
   L.push('', '## 5. Pre / intra / post');
   d.comidas.filter(function (i) { return i.tipo === 'pre' || i.tipo === 'sesion' || (i.tipo === 'post' && i.clave !== 'batido'); }).forEach(function (i) { L.push('- ' + i.hora + ' · ' + i.nombre + ': ' + i.texto); });
@@ -11636,7 +11666,9 @@ function nutriPreparar_() {
   def('nut_altura_cm', '', 'Altura en cm (Mifflin-St Jeor)'); def('nut_edad', '', 'Edad en años (Mifflin-St Jeor)'); def('nut_sexo', 'H', 'H o M (Mifflin-St Jeor)');
   def('nut_grasa_pct', '', '% de grasa (si lo pones se usa Cunningham)'); def('nut_factor_actividad', 1.45, 'Factor de actividad diaria sin entrenar (REE × factor)');
   def('nut_ajuste_lj', 0, 'Recorte sobre el total de lunes a jueves (0,12 = 12 %)'); def('nut_ajuste_vd', 0, 'Recorte sobre el total de viernes a domingo (0,17 = 17 %)');
-  def('nut_proteina_g_kg', 2, 'Proteína g/kg (incluye siempre el batido)'); def('nut_grasa_g_kg', 0.9, 'Grasa g/kg (0,8–1,0; nunca < 0,6)');
+  def('nut_proteina_g_kg', 2, 'Proteína g/kg (incluye siempre el batido)'); def('nut_grasa_g_kg', 0.6, 'Suelo de grasa g/kg (v0.55: la grasa va a su mínimo saludable; nunca < 0,6)');
+  def('nut_grasa_min_pct', 20, 'Grasa mínima en % de las kcal (ACSM 2016: no bajar del 20 %)'); def('nut_proteina_deficit_g_kg', 2.4, 'Proteína g/kg en déficit, recomposición u operación (ISSN 2017: 2,3–3,1)');
+  def('nut_recorte_pct', 0, 'Recorte excepcional de kcal en %'); def('nut_recorte_desde', '', 'Inicio del recorte (AAAA-MM-DD)'); def('nut_recorte_hasta', '', 'Fin del recorte (AAAA-MM-DD)');
   def('nut_proteina', 'proteína vegetal (guisante o soja)', 'Proteína del batido'); def('nut_proteina_g_scoop', 25, 'Gramos de proteína por scoop'); def('nut_batido_scoops', 2, 'Scoops por batido');
   def('nut_creatina_g', 5, 'Creatina monohidrato al día (dosis fija)'); def('nut_suplementos', '', 'Suplementos habituales separados por comas (la app no inventa dosis)');
   def('nut_modo_viaje', 'FALSE', 'Modo viaje: quita batido y creatina'); def('nut_recomposicion', 'FALSE', 'Recomposición: −10 % solo en días suaves o de descanso');

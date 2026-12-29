@@ -92,7 +92,7 @@
     return '<section class="nutri-tl" aria-label="Comidas del día">' + d.comidas.map(function (i) {
       var k = d.iso + '|' + i.clave, v = st.voto[k], pl = i.plato;
       var cuerpo = (i.obj ? macros(i.obj) : '') +
-        (pl ? '<div class="nutri-plato"><b>' + esc(pl.nombre) + (pl.factor !== 1 ? ' <span class="kg">×' + coma(pl.factor) + '</span>' : '') + '</b><span>' + esc(pl.racion) + '</span>' + (pl.completa ? '<span class="nutri-mas">' + esc(pl.completa) + '</span>' : '') + mcHtml(pl.mc) + loteHtml(pl.lote) + '</div>' : '') +
+        (pl ? '<div class="nutri-plato"><b>' + esc(pl.nombre) + (pl.factor !== 1 ? ' <span class="kg">×' + coma(pl.factor) + '</span>' : '') + '</b><span>' + esc(pl.racion) + '</span>' + (pl.completa ? '<span class="nutri-mas">' + esc(pl.completa) + '</span>' : '') + mcHtml(pl.mc) + loteHtml(pl.lote) + (pl.ajuste ? '<span class="nutri-lote nutri-lote-ajuste">🔧 ' + esc(pl.ajuste) + '</span>' : '') + (pl.dulce ? '<span class="nutri-mas">🍯 Lleva azúcar (' + coma(pl.azucar) + ' g): va aquí porque es antes o después de entrenar</span>' : '') + '</div>' : '') +
         (i.receta ? '<div class="hint">📖 De tus recetas: ' + esc(i.receta.nombre) + mcHtml(i.receta.mc) + '</div>' : '') +
         (i.alternativa ? '<div class="hint">o bien: ' + esc(i.alternativa.nombre) + '</div>' : '') + (i.texto ? '<p>' + esc(i.texto) + '</p>' : '');
       var fb = i.tipo === 'comida' && pl ? '<div class="nutri-fb"><button type="button" data-n-voto="up" data-n-k="' + esc(i.clave) + '" aria-pressed="' + (v === 'up') + '" aria-label="Me gusta">👍</button>' +
