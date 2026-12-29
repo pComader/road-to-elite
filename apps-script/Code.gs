@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.55.0',
+  VERSION: '0.56.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -234,7 +234,7 @@ function accion_(a, body, user) {
       case 'inicio_pintar': return json_({ ok: true, inicio: pintarInicio_(body.lunes, { forzar: true }) });   // v0.35 · Claude lo llama al programar la semana
       case 'inicio_feedback': var ifb = inicioFeedbackSemana_(body.lunes || hoyIso_()); try { inicioPintarFeedback_(lunesDe_(body.lunes || hoyIso_()), ifb); } catch (eF) {} return json_({ ok: true, feedback: ifb });
       case 'pedir_claude': pedirClaude_(body); return json_({ ok: true, semana: semanaCompleta_(body.ver || body.lunes) });
-      case 'nutri': case 'nutri_aprobar': case 'nutri_peso': case 'nutri_feedback': case 'nutri_marcar': case 'nutri_config': case 'nutri_compra': return json_(nutriApi_(a, body));   // v0.35 · asistente nutricional (18_nutricion.gs)
+      case 'nutri': case 'nutri_aprobar': case 'nutri_peso': case 'nutri_feedback': case 'nutri_marcar': case 'nutri_config': case 'nutri_compra': case 'nutri_cambio': case 'nutri_receta': case 'nutri_semana': return json_(nutriApi_(a, body));   // v0.35 · asistente nutricional (18_nutricion.gs)
     }
     return json_({ ok: false, error: 'accion_desconocida' });
   }
@@ -10972,17 +10972,19 @@ function decorarCompetis_(lista) {
  *   (la semana, el registro, la configuración o el peso) o al «Aprobar día» (nutriRecalcDia_).
  * CONTRATO con INICIO (módulo 20): nutriRecalcDia_(iso) → {iso, kcal, P, H, G, tipo, chip} · nutriSemana_(lunes) → 7 resúmenes.
  */
-var NUTRI_VER_ = 'n4';   // v0.53.0 · menú semanal con lotes
-HOJAS.NUTRI_DIA = 'APP · NUTRI DÍA'; HOJAS.NUTRI_PESO = 'APP · NUTRI PESO'; HOJAS.PLATOS = 'APP · PLATOS'; HOJAS.NUTRI_FB = 'APP · NUTRI FEEDBACK';
+var NUTRI_VER_ = 'n5';   // v0.53.0 · menú semanal con lotes
+HOJAS.NUTRI_DIA = 'APP · NUTRI DÍA'; HOJAS.NUTRI_PESO = 'APP · NUTRI PESO'; HOJAS.PLATOS = 'APP · PLATOS'; HOJAS.NUTRI_FB = 'APP · NUTRI FEEDBACK'; HOJAS.NUTRI_CAMBIOS = 'APP · NUTRI CAMBIOS';
 var NUTRI_ESQ_ = {};
 NUTRI_ESQ_[HOJAS.NUTRI_DIA] = { cab: ['FECHA', 'TIPO', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'AGUA (vasos)', 'CAFÉS', 'CAFÉ ÚLTIMA', 'AVISOS', 'HUELLA', 'RESUMEN (JSON)', 'VERSIÓN', 'ACTUALIZADO'],
   anchos: [95, 120, 70, 60, 60, 60, 80, 60, 80, 360, 90, 300, 60, 120], fechas: ['FECHA'], color: '#2e7d32' };
 NUTRI_ESQ_[HOJAS.NUTRI_PESO] = { cab: ['FECHA', 'HORA', 'TIPO', 'PESO (kg)', 'ANTES (kg)', 'DESPUÉS (kg)', 'BEBIDO (L)', 'MIN', 'SUDOR (L/h)', 'CICLO', 'MEDIA CICLO', 'AJUSTE (kcal)', 'DESDE', 'NOTAS', 'REGISTRADO'],
   anchos: [95, 60, 110, 80, 80, 80, 80, 55, 80, 60, 90, 90, 95, 320, 120], fechas: ['FECHA', 'DESDE'], color: '#2e7d32',
   listas: { TIPO: ['Ayunas', 'Test de sudor', 'Ajuste'] }, colores: [['TIPO', 'Ajuste', '#e0f5e6']] };
-NUTRI_ESQ_[HOJAS.PLATOS] = { cab: ['ID', 'NOMBRE', 'COMIDAS', 'TIPO', 'RACIÓN', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'PREP (min)', 'CUÁNDO', 'PRE-ENTRENO', 'ETIQUETAS', 'NOTAS', 'FUENTE', 'ACTIVO', 'ACTUALIZADO', 'MONSIEUR CUISINE', 'INGREDIENTES', 'AJUSTE RTE', 'MACROS OFICIALES'],
-  anchos: [70, 260, 200, 80, 300, 60, 55, 55, 55, 70, 100, 90, 160, 320, 140, 60, 120, 260, 360, 320, 120], color: '#2e7d32', negrita: 'NOMBRE',
+NUTRI_ESQ_[HOJAS.PLATOS] = { cab: ['ID', 'NOMBRE', 'COMIDAS', 'TIPO', 'RACIÓN', 'KCAL', 'P (g)', 'H (g)', 'G (g)', 'PREP (min)', 'CUÁNDO', 'PRE-ENTRENO', 'ETIQUETAS', 'NOTAS', 'FUENTE', 'ACTIVO', 'ACTUALIZADO', 'MONSIEUR CUISINE', 'INGREDIENTES', 'AJUSTE RTE', 'MACROS OFICIALES', 'PASOS', 'UTENSILIOS', 'CONSERVA'],
+  anchos: [70, 260, 200, 80, 300, 60, 55, 55, 55, 70, 100, 90, 160, 320, 140, 60, 120, 260, 360, 320, 120, 420, 200, 260], color: '#2e7d32', negrita: 'NOMBRE',
   listas: { TIPO: ['Salado', 'Dulce', 'Postre', 'Bebida'], 'CUÁNDO': ['Siempre', 'Entre semana', 'Solo finde'], 'PRE-ENTRENO': ['Sí', 'No'], ACTIVO: ['Sí', 'No'] } };
+// v0.56.0 · lo que Pablo cambia o hace de verdad: cambio de plato, comida fuera, picoteo, lote cocinado / no cocinado
+NUTRI_ESQ_[HOJAS.NUTRI_CAMBIOS] = { cab: ['FECHA', 'COMIDA', 'TIPO', 'PLATO_ID', 'PLATO', 'KCAL', 'NOTA', 'REGISTRADO'], anchos: [95, 110, 110, 90, 240, 70, 320, 120], fechas: ['FECHA'], color: '#6a1b9a' };
 NUTRI_ESQ_[HOJAS.NUTRI_FB] = { cab: ['FECHA', 'COMIDA', 'PLATO_ID', 'PLATO', 'VOTO', 'NOTA', 'REGISTRADO'], anchos: [95, 110, 80, 240, 60, 320, 120], fechas: ['FECHA'], color: '#2e7d32',
   listas: { VOTO: ['👍', '👎'] } };
 Object.keys(NUTRI_ESQ_).forEach(function (k) { ESQUEMA[k] = NUTRI_ESQ_[k]; });
@@ -11184,7 +11186,7 @@ function nutriCalcular_(inp) {
   var cafeHasta = cfg.dormir - 6 * 60, caf = { mgCafe: cfg.cafeMg, max: cfg.cafeMax, hasta: nutHora_(cafeHasta), habito: cfg.cafeHabito,
     pre: ej.sesiones.filter(function (s) { return s.tipo === 'z68' || s.tipo === 'competi' || s.tipo === 'calidad'; }).map(function (s) { var ok = s.ini - 50 <= cafeHasta; return { turno: s.turno, mg: ok ? nutR_(3 * kg, 10) : nutR_(1.5 * kg, 10), hora: nutHora_(s.ini - 50), texto: ok ? 'Opcional: 3 mg/kg (≈' + nutR_(3 * kg, 10) + ' mg) 45–60′ antes; cuenta dentro de tu tope diario.' : 'Faltan menos de 6 h para dormir: como mucho 1,5 mg/kg (≈' + nutR_(1.5 * kg, 10) + ' mg) o nada.' }; }) };
   // comidas
-  var tl = nutriComidas_({ iso: iso, finde: finde, cfg: cfg, kg: kg, tipo: tipo, P: P, H: H, G: G, batido: batido, ses: ej.sesiones, manana: m, platos: inp.platos || [], fb: inp.fb || {}, recetas: inp.recetas || [], creatina: viaje ? 0 : cfg.creatina });
+  var tl = nutriComidas_({ iso: iso, finde: finde, cfg: cfg, kg: kg, tipo: tipo, P: P, H: H, G: G, batido: batido, ses: ej.sesiones, manana: m, platos: inp.platos || [], fb: inp.fb || {}, recetas: inp.recetas || [], creatina: viaje ? 0 : cfg.creatina, cambios: inp.cambios || [] });
   var tomas = tl.items.filter(function (i) { return (i.obj && i.obj.P >= 20) || i.clave === 'batido'; }).length;
   porque.push('Proteína en ' + tomas + ' tomas de ≥20 g (objetivo 4–5 tomas de 0,3–0,4 g/kg ≈ ' + nutR_(0.3 * kg) + '–' + nutR_(0.4 * kg) + ' g)');
   var chip = NUTRI_TIPO_NOM_[tipo] + (carga.z68 ? ' · Z6–Z8' : '') + (carga.calidad ? ' · calidad' : '') + (carga.test ? ' · test' : '') + (post07 ? ' · D' + op.dn : '');
@@ -11193,7 +11195,7 @@ function nutriCalcular_(inp) {
     energia: { ree: nutR_(ree), base: nutR_(base), ejercicio: ej.kcal, bruto: nutR_(bruto), ajustePct: nutR_(aj * 100, 0.1), ajustado: nutR_(ajustado), ajustePeso: ajPeso, recomp: recomp, ea: nutR_(ea, 0.1), magra: nutR_(magra, 0.1) },
     peso: { kg: nutR_(kg, 0.1), fuente: inp.pesoFuente || 'APP · CONFIG', estado: inp.pesoEstado || null },
     bloques: ej.bloques, sesiones: ej.sesiones.map(function (s) { return { turno: s.turno, ini: nutHora_(s.ini), fin: nutHora_(s.fin), min: s.min, tipo: s.tipo, nombreTipo: s.nombreTipo, kcal: s.kcal, electrolitos: s.electrolitos, intraMl: s.intraMl, postMl: s.postMl, titulos: s.titulos }; }),
-    comidas: tl.items, batido: batido, suplementos: sup, hidratacion: hid, cafeina: caf, avisos: avisos, porque: porque,
+    comidas: tl.items, verdura: tl.verdura, batido: batido, suplementos: sup, hidratacion: hid, cafeina: caf, avisos: avisos, porque: porque,
     modos: { viaje: viaje, recomp: cfg.recomp, recorte: recorte ? cfg.recPct : 0, op: op && op.activo ? { dn: op.dn, fase: op.fase, post07: post07 } : null },
     manana: { tipo: m.tipo, duro: !!duroManana }, fuentes: NUTRI_FUENTES_ };
 }
@@ -11210,17 +11212,27 @@ function nutriComidas_(c) {
   horas.merienda = pm ? pm.ini - 75 : 17 * 60 + 30;
   horas.cena = pm ? Math.min(Math.max(pm.fin + 75, 20 * 60 + 30), cfg.dormir - 90) : 21 * 60; if (pm && horas.cena < pm.fin + 30) horas.cena = pm.fin + 30;
   var nombres = { desayuno: am ? 'Desayuno · post-entreno AM' : 'Desayuno', media: 'Media mañana', comida: pm ? 'Comida (3–4 h antes del PM)' : 'Comida', merienda: pm ? 'Merienda · pre-entreno PM' : 'Merienda', cena: pm ? 'Cena · post-entreno' : 'Cena' };
+  // v0.56.0 · «comí fuera» y «picoteo»: lo que sobra se descuenta de las comidas siguientes (la proteína se mantiene)
+  var camb = c.cambios || [], deuda = 0, idxDe = {}; NUTRI_COMIDAS_.forEach(function (k, i) { idxDe[k[0]] = i; });
   NUTRI_COMIDAS_.forEach(function (k, i) {
     var o = { P: nutR_(resto.P * R.P[i]), H: nutR_(resto.H * R.H[i]), G: nutR_(resto.G * R.G[i]) }; o.kcal = 4 * o.P + 4 * o.H + 9 * o.G;
+    if (deuda > 0) { var quedan = NUTRI_COMIDAS_.slice(i).reduce(function (a, kk, j) { return a + resto.H * R.H[i + j] * 4 + resto.G * R.G[i + j] * 9; }, 0) || 1, fq = Math.max(0.5, 1 - deuda / quedan);
+      var antes = o.kcal; o.H = nutR_(o.H * fq); o.G = nutR_(Math.max(o.G * fq, 3)); o.kcal = 4 * o.P + 4 * o.H + 9 * o.G; deuda = Math.max(0, deuda - (antes - o.kcal)); o.recorte = true; }
     var slot = k[0] === 'merienda' && pm ? 'pre' : k[0];
-    var pl = nutriElegirPlato_(c, slot, k[0], o, usados), txt = '';
+    var fuera = camb.filter(function (x) { return x.comida === k[0] && x.tipo === 'fuera'; }).pop();
+    var pl = fuera ? { plato: nutFueraPlato_(fuera), alternativa: null, receta: null } : nutriElegirPlato_(c, slot, k[0], o, usados), txt = '';
+    if (fuera) deuda += Math.max(0, pl.plato.kcal - o.kcal);
+    camb.filter(function (x) { return x.comida === k[0] && x.tipo === 'picoteo'; }).forEach(function (x) { deuda += x.kcal || 300; });
     if (k[0] === 'merienda' && pm) txt = '60–90′ antes: ≈1 g/kg de hidratos (≈' + nutR_(kg) + ' g) + ≈20 g de proteína, poca grasa y fibra. Un postre proteico con café también vale.';
     if (k[0] === 'comida' && pm) txt = 'Comida principal 3–4 h antes: 1–1,5 g/kg de hidratos (' + nutR_(kg) + '–' + nutR_(1.5 * kg) + ' g).';
     if (k[0] === 'desayuno' && am) txt = 'Desayuno completo justo después de la sesión de la mañana.';
     if (k[0] === 'cena' && (c.tipo === 'duro' || c.tipo === 'doble')) txt = 'Día duro: 30–40 g de esta proteína pueden ir antes de dormir (yogur griego o queso batido).';
     if (k[0] === 'cena' && (c.manana.tipo === 'duro' || c.manana.tipo === 'doble' || c.manana.calidad || c.manana.z68)) txt += (txt ? ' ' : '') + 'Mañana hay carga alta: no recortes los hidratos de la cena.';
     if (k[0] === 'comida' && c.creatina) txt += (txt ? ' ' : '') + 'Creatina ' + c.creatina + ' g con esta comida (todos los días).';
-    items.push({ clave: k[0], tipo: 'comida', hora: nutHora_(horas[k[0]]), min: horas[k[0]], nombre: nombres[k[0]], obj: o, plato: pl.plato, alternativa: pl.alternativa, receta: pl.receta, texto: txt.trim() });
+    if (fuera) txt = 'Comida fuera: prioriza proteína a la plancha o al horno + hidrato (arroz, patata, pan) y verdura; evita fritos, salsas y postre. Agua, no alcohol.';
+    if (o.recorte) txt += (txt ? ' ' : '') + 'Más ligera porque antes comiste fuera o picaste: misma proteína, menos hidratos y grasa.';
+    var pics = camb.filter(function (x) { return x.comida === k[0] && x.tipo === 'picoteo'; });
+    items.push({ clave: k[0], tipo: 'comida', hora: nutHora_(horas[k[0]]), min: horas[k[0]], nombre: nombres[k[0]], obj: o, plato: pl.plato, alternativa: pl.alternativa, opciones: pl.opciones || [], receta: pl.receta, fuera: !!fuera, picoteo: pics.reduce(function (a, x) { return a + (x.kcal || 300); }, 0), texto: txt.trim() });
   });
   var sesItems = function (s) {
     var h = s.min / 60, t = s.tipo, pre, intra, post;
@@ -11250,7 +11262,10 @@ function nutriComidas_(c) {
     items.push({ clave: 'batido', tipo: 'post', hora: nutHora_(hb), min: hb, nombre: tras ? 'Batido · post-entreno ' + tras.turno : 'Batido (una de las tomas)', obj: { P: c.batido.P, H: c.batido.H, G: c.batido.G, kcal: c.batido.kcal }, texto: c.batido.texto + ', con agua o bebida vegetal. Cuenta en la proteína del día.' });
   }
   items.sort(function (x, y) { return x.min - y.min || (x.tipo === 'comida' ? -1 : 1); });
-  return { patron: patron, items: items };
+  // v0.56.0 · fruta y verdura del día (de los ingredientes de cada receta × la ración)
+  var veg = 0; items.forEach(function (it) { if (it.plato && it.plato.vegG) veg += it.plato.vegG; });
+  var verdura = { g: nutR_(veg, 10), objetivo: 600, minimo: 400, texto: veg >= 600 ? 'Bien cubierta.' : veg >= 400 ? 'Llegas al mínimo (400 g): suma una pieza de fruta o un plato de ensalada.' : 'Te falta: añade 1–2 piezas de fruta y verdura en la comida y la cena (ensalada o verdura al vapor en la MC).' };
+  return { patron: patron, items: items, verdura: verdura };
 }
 /** Plato para una comida: le gusta (👍/👎 de APP · NUTRI FEEDBACK), encaja en su reparto de macros, rota cada día y no repite. */
 function nutriElegirPlato_(c, slot, comida, obj, usados) {
@@ -11272,6 +11287,8 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
   cand.sort(function (a, b) { return puntos(b) - puntos(a); });
   // v0.53.0 · Pablo 29/12: el menú semanal manda (sin repetir en la semana, cocinar para 2 días, congelador)
   var asig = c.plan && c.plan[comida], asP = asig ? c.platos.filter(function (p) { return p.id === asig.id && p.activo; })[0] : null;
+  var cambio = (c.cambios || []).filter(function (x) { return x.comida === comida && x.tipo === 'cambio'; }).pop(), cmP = cambio ? c.platos.filter(function (p) { return p.id === cambio.id; })[0] : null;
+  if (cmP) { asP = cmP; asig = { id: cmP.id, lote: 'cambio' }; }
   if (asP) cand = [asP].concat(cand.filter(function (p) { return p.id !== asP.id && !(c.planIds && c.planIds[p.id]); }));
   var el = cand[0] || null, out = { plato: null, alternativa: null, receta: null };
   var escala = function (p) {
@@ -11279,11 +11296,12 @@ function nutriElegirPlato_(c, slot, comida, obj, usados) {
     var f = p.kcal > 0 && obj.kcal > 0 ? obj.kcal / p.kcal : (p.H > 8 ? obj.H / p.H : obj.P / Math.max(1, p.P));
     f = Math.max(0.5, Math.min(3, Math.round(f * 4) / 4));
     while (f > 0.5 && ((p.H > 8 && p.H * f > obj.H * 1.3 + 10) || (p.G * f > Math.max(obj.G * 2, obj.G + 8)))) f -= 0.25;
-    var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente, mc: p.mc || null, ajuste: p.ajuste || '', azucar: nutR_((p.azucar || 0) * f, 0.5), dulce: !!p.dulce };
+    var r = { id: p.id, nombre: p.nombre, racion: p.racion, factor: f, P: nutR_(p.P * f), H: nutR_(p.H * f), G: nutR_(p.G * f), kcal: nutR_(p.kcal * f, 5), prep: p.prep, fuente: p.fuente, mc: p.mc || null, ajuste: p.ajuste || '', azucar: nutR_((p.azucar || 0) * f, 0.5), dulce: !!p.dulce, vegG: nutR_((p.vegG || 0) * f, 5), recetaInfo: !!(p.pasos) };
     var falta = obj.P - r.P; if (falta >= 10) r.completa = '+' + nutR_(falta) + ' g de proteína (claras, pavo, yogur proteico o queso batido)';
     return r;
   };
-  if (el) { usados[el.id] = 1; out.plato = escala(el); if (asP) out.plato.lote = nutLoteTexto_(asig, asP, out.plato.factor, c); }
+  if (el) { usados[el.id] = 1; out.plato = escala(el); if (asP) out.plato.lote = nutLoteTexto_(asig, asP, out.plato.factor, c); if (cmP) out.plato.cambiado = true; }
+  out.opciones = cand.filter(function (p) { return !el || p.id !== el.id; }).slice(0, 6).map(function (p) { var e = escala(p); return { id: e.id, nombre: e.nombre, factor: e.factor, kcal: e.kcal, P: e.P, H: e.H, G: e.G, dulce: e.dulce }; });
   if (cand[1]) out.alternativa = { id: cand[1].id, nombre: cand[1].nombre, mc: cand[1].mc || null };
   var rec = (c.recetas || []).filter(function (r) { return r.comidas.indexOf(slot) >= 0 || (slot === 'pre' && r.comidas.indexOf('merienda') >= 0); });
   if (rec.length && !asP) { var rr = rec[parseInt(nutHash_(c.iso + comida), 36) % rec.length]; out.receta = { id: rr.id, nombre: rr.nombre, fuente: rr.fuente, mc: rr.mc || null }; }
@@ -11317,7 +11335,7 @@ function nutOrdenPlan_(pool, sem, clave, fb) {
 function nutriPlanSemana_(lunes, platos, fb, cfg) {
   var ini = celdaIso_(cfg && cfg.loteInicio) || NUTRI_LOTE_INICIO_; fb = fb || {};
   if (!lunes || sumarDias(lunes, 6) < ini) return null;
-  var key = lunes + '|' + ini + '|' + nutHash_(platos.map(function (p) { return p.id + ':' + p.comidas.join(',') + ':' + p.activo; }).join('|') + JSON.stringify(fb));
+  var no = nutLotesNo_(), key = lunes + '|' + ini + '|' + nutHash_(platos.map(function (p) { return p.id + ':' + p.comidas.join(',') + ':' + p.activo; }).join('|') + JSON.stringify(fb) + Object.keys(no).join(','));
   if (NUTRI_PLAN_MEMO_[key]) return NUTRI_PLAN_MEMO_[key];
   var prev = lunes > lunesDe_(ini) ? nutriPlanSemana_(sumarDias(lunes, -7), platos, fb, cfg) : null;
   var act = platos.filter(function (p) { return p.activo && p.P + p.H > 0 && (fb[p.id] || 0) > -6; }), byId = {};
@@ -11334,7 +11352,7 @@ function nutriPlanSemana_(lunes, platos, fb, cfg) {
   var frescos = [], nuevos = [];
   dias.forEach(function (d) { ['comida', 'cena'].forEach(function (cm) {
     if (slots[d][cm]) return; var p = cand.shift() || resto.shift(); if (!p) return;
-    usados[p.id] = 1; frescos.push(p.id); slots[d][cm] = { id: p.id, lote: 'cocinar' }; nuevos.push({ id: p.id, cocinado: d });
+    usados[p.id] = 1; frescos.push(p.id); slots[d][cm] = { id: p.id, lote: 'cocinar' }; if (!no[d + '|' + p.id]) nuevos.push({ id: p.id, cocinado: d });   // v0.56.0 · si no lo cocinó, no hay tupper
   }); });
   // 3 · desayuno, media y merienda: una tanda sirve para 2 días seguidos (nevera)
   var tandas = []; for (var t = 0; t < dias.length; t += 2) tandas.push(dias.slice(t, t + 2));
@@ -11356,6 +11374,7 @@ function nutriPlanSemana_(lunes, platos, fb, cfg) {
 function nutLoteTexto_(a, p, f, c) {
   var base = nutRecetaBase_(p), por = nutPorRacion_(p), rac = function (x) { return String(nutR_(x * por, 0.25)).replace('.', ','); };
   var kDe = function (x) { return Math.max(0.5, Math.ceil(x * por / base * 4) / 4); }, mult = function (x) { var k = kDe(x); return k === 1 ? 'la receta entera' : 'la receta ×' + String(k).replace('.', ','); };
+  if (a.lote === 'cambio') return { tipo: 'nevera', k: kDe(2 * f), texto: 'Cambiado por ti. Haz ' + mult(2 * f) + ' y guarda la otra mitad en la nevera (2 días) o congélala.' };
   if (a.lote === 'cocinar') {
     var para = null; try { [7, 14, 21].forEach(function (n) { if (para) return; var sig = nutriPlanSemana_(sumarDias(lunesDe_(c.iso), n), c.platos, c.fb, c.cfg); if (sig) sig.dias.forEach(function (d) { var s = sig.slots[d].cena; if (s && s.lote === 'congelador' && s.id === p.id && s.cocinado === c.iso) para = d; }); }); } catch (e) {}
     return { tipo: 'cocinar', k: kDe(2 * f), texto: 'Cocina para 2 días: ' + mult(2 * f) + ' (' + rac(2 * f) + ' raciones). Hoy comes ×' + String(f).replace('.', ',') + ' y congelas 1 tupper igual → ' + (para ? 'cena del ' + nutFechaCorta_(para) : 'una cena de las próximas semanas') + '. Etiqueta el tupper con nombre y fecha.' };
@@ -11393,13 +11412,14 @@ function nutriCompra_(lunes) {
     });
   }
   var redondea = function (q, u) { if (u === 'g' || u === 'ml') return q >= 1000 ? { q: nutR_(q / 1000, 0.1), u: u === 'g' ? 'kg' : 'L' } : { q: Math.ceil(q / 10) * 10, u: u }; return { q: u === 'ud' || u === 'diente' || u === 'manojo' || u === 'ramita' || u === 'bola' || u === 'lata' ? Math.ceil(q) : nutR_(q, 0.25), u: u }; };
-  var items = Object.keys(tot).map(function (id) { var t = tot[id], r = redondea(t.q, t.u); return { nombre: t.n, cantidad: r.q, unidad: r.u, recetas: Object.keys(t.recetas) }; })
-    .sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
+  var orden = NUTRI_SECCIONES_.map(function (x) { return x[0]; });
+  var items = Object.keys(tot).map(function (id) { var t = tot[id], r = redondea(t.q, t.u); return { nombre: t.n, cantidad: r.q, unidad: r.u, recetas: Object.keys(t.recetas), seccion: nutSeccion_(t.n) }; })
+    .sort(function (a, b) { return orden.indexOf(a.seccion) - orden.indexOf(b.seccion) || a.nombre.localeCompare(b.nombre, 'es'); });
   return { lunes: lunes, domingo: sumarDias(lunes, 6), items: items, despensa: Object.keys(desp).sort(function (a, b) { return a.localeCompare(b, 'es'); }), recetas: recetas, sinIngredientes: Object.keys(sinIng) };
 }
 function nutriCompraMd_(c) {
   var f = function (x) { return String(x).replace('.', ','); }, L = ['# Lista de la compra · semana ' + isoAFecha(c.lunes) + ' – ' + isoAFecha(c.domingo), '', '> Road To Elite: suma de lo que toca cocinar esta semana (cada receta × lo que indica la app). Lo que sale del congelador o de la nevera no se compra.', '', '## Comprar', ''];
-  c.items.forEach(function (i) { L.push('- [ ] **' + i.nombre + '** — ' + f(i.cantidad) + ' ' + i.unidad + '  _(' + i.recetas.join(', ') + ')_'); });
+  var sec = ''; c.items.forEach(function (i) { if (i.seccion !== sec) { sec = i.seccion; L.push('', '### ' + sec, ''); } L.push('- [ ] **' + i.nombre + '** — ' + f(i.cantidad) + ' ' + i.unidad + '  _(' + i.recetas.join(', ') + ')_'); });
   L.push('', '## Despensa (revisa que tienes)', ''); c.despensa.forEach(function (x) { L.push('- [ ] ' + x); });
   L.push('', '## Qué se cocina', ''); c.recetas.forEach(function (r) { L.push('- ' + r.dia + ' ' + isoAFecha(r.iso).slice(0, 5) + ' · ' + r.comida + ': ' + r.nombre + ' (receta ×' + f(r.k) + ')' + (r.mc && r.mc.url ? ' · ' + r.mc.url : '')); });
   if (c.sinIngredientes.length) L.push('', '> Sin ingredientes cargados (no suman): ' + c.sinIngredientes.join(', '));
@@ -11410,6 +11430,64 @@ function nutriCompraGuardar_(c) {
   var car = nutriCarpeta_(); if (!car) return 'sin carpeta APP/Nutrición';
   var sem = nutriSub_(nutriSub_(car, 'Libro de cocina', true), 'Semanas', true), nom = c.lunes + ' Compra.md';
   nutriArchivo_(sem, nom, nutriCompraMd_(c)); return 'Libro de cocina/Semanas/' + nom;
+}
+
+// ---------- 3d · v0.56.0 · cambios de Pablo, receta en la app, semana, congelador y secciones del súper ----------
+var NUTRI_SECCIONES_ = [
+  ['Fruta y verdura', /^(MANZANA|PLATANO|PERA|NARANJA|POMELO|LIMA|LIMON|MELON|MELOCOTON|FRAMBUESA|FRUTOS ROJOS|BAYAS|FRESA|UVA|KIWI|CALABAZA|CALABACIN|BERENJENA|PIMIENTO|CEBOLL|CHALOT|AJO\b|DIENTE|ZANAHORIA|PUERRO|APIO|TOMATE(S)?( CHERRY)?$|TOMATES CHERRY|TOMATES$|BROCOLI|COLIFLOR|COLINABO|ESPINACA|LECHUGA|PEPINO|CHAMPI|ESPARRAGO|JUDIAS|BONIATO|PATATA|REMOLACHA|PEREJIL|ALBAHACA|CILANTRO|MENTA|ENELDO|CEBOLLINO|HIERBAS|JENGIBRE$|GUISANTES$)/],
+  ['Carne y pescado', /(POLLO|PAVO|TERNERA|CARNE|MERLUZA|SALMON|ATUN|ANCHOA|JAMON|CHORIZO|TAQUITOS|FILETES)/],
+  ['Lácteos y huevos', /(LECHE(?! DE COCO)|YOGUR|QUESO|QUARK|MOZZARELLA|PARMESANO|GOUDA|FETA|NATA|MANTEQUILLA|SUERO|HUEVO|SKYR)/],
+  ['Cereales, pasta y legumbres', /(ARROZ|PASTA|ESPAGUETI|MACARRON|PENNE|FIDEO|CUSCUS|QUINOA|AVENA|HARINA|LENTEJA|GARBANZO|ALUBIA|SOJA TEXT|AMARANTO|PAN\b|LINAZA)/],
+  ['Conservas y salsas', /(TOMATE TROCEADO|TOMATE TRITURADO|LATA|MAIZ|AJVAR|LECHE DE COCO|ALCAPARRA|MOSTAZA|METAXA|LECHE EVAPORADA)/],
+  ['Congelados', /(CONGELAD)/],
+  ['Frutos secos y otros', /.*/]
+];
+function nutSeccion_(n) { var k = norm(n); if (/CONGELAD/.test(k)) return 'Congelados'; for (var i = 0; i < NUTRI_SECCIONES_.length; i++) if (NUTRI_SECCIONES_[i][1].test(k)) return NUTRI_SECCIONES_[i][0]; return 'Frutos secos y otros'; }
+var NUTRI_UD_G_ = { TOMATES: 120, TOMATE: 120, CEBOLLA: 120, 'PIMIENTO ROJO': 180, 'PIMIENTO VERDE': 150, CALABACIN: 250, BERENJENA: 300, BROCOLI: 400, ZANAHORIAS: 80, ZANAHORIA: 80, BONIATO: 300, LIMON: 100, LIMA: 70, ESPARRAGOS: 20, 'JUDIAS PLANAS': 15 };
+function nutGramos_(i) { if (i.u === 'g' || i.u === 'ml') return i.q; if (i.u === 'ud') { var k = norm(i.n); for (var x in NUTRI_UD_G_) if (k.indexOf(x) === 0) return i.q * NUTRI_UD_G_[x]; } return 0; }
+var NUTRI_FUERA_ = { ligera: { kcal: 700, P: 40, H: 70, G: 28 }, normal: { kcal: 1000, P: 45, H: 100, G: 45 }, copiosa: { kcal: 1400, P: 55, H: 130, G: 70 } };
+function nutFueraPlato_(x) { var n = /COPIOS/.test(norm(x.nota)) ? 'copiosa' : /LIGER/.test(norm(x.nota)) ? 'ligera' : 'normal', e = NUTRI_FUERA_[n];
+  return { id: 'fuera', nombre: 'Comida fuera (' + n + ')', racion: 'estimación ≈' + (x.kcal || e.kcal) + ' kcal', factor: 1, kcal: x.kcal || e.kcal, P: e.P, H: e.H, G: e.G, mc: null, ajuste: '', vegG: 150 }; }
+function nutriCambios_() {
+  try { if (!nutHojaOk_(HOJAS.NUTRI_CAMBIOS)) return []; } catch (e) { return []; }
+  return listar_(HOJAS.NUTRI_CAMBIOS).map(function (r) { return { iso: celdaIso_(r.FECHA), comida: String(r.COMIDA || ''), tipo: String(r.TIPO || ''), id: String(r.PLATO_ID || ''), plato: String(r.PLATO || ''), kcal: nutNum_(r.KCAL, 0), nota: String(r.NOTA || '') }; })
+    .filter(function (x) { return x.iso && x.tipo; });
+}
+/** «iso|id» de los lotes que NO se cocinaron (la última marca manda). */
+function nutLotesNo_() { var o = {}; nutriCambios_().forEach(function (x) { var k = x.iso + '|' + x.id; if (x.tipo === 'no_cocinado') o[k] = 1; else if (x.tipo === 'cocinado') delete o[k]; }); return o; }
+function nutriGuardarCambio_(iso, b) {
+  var tipo = String(b.tipo || ''); if (['cambio', 'fuera', 'picoteo', 'cocinado', 'no_cocinado', 'deshacer'].indexOf(tipo) < 0) throw new Error('tipo_no_valido');
+  var com = String(b.comida || '').slice(0, 20);
+  if (tipo === 'deshacer') { var sh = hojaMia_(HOJAS.NUTRI_CAMBIOS); listar_(HOJAS.NUTRI_CAMBIOS).filter(function (r) { return celdaIso_(r.FECHA) === iso && String(r.COMIDA) === com && /^(cambio|fuera|picoteo)$/.test(r.TIPO); }).map(function (r) { return r._fila; }).sort(function (a, b2) { return b2 - a; }).forEach(function (f) { sh.deleteRow(f); }); MEMO = null; return; }
+  var kcal = tipo === 'fuera' ? (NUTRI_FUERA_[b.nivel] || NUTRI_FUERA_.normal).kcal : tipo === 'picoteo' ? (b.nivel === 'grande' ? 500 : 250) : '';
+  anadirFila_(HOJAS.NUTRI_CAMBIOS, { FECHA: isoAFecha(iso), COMIDA: com, TIPO: tipo, PLATO_ID: String(b.plato_id || '').slice(0, 40), PLATO: String(b.plato || '').slice(0, 160), KCAL: kcal, NOTA: String(b.nivel || b.nota || '').slice(0, 200), REGISTRADO: ahora_() });
+  MEMO = null;
+}
+/** Receta completa para la app: ingredientes (receta entera y la ración de hoy), pasos, utensilios y conservación. */
+function nutriReceta_(id, factor, k) {
+  var p = nutriPlatos_().platos.filter(function (x) { return x.id === id; })[0]; if (!p) throw new Error('receta_no_encontrada');
+  var bs = String(p.racion).match(/receta de (\d+)/i), ps = String(p.racion).match(/^(\d+)\s/), base = bs ? +bs[1] : 4, por = ps ? +ps[1] : 1;
+  var hoy = (+factor || 1) * por / base, lote = +k || 0;
+  return { id: p.id, nombre: p.nombre, racion: p.racion, kcal: p.kcal, P: p.P, H: p.H, G: p.G, mc: p.mc, ajuste: p.ajuste, base: base, factorHoy: +factor || 1, recetaHoy: nutR_(hoy, 0.05), recetaLote: lote,
+    ingredientes: nutIng_(p.ing).map(function (i) { return { q: i.q, u: i.u, n: i.n, seccion: nutSeccion_(i.n) }; }), pasos: p.pasos.split(/\n+/).filter(Boolean), utensilios: p.utensilios.split(/\s*[;\n]\s*/).filter(Boolean), conserva: p.conserva, prep: p.prep };
+}
+/** Semana para la app: menú de los 7 días + qué cocinar + congelador. */
+function nutriSemanaMenu_(iso) {
+  var lun = lunesDe_(iso), dias = [];
+  for (var k = 0; k < 7; k++) { var d = sumarDias(lun, k), r = null; try { r = nutriDia_(d, { guardar: false }); } catch (e) { r = null; }
+    if (!r) { dias.push({ iso: d, dia: diaDe_(d) }); continue; }
+    dias.push({ iso: d, dia: r.dia, chip: r.chip, tipo: r.tipo, kcal: r.kcal, verdura: r.verdura ? r.verdura.g : null, comidas: r.comidas.filter(function (c) { return c.tipo === 'comida' && c.plato; }).map(function (c) {
+      var p = c.plato; return { clave: c.clave, nombre: c.nombre, hora: c.hora, plato: p.nombre, id: p.id, factor: p.factor, kcal: p.kcal, lote: p.lote ? { tipo: p.lote.tipo, k: p.lote.k || 0, texto: p.lote.texto } : null, fuera: !!c.fuera, cambiado: !!p.cambiado, mc: p.mc && p.mc.url ? p.mc.url : '' }; }) }); }
+  var pl = nutriPlatos_().platos, byId = {}; pl.forEach(function (p) { byId[p.id] = p; });
+  var cong = []; try { var ps = nutriPlanSemana_(lun, pl, nutriFeedback_(), nutriCfg_()), no = nutLotesNo_();
+    if (ps) { ps.dias.forEach(function (d) { var s = ps.slots[d].cena; if (s && s.lote === 'congelador') cong.push({ sale: d, cocinado: s.cocinado, id: s.id, nombre: (byId[s.id] || {}).nombre || s.id, estado: 'sale esta semana' }); });
+      ps.stockFin.forEach(function (s) { cong.push({ sale: '', cocinado: s.cocinado, id: s.id, nombre: (byId[s.id] || {}).nombre || s.id, estado: s.cocinado >= lun ? 'entra esta semana' : 'queda en el congelador' }); }); } } catch (e) {}
+  return { lunes: lun, dias: dias, congelador: cong };
+}
+function nutriPesoHist_() {
+  try { if (!nutHojaOk_(HOJAS.NUTRI_PESO)) return []; } catch (e) { return []; }
+  return listar_(HOJAS.NUTRI_PESO).filter(function (r) { return r.TIPO === 'Ayunas' && nutNum_(r['PESO (kg)'], 0) > 30; }).map(function (r) { return { iso: celdaIso_(r.FECHA), kg: nutNum_(r['PESO (kg)'], 0) }; })
+    .filter(function (x) { return x.iso; }).sort(function (a, b) { return a.iso < b.iso ? -1 : 1; }).slice(-40);
 }
 
 // ---------- 4 · datos del Sheet ----------
@@ -11427,13 +11505,15 @@ function nutriPlatos_() {
     if (!r.ID || !r.NOMBRE || /^NO$/i.test(String(r.ACTIVO || ''))) return;
     var p = { id: String(r.ID), nombre: String(r.NOMBRE), comidas: String(r.COMIDAS || '').toLowerCase().split(/\s*[,;]\s*/).map(function (x) { return x.replace('media mañana', 'media').replace('post-entreno', 'post').replace('pre-entreno', 'pre').trim(); }),
       racion: String(r['RACIÓN'] || ''), P: nutNum_(r['P (g)'], 0), H: nutNum_(r['H (g)'], 0), G: nutNum_(r['G (g)'], 0), prep: nutNum_(r['PREP (min)'], 0), cuando: String(r['CUÁNDO'] || 'Siempre'),
-      pre: /^S/i.test(String(r['PRE-ENTRENO'] || '')), etiquetas: String(r.ETIQUETAS || ''), fuente: String(r.FUENTE || ''), mc: nutMc_(r['MONSIEUR CUISINE']), ing: String(r.INGREDIENTES || ''), ajuste: String(r['AJUSTE RTE'] || ''), activo: true };
+      pre: /^S/i.test(String(r['PRE-ENTRENO'] || '')), etiquetas: String(r.ETIQUETAS || ''), fuente: String(r.FUENTE || ''), mc: nutMc_(r['MONSIEUR CUISINE']), ing: String(r.INGREDIENTES || ''), ajuste: String(r['AJUSTE RTE'] || ''), pasos: String(r.PASOS || ''), utensilios: String(r.UTENSILIOS || ''), conserva: String(r.CONSERVA || ''), activo: true };
     p.kcal = nutNum_(r.KCAL, 0) || (4 * p.P + 4 * p.H + 9 * p.G);
     // v0.55.0 · azúcar añadido por ración (azúcar, miel, sirope) → «dulce» = solo antes/después de entrenar
     var bs = String(p.racion).match(/receta de (\d+)/i), ps = String(p.racion).match(/^(\d+)\s/), az = 0;
     nutIng_(p.ing).forEach(function (i) { if (/^(AZUCAR|MIEL|SIROPE)/.test(norm(i.n)) && (i.u === 'g' || i.u === 'ml')) az += i.q; });
     p.azucar = nutR_(az * (ps ? +ps[1] : 1) / (bs ? +bs[1] : 4), 0.5);
     p.dulce = (p.kcal > 0 && p.azucar * 100 / p.kcal >= 1.5) || /BATIDO DE FRUTAS|ZUMO/.test(norm(p.nombre));
+    var vg = 0; nutIng_(p.ing).forEach(function (i) { var g = nutGramos_(i); if (g && nutSeccion_(i.n) === 'Fruta y verdura' && !/^(PATATA|BONIATO|AJO|DIENTE|PEREJIL|ALBAHACA|CILANTRO|MENTA|ENELDO|CEBOLLINO|HIERBAS|JENGIBRE)/.test(norm(i.n))) vg += g; });   // la patata no cuenta como verdura (OMS)
+    p.vegG = vg * (ps ? +ps[1] : 1) / (bs ? +bs[1] : 4);
     if (/DRIVE/.test(norm(p.fuente)) && !(p.P + p.H > 0)) recetas.push(p); else { platos.push(p); if (/DRIVE/.test(norm(p.fuente))) recetas.push(p); }
   });
   return { platos: platos, recetas: recetas };
@@ -11481,12 +11561,13 @@ function nutriEntrada_(iso) {
   if (pe.sudorLh) cfg.sudorLh = pe.sudorLh;
   var filas = filasActivasDia_(iso);
   return { iso: iso, hoy: hoyIso_(), cfg: cfg, peso: pe.kg, pesoFuente: pe.fuente, pesoEstado: pe, ajustePeso: pe.ajusteKcal, filas: filas, registro: nutriRegistroDia_(iso),
-    manana: cargaDia_(filasActivasDia_(sumarDias(iso, 1))), op: nutriOp_(iso), platos: pl.platos, recetas: pl.recetas, fb: nutriFeedback_() };
+    manana: cargaDia_(filasActivasDia_(sumarDias(iso, 1))), op: nutriOp_(iso), platos: pl.platos, recetas: pl.recetas, fb: nutriFeedback_(),
+    cambios: nutriCambios_().filter(function (x) { return x.iso === iso && x.tipo !== 'cocinado' && x.tipo !== 'no_cocinado'; }), lotesNo: Object.keys(nutLotesNo_()).sort() };
 }
 function nutriHuella_(inp) {
   var f = inp.filas.map(function (r) { return [r.ID, r['TÍTULO'], r.BLOQUE, r['CÓDIGOS'], r.ORIGEN, r.MIN, r.TURNO, r.INTENSIDAD, r.ESTADO].join('~'); }).join('|');
   var c = JSON.stringify(inp.cfg), m = JSON.stringify([inp.manana.tipo, inp.manana.z68, inp.manana.calidad, inp.manana.test, inp.manana.larga]);
-  return NUTRI_VER_ + nutHash_([f, JSON.stringify(inp.registro), c, inp.peso, inp.ajustePeso, JSON.stringify(inp.op), m, JSON.stringify(inp.platos), JSON.stringify(inp.fb), inp.recetas.length, inp.pesoEstado.pedir].join('#'));
+  return NUTRI_VER_ + nutHash_([f, JSON.stringify(inp.registro), c, inp.peso, inp.ajustePeso, JSON.stringify(inp.op), m, JSON.stringify(inp.platos), JSON.stringify(inp.fb), inp.recetas.length, inp.pesoEstado.pedir, JSON.stringify(inp.cambios || []), (inp.lotesNo || []).join(',')].join('#'));
 }
 function nutriFila_(iso) { try { return nutHojaOk_(HOJAS.NUTRI_DIA) ? listar_(HOJAS.NUTRI_DIA).filter(function (r) { return celdaIso_(r.FECHA) === iso; })[0] || null : null; } catch (e) { return null; } }
 
@@ -11666,7 +11747,7 @@ function nutriIndexarRecetas_() {
 // ---------- 8 · instalación (configurar) ----------
 function nutriPreparar_() {
   var ss = miLibro_(); prepararEsquema_(ss, NUTRI_ESQ_);
-  try { var fb = ss.getSheetByName(HOJAS.NUTRI_FB); if (fb) fb.hideSheet(); } catch (e) {}
+  try { var fb = ss.getSheetByName(HOJAS.NUTRI_FB); if (fb) fb.hideSheet(); var cb = ss.getSheetByName(HOJAS.NUTRI_CAMBIOS); if (cb) cb.hideSheet(); } catch (e) {}
   var c = leerConfig_(), n = 0, def = function (k, v, nota) { if (c[k] === undefined) { ponerConfig_(k, v, nota); n++; } };
   // genéricos (los datos personales los pone Pablo en el Sheet: nut_altura_cm, nut_edad, nut_alergias, nut_cafeina, nut_alcohol, nut_suplementos…)
   def('nut_altura_cm', '', 'Altura en cm (Mifflin-St Jeor)'); def('nut_edad', '', 'Edad en años (Mifflin-St Jeor)'); def('nut_sexo', 'H', 'H o M (Mifflin-St Jeor)');
@@ -11700,7 +11781,7 @@ function nutriApi_(a, b) {
   var paquete = function (extra) { MEMO = null; var d = conMemo_(function () { return nutriDia_(iso, { guardar: true }); }); var s = nutriSemana_(lunesDe_(iso), { guardar: false });
     return Object.assign({ ok: true, dia: d, semana: s, md: nutriMd_(d) }, extra || {}); };
   switch (a) {
-    case 'nutri': return conMemo_(function () { var d = nutriDia_(iso, { guardar: false }); var s = []; for (var k = 0; k < 7; k++) { var dk = sumarDias(lunesDe_(iso), k); s.push(dk === iso ? nutriResumen_(d) : nutriResumen_(nutriDia_(dk, { guardar: false }))); } return { ok: true, dia: d, semana: s, md: nutriMd_(d) }; });
+    case 'nutri': return conMemo_(function () { var d = nutriDia_(iso, { guardar: false }); var s = []; for (var k = 0; k < 7; k++) { var dk = sumarDias(lunesDe_(iso), k); s.push(dk === iso ? nutriResumen_(d) : nutriResumen_(nutriDia_(dk, { guardar: false }))); } return { ok: true, dia: d, semana: s, md: nutriMd_(d), pesos: nutriPesoHist_() }; });
     case 'nutri_aprobar': var r = nutriRecalcDia_(iso); return paquete({ resumen: r });
     case 'nutri_peso': var pr = nutriGuardarPeso_(b); return paquete({ registro: pr });
     case 'nutri_feedback':
@@ -11720,6 +11801,9 @@ function nutriApi_(a, b) {
       if (/hora/.test(b.clave) && v && !/^\d{1,2}:\d{2}$/.test(v)) throw new Error('hora_no_valida');
       if (/hora/.test(b.clave)) v = "'" + v;
       ponerConfig_(b.clave, v); return paquete();
+    case 'nutri_cambio': nutriGuardarCambio_(iso, b); return paquete();
+    case 'nutri_receta': return Object.assign({ ok: true }, nutriReceta_(String(b.id || ''), b.factor, b.k));
+    case 'nutri_semana': return conMemo_(function () { return Object.assign({ ok: true }, nutriSemanaMenu_(iso)); });
     case 'nutri_compra': return conMemo_(function () { var c = nutriCompra_(sumarDias(lunesDe_(iso), b.siguiente ? 7 : 0)); try { c.archivo = nutriCompraGuardar_(c); } catch (e) { c.archivo = ''; } return Object.assign({ ok: true }, c); });
   }
   return { ok: false, error: 'accion_desconocida' };

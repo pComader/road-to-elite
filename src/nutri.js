@@ -3,7 +3,7 @@
 // CONTRATO: window.RTE_NUTRI = { render(root, ctx) } con ctx = { api, S, toast, esc }.
 // Los números vienen del servidor (18_nutricion.gs, sin IA). Sin conexión se pinta lo que trae la semana (combustible[iso].nutri).
 (function () {
-  var st = { iso: null, dia: null, semana: null, md: '', cargando: false, error: '', voto: {}, nota: null, ctx: null, root: null, pedido: {} };
+  var st = { iso: null, dia: null, semana: null, md: '', cargando: false, error: '', voto: {}, nota: null, ctx: null, root: null, pedido: {}, vista: 'dia', abierto: null, receta: null, menu: null, pesos: [] };
   var DIAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   function hoyIso() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function sumar(iso, n) { var d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -27,6 +27,7 @@
     return llamar(c).then(function (r) {
       st.cargando = false;
       if (r.dia) { st.dia = r.dia; st.semana = r.semana || st.semana; st.md = r.md || st.md; }
+      if (r.pesos) st.pesos = r.pesos;
       pintar(); return r;
     }).catch(function (e) { st.cargando = false; st.error = String(e && e.message || e); pintar(); throw e; });
   }
@@ -94,12 +95,72 @@
       var cuerpo = (i.obj ? macros(i.obj) : '') +
         (pl ? '<div class="nutri-plato"><b>' + esc(pl.nombre) + (pl.factor !== 1 ? ' <span class="kg">×' + coma(pl.factor) + '</span>' : '') + '</b><span>' + esc(pl.racion) + '</span>' + (pl.completa ? '<span class="nutri-mas">' + esc(pl.completa) + '</span>' : '') + mcHtml(pl.mc) + loteHtml(pl.lote) + (pl.ajuste ? '<span class="nutri-lote nutri-lote-ajuste">🔧 ' + esc(pl.ajuste) + '</span>' : '') + (pl.dulce ? '<span class="nutri-mas">🍯 Lleva azúcar (' + coma(pl.azucar) + ' g): va aquí porque es antes o después de entrenar</span>' : '') + '</div>' : '') +
         (i.receta ? '<div class="hint">📖 De tus recetas: ' + esc(i.receta.nombre) + mcHtml(i.receta.mc) + '</div>' : '') +
-        (i.alternativa ? '<div class="hint">o bien: ' + esc(i.alternativa.nombre) + '</div>' : '') + (i.texto ? '<p>' + esc(i.texto) + '</p>' : '');
+        (i.alternativa && !i.fuera ? '<div class="hint">o bien: ' + esc(i.alternativa.nombre) + '</div>' : '') + (i.picoteo ? '<div class="nutri-mas">🍿 Picoteo apuntado: ≈' + i.picoteo + ' kcal (se descuenta de lo que queda del día)</div>' : '') + (i.texto ? '<p>' + esc(i.texto) + '</p>' : '') +
+        (i.tipo === 'comida' ? acciones(i) : '');
       var fb = i.tipo === 'comida' && pl ? '<div class="nutri-fb"><button type="button" data-n-voto="up" data-n-k="' + esc(i.clave) + '" aria-pressed="' + (v === 'up') + '" aria-label="Me gusta">👍</button>' +
         '<button type="button" data-n-voto="down" data-n-k="' + esc(i.clave) + '" aria-pressed="' + (v === 'down') + '" aria-label="No me gusta">👎</button></div>' : '';
       var nota = st.nota === k ? '<div class="nutri-row nutri-nota"><input id="nutri-nota" maxlength="300" placeholder="¿Qué cambiarías? (opcional)" aria-label="Nota"><button class="btn sm" type="button" data-n-act="nota" data-n-k="' + esc(i.clave) + '">Guardar nota</button></div>' : '';
       return '<article class="nutri-it k-' + esc(i.tipo) + (i.electrolitos ? ' electro' : '') + '"><time>' + esc(i.hora) + '</time><div class="nutri-it-b"><div class="nutri-it-h"><h4>' + esc(i.nombre) + '</h4>' + fb + '</div>' + cuerpo + nota + '</div></article>';
     }).join('') + '</section>';
+  }
+  // ---------- v0.56.0 · acciones del plato: receta, cambiar, comí fuera, picoteo, lote ----------
+  function acciones(i) {
+    var k = i.clave, pl = i.plato, ab = st.abierto && st.abierto.k === k ? st.abierto.que : '', h = '<div class="nutri-acts">';
+    if (pl && pl.id !== 'fuera') h += '<button type="button" class="btn sm" data-n-rec="' + esc(k) + '">📖 Receta</button>';
+    if (!i.fuera) h += '<button type="button" class="btn sm" data-n-abre="cambiar" data-n-k="' + esc(k) + '">🔄 Cambiar</button>';
+    h += '<button type="button" class="btn sm" data-n-abre="fuera" data-n-k="' + esc(k) + '">🍽 Comí fuera</button><button type="button" class="btn sm" data-n-abre="picoteo" data-n-k="' + esc(k) + '">🍿 Picoteo</button>';
+    if (pl && pl.lote && pl.lote.tipo === 'cocinar') h += '<button type="button" class="btn sm" data-n-lote="cocinado" data-n-k="' + esc(k) + '">✅ Cocinado</button><button type="button" class="btn sm" data-n-lote="no_cocinado" data-n-k="' + esc(k) + '">❌ No lo cociné</button>';
+    if (i.fuera || i.picoteo || (pl && pl.cambiado)) h += '<button type="button" class="btn sm" data-n-deshacer="' + esc(k) + '">↩ Deshacer</button>';
+    h += '</div>';
+    if (ab === 'cambiar') h += '<div class="nutri-opc">' + ((i.opciones || []).length ? i.opciones.map(function (o) { return '<button type="button" class="nutri-opc-b" data-n-cambia="' + esc(o.id) + '" data-n-k="' + esc(k) + '"><b>' + esc(o.nombre) + '</b><small>×' + coma(o.factor) + ' · ' + miles(o.kcal) + ' kcal · P ' + o.P + ' · H ' + o.H + ' · G ' + o.G + (o.dulce ? ' · 🍯' : '') + '</small></button>'; }).join('') : '<p class="hint">No hay más platos que encajen en esta comida.</p>') + '</div>';
+    if (ab === 'fuera') h += '<div class="nutri-opc">' + [['ligera', 'Ligera · ≈700 kcal', 'plato + agua'], ['normal', 'Normal · ≈1.000 kcal', 'primero + segundo o menú'], ['copiosa', 'Copiosa · ≈1.400 kcal', 'menú + postre o celebración']].map(function (o) { return '<button type="button" class="nutri-opc-b" data-n-fuera="' + o[0] + '" data-n-k="' + esc(k) + '"><b>' + o[1] + '</b><small>' + o[2] + '</small></button>'; }).join('') + '</div>';
+    if (ab === 'picoteo') h += '<div class="nutri-opc">' + [['pequeno', 'Pequeño · ≈250 kcal', 'un puñado, unas aceitunas, un dulce'], ['grande', 'Grande · ≈500 kcal', 'aperitivo largo, varios dulces']].map(function (o) { return '<button type="button" class="nutri-opc-b" data-n-pico="' + o[0] + '" data-n-k="' + esc(k) + '"><b>' + o[1] + '</b><small>' + o[2] + '</small></button>'; }).join('') + '</div>';
+    if (st.receta && st.receta.k === k) h += recetaHtml(st.receta);
+    return h;
+  }
+  function cant(q, u, m) { var x = q * m; if (!(x > 0)) return ''; x = u === 'g' || u === 'ml' ? (x >= 1000 ? coma(Math.round(x / 100) / 10) + (u === 'g' ? ' kg' : ' L') : Math.round(x / 5) * 5 + ' ' + u) : coma(Math.round(x * 4) / 4) + ' ' + (u === 'ud' ? '' : u); return x; }
+  function recetaHtml(r) {
+    if (r.cargando) return '<div class="nutri-rec"><p class="hint">Cargando receta…</p></div>';
+    if (r.error) return '<div class="nutri-rec"><p class="hint">No se pudo cargar: ' + esc(r.error) + '</p></div>';
+    var lote = r.recetaLote > 0, cab = '<tr><th>Ingrediente</th><th>Hoy (×' + coma(r.factorHoy) + ')</th>' + (lote ? '<th>Lote (receta ×' + coma(r.recetaLote) + ')</th>' : '') + '<th>Receta entera</th></tr>';
+    var filas = r.ingredientes.map(function (i) { return '<tr><td>' + esc(i.n) + '</td><td>' + (i.q ? cant(i.q, i.u, r.recetaHoy) : '—') + '</td>' + (lote ? '<td>' + (i.q ? cant(i.q, i.u, r.recetaLote) : '—') + '</td>' : '') + '<td>' + (i.q ? cant(i.q, i.u, 1) : 'al gusto') + '</td></tr>'; }).join('');
+    return '<div class="nutri-rec"><h5>📖 ' + esc(r.nombre) + '</h5><p class="hint">Receta entera = ' + r.base + ' raciones · por ración (versión RTE): ' + miles(r.kcal) + ' kcal · P ' + r.P + ' · H ' + r.H + ' · G ' + r.G + (r.prep ? ' · ' + r.prep + ' min' : '') + '</p>' +
+      (r.ajuste ? '<p class="nutri-lote nutri-lote-ajuste">🔧 ' + esc(r.ajuste) + '</p>' : '') +
+      '<div class="nutri-rec-t"><table>' + cab + filas + '</table></div>' +
+      (r.utensilios.length ? '<p><b>Utensilios:</b> ' + esc(r.utensilios.join(' · ')) + '</p>' : '') +
+      (r.pasos.length ? '<ol class="nutri-pasos">' + r.pasos.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol>' : '<p class="hint">Pasos: los guía la máquina en la receta oficial.</p>') +
+      (r.conserva ? '<p class="hint">❄️ ' + esc(r.conserva) + '</p>' : '') + mcHtml(r.mc) +
+      '<div class="nutri-row"><button type="button" class="btn sm" data-n-act="rec_cerrar">Cerrar receta</button></div></div>';
+  }
+  function verduraCard(d) {
+    var v = d.verdura; if (!v) return '';
+    var pct = Math.min(100, v.g / v.objetivo * 100);
+    return '<section class="nutri-card"><div class="nutri-card-h"><h3>🥦 Fruta y verdura · ' + miles(v.g) + ' g</h3><span class="hint">mínimo ' + v.minimo + ' g · ideal ' + v.objetivo + ' g</span></div><div class="nutri-bar-r"><i style="width:' + pct.toFixed(0) + '%"></i></div><p class="hint">' + esc(v.texto) + ' La patata no cuenta.</p></section>';
+  }
+  function pesoGrafica() {
+    var p = st.pesos || []; if (p.length < 2) return '';
+    var W = 320, Hh = 110, min = Math.min.apply(null, p.map(function (x) { return x.kg; })) - 0.5, max = Math.max.apply(null, p.map(function (x) { return x.kg; })) + 0.5;
+    var X = function (i) { return 10 + i * (W - 20) / (p.length - 1); }, Y = function (kg) { return Hh - 12 - (kg - min) / (max - min) * (Hh - 24); };
+    var med = p.map(function (x, i) { var a = p.slice(Math.max(0, i - 2), i + 1); return a.reduce(function (s, y) { return s + y.kg; }, 0) / a.length; });
+    var lin = p.map(function (x, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(x.kg).toFixed(1); }).join(' '), tend = med.map(function (m, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(m).toFixed(1); }).join(' ');
+    var u = p[p.length - 1], dif = Math.round((med[med.length - 1] - med[0]) * 10) / 10;
+    return '<section class="nutri-card"><div class="nutri-card-h"><h3>⚖ Peso · ' + coma(u.kg) + ' kg</h3><span class="hint">tendencia ' + (dif > 0 ? '+' : '') + coma(dif) + ' kg en ' + p.length + ' pesadas</span></div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + Hh + '" class="nutri-peso-g" role="img" aria-label="Evolución del peso"><path d="' + lin + '" fill="none" stroke="var(--muted,#888)" stroke-width="1.5"/><path d="' + tend + '" fill="none" stroke="var(--nutri-p,#4caf50)" stroke-width="2.5"/>' +
+      p.map(function (x, i) { return '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(x.kg).toFixed(1) + '" r="2.5" fill="var(--muted,#888)"/>'; }).join('') + '</svg><p class="hint">Gris: cada pesada en ayunas · verde: media de las 3 últimas (la que usa el ajuste de kcal cada 3 pesadas).</p></section>';
+  }
+  function semanaHtml() {
+    var m = st.menu; if (!m) return '<p class="hint">Cargando la semana…</p>';
+    if (m.error) return '<div class="nutri-aviso n-aviso">No se pudo cargar la semana: ' + esc(m.error) + '</div>';
+    var ic = function (l) { return !l ? '' : l.tipo === 'cocinar' ? '👨‍🍳' : l.tipo === 'congelador' ? '❄️' : '🥡'; };
+    var h = '<div class="nutri-sem">' + m.dias.map(function (d) {
+      return '<section class="nutri-card nutri-sem-d' + (d.iso === hoyIso() ? ' hoy' : '') + '"><div class="nutri-card-h"><h3>' + esc(d.dia) + ' ' + d.iso.slice(8) + '/' + d.iso.slice(5, 7) + '</h3><span class="hint">' + esc(d.chip || '') + (d.kcal ? ' · ' + miles(d.kcal) + ' kcal' : '') + '</span></div>' +
+        (d.comidas ? '<ul class="nutri-sem-l">' + d.comidas.map(function (c) { return '<li><span class="hint">' + esc(c.hora) + '</span> ' + ic(c.lote) + ' <b>' + esc(c.plato) + '</b> <span class="kg">×' + coma(c.factor) + '</span>' + (c.lote && c.lote.tipo === 'cocinar' ? ' <small>· haz receta ×' + coma(c.lote.k) + '</small>' : '') + (c.cambiado ? ' <small>· cambiado</small>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="hint">Sin datos.</p>') +
+        (d.verdura != null ? '<p class="hint">🥦 ' + miles(d.verdura) + ' g de fruta y verdura</p>' : '') + '<button type="button" class="btn sm" data-n-ver="' + esc(d.iso) + '">Ver el día</button></section>';
+    }).join('') + '</div>';
+    var c = m.congelador || [];
+    h += '<section class="nutri-card"><h3>❄️ Congelador</h3>' + (c.length ? '<ul class="nutri-sup">' + c.map(function (t) { return '<li><b>' + esc(t.nombre) + '</b> <span class="hint">cocinado el ' + t.cocinado.slice(8) + '/' + t.cocinado.slice(5, 7) + ' · ' + esc(t.estado) + (t.sale ? ' (cena del ' + t.sale.slice(8) + '/' + t.sale.slice(5, 7) + ')' : '') + '</span></li>'; }).join('') + '</ul>' : '<p class="hint">Vacío.</p>') +
+      '<p class="hint">Si un día no cocinas, márcalo con «❌ No lo cociné» en el plato: el tupper desaparece y la semana siguiente se reajusta.</p></section>';
+    return h;
   }
   function suplementos(d) {
     if (!d.suplementos || !d.suplementos.length) return '';
@@ -124,7 +185,7 @@
     var fila = function (id, txt, sub) { return '<label class="nutri-compra-it"><input type="checkbox" data-n-compra="' + esc(id) + '"' + (mk[id] ? ' checked' : '') + '><span><b>' + txt + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></label>'; };
     return '<section class="nutri-card nutri-compra"><h3>🛒 Compra · semana ' + fecha(c.lunes) + '–' + fecha(c.domingo) + '</h3>' +
       '<div class="nutri-row"><button type="button" class="btn sm" data-n-act="compra" data-n-sig="0">Esta semana</button><button type="button" class="btn sm" data-n-act="compra" data-n-sig="1">Semana que viene</button><button type="button" class="btn sm" data-n-act="compra_cerrar">Cerrar</button></div>' +
-      (c.items.length ? c.items.map(function (i) { return fila(i.nombre + '|' + i.unidad, esc(i.nombre) + ' · ' + coma(i.cantidad) + ' ' + esc(i.unidad), i.recetas.join(', ')); }).join('') : '<p class="hint">No hay nada que cocinar esa semana todavía.</p>') +
+      (c.items.length ? (function () { var sec = '', out = ''; c.items.forEach(function (i) { if (i.seccion && i.seccion !== sec) { sec = i.seccion; out += '<h4 class="nutri-sec">' + esc(sec) + '</h4>'; } out += fila(i.nombre + '|' + i.unidad, esc(i.nombre) + ' · ' + coma(i.cantidad) + ' ' + esc(i.unidad), i.recetas.join(', ')); }); return out; })() : '<p class="hint">No hay nada que cocinar esa semana todavía.</p>') +
       (c.despensa.length ? '<details><summary>Despensa: revisa que tienes (' + c.despensa.length + ')</summary>' + c.despensa.map(function (x) { return fila('d|' + x, esc(x)); }).join('') + '</details>' : '') +
       '<details><summary>Qué se cocina (' + c.recetas.length + ')</summary><ul class="nutri-sup">' + c.recetas.map(function (r) { return '<li>' + esc(r.dia) + ' ' + fecha(r.iso) + ' · ' + esc(r.nombre) + ' <span class="kg">receta ×' + coma(r.k) + '</span></li>'; }).join('') + '</ul></details>' +
       (c.archivo ? '<p class="hint">Copia en Drive: ' + esc(c.archivo) + '</p>' : '') + '</section>';
@@ -135,10 +196,12 @@
     var h = '<div class="nutri">';
     h += '<header class="nutri-h"><div><h2>Alimentación</h2><span class="hint">' + esc(d ? d.dia + ' ' + d.iso.slice(8) + '/' + d.iso.slice(5, 7) : st.iso) + (st.cargando ? ' · actualizando…' : '') + '</span></div>' + (d ? '<span class="nutri-chip t-' + esc(d.tipo) + '">' + esc(d.chip) + '</span>' : '') + '</header>';
     if (st.error && !d) h += '<div class="nutri-aviso n-aviso">No se pudo cargar: ' + esc(st.error) + '</div>';
+    h += '<div class="nutri-tabs" role="tablist"><button type="button" class="btn sm" data-n-vista="dia" aria-pressed="' + (st.vista === 'dia') + '">Día</button><button type="button" class="btn sm" data-n-vista="semana" aria-pressed="' + (st.vista === 'semana') + '">Semana</button></div>';
+    if (st.vista === 'semana') { root.innerHTML = h + semanaHtml() + compraHtml() + '<div class="nutri-acc"><button type="button" class="btn" data-n-act="compra">🛒 Lista de la compra</button></div></div>'; return; }
     if (!d) { root.innerHTML = h + '<p class="hint">' + (st.cargando ? 'Calculando…' : 'Sin datos de este día.') + '</p></div>'; return; }
     h += pesoCard(d);
     h += '<section class="nutri-sum">' + anillo(d) + '<div class="nutri-bars">' + barra('P', 'Proteína', d.P, d.gkg.P, d.rangos.P, 'b-p') + barra('H', 'Hidratos', d.H, d.gkg.H, d.rangos.H, 'b-h') + barra('G', 'Grasa', d.G, d.gkg.G, d.rangos.G, 'b-g') + '</div></section>';
-    h += tira(sem, d.iso) + avisos(d) + linea(d) + agua(d) + suplementos(d) + interruptores(d);
+    h += tira(sem, d.iso) + avisos(d) + linea(d) + verduraCard(d) + agua(d) + pesoGrafica() + suplementos(d) + interruptores(d);
     h += compraHtml();
     h += '<div class="nutri-acc"><button type="button" class="btn" data-n-act="compra">🛒 Lista de la compra</button><button type="button" class="btn" data-n-act="md">Copiar .md</button><button type="button" class="btn" data-n-act="recalc">Recalcular</button></div>';
     h += porque(d) + '</div>';
@@ -152,6 +215,20 @@
   function alClic(e) {
     var t = e.target, b;
     if ((b = t.closest('[data-n-dia]'))) { st.iso = b.dataset.nDia; st.dia = offline(st.iso); st.md = ''; pintar(); cargar(st.iso).catch(function () {}); return; }
+    if ((b = t.closest('[data-n-vista]'))) { st.vista = b.dataset.nVista; pintar(); if (st.vista === 'semana') cargarSemana(); return; }
+    if ((b = t.closest('[data-n-ver]'))) { st.vista = 'dia'; st.iso = b.dataset.nVer; st.dia = offline(st.iso); pintar(); cargar(st.iso).catch(function () {}); return; }
+    if ((b = t.closest('[data-n-abre]'))) { var q = b.dataset.nAbre, kk0 = b.dataset.nK; st.abierto = st.abierto && st.abierto.k === kk0 && st.abierto.que === q ? null : { k: kk0, que: q }; pintar(); return; }
+    if ((b = t.closest('[data-n-rec]'))) {
+      var kr = b.dataset.nRec, ir = it_(kr); if (!ir || !ir.plato) return;
+      if (st.receta && st.receta.k === kr) { st.receta = null; pintar(); return; }
+      st.receta = { k: kr, cargando: true }; pintar();
+      llamar({ action: 'nutri_receta', iso: st.iso, id: ir.plato.id, factor: ir.plato.factor, k: ir.plato.lote && ir.plato.lote.k || 0 }).then(function (r) { r.k = kr; st.receta = r; pintar(); }).catch(function (er) { st.receta = { k: kr, error: er.message }; pintar(); }); return;
+    }
+    if ((b = t.closest('[data-n-cambia]'))) { var ic = it_(b.dataset.nK), op = (ic && ic.opciones || []).filter(function (o) { return o.id === b.dataset.nCambia; })[0]; cambio({ tipo: 'cambio', comida: b.dataset.nK, plato_id: b.dataset.nCambia, plato: op ? op.nombre : '' }, 'Plato cambiado'); return; }
+    if ((b = t.closest('[data-n-fuera]'))) { cambio({ tipo: 'fuera', comida: b.dataset.nK, nivel: b.dataset.nFuera }, 'Apuntado: el resto del día se ajusta'); return; }
+    if ((b = t.closest('[data-n-pico]'))) { cambio({ tipo: 'picoteo', comida: b.dataset.nK, nivel: b.dataset.nPico === 'grande' ? 'grande' : 'pequeno' }, 'Picoteo apuntado: se descuenta de lo que queda'); return; }
+    if ((b = t.closest('[data-n-lote]'))) { var il = it_(b.dataset.nK); if (!il || !il.plato) return; cambio({ tipo: b.dataset.nLote, comida: b.dataset.nK, plato_id: il.plato.id, plato: il.plato.nombre }, b.dataset.nLote === 'cocinado' ? 'Hecho: tupper al congelador' : 'Apuntado: sin tupper, la semana siguiente se reajusta'); return; }
+    if ((b = t.closest('[data-n-deshacer]'))) { cambio({ tipo: 'deshacer', comida: b.dataset.nDeshacer }, 'Deshecho'); return; }
     if ((b = t.closest('[data-n-vaso]'))) {
       var n = +b.dataset.nVaso, m = st.dia.marcas = st.dia.marcas || { agua: 0, cafes: 0, mg: 0 }; m.agua = m.agua === n ? n - 1 : n; pintar();
       clearTimeout(st.tAgua); st.tAgua = setTimeout(function () { llamar({ action: 'nutri_marcar', iso: st.iso, agua: m.agua }).catch(function () { toast('Sin conexión: el agua se guardará al volver'); }); }, 600); return;
@@ -189,9 +266,13 @@
         llamar({ action: 'nutri_compra', iso: st.iso, siguiente: sig }).then(function (r) { st.compra = r; pintar(); }).catch(function (er) { st.compra = null; pintar(); toast('No se pudo sacar la lista: ' + er.message); });
       }
       if (a === 'compra_cerrar') { st.compra = null; pintar(); }
+      if (a === 'rec_cerrar') { st.receta = null; pintar(); }
       if (a === 'recalc') { b.disabled = true; cargar(st.iso, 'nutri_aprobar').then(function () { toast('Recalculado'); }).catch(function (er) { toast('No se pudo: ' + er.message); }); }
     }
   }
+  function it_(k) { return st.dia && st.dia.comidas.filter(function (x) { return x.clave === k; })[0]; }
+  function cambio(cuerpo, ok) { st.abierto = null; st.receta = null; cargar(st.iso, 'nutri_cambio', cuerpo).then(function () { toast(ok); st.menu = null; }).catch(function (er) { toast('No se pudo guardar: ' + er.message); }); }
+  function cargarSemana() { st.menu = null; pintar(); llamar({ action: 'nutri_semana', iso: st.iso }).then(function (r) { st.menu = r; pintar(); }).catch(function (er) { st.menu = { error: er.message }; pintar(); }); }
   function alCambio(e) {
     var cc = e.target.closest && e.target.closest('[data-n-compra]');
     if (cc && st.compra) { var mk = compraMarcas(st.compra.lunes); if (cc.checked) mk[cc.dataset.nCompra] = 1; else delete mk[cc.dataset.nCompra]; try { localStorage.setItem('rte_compra_' + st.compra.lunes, JSON.stringify(mk)); } catch (er) {} return; }
