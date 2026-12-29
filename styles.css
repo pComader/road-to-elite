@@ -1386,3 +1386,4 @@ details.b-ia>span{padding-bottom:6px}
 .nutri-compra-it small{display:block;opacity:.7;font-size:.8em}
 .nutri-compra-it input:checked+span{opacity:.45;text-decoration:line-through}
 .nutri-compra details{margin-top:8px}
+.nutri-lote-ajuste{background:rgba(80,200,120,.13)}
