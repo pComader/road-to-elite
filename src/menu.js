@@ -726,13 +726,11 @@
     abrirHoja('<div class="row"><h2>¿Cómo llegas hoy? · ' + fechaCorta(iso) + '</h2><button class="btn-ghost" data-close type="button">Cerrar</button></div>' +
       '<form id="chf" class="avf">' +
       '<label>Cansancio general ' + escalaTxt('cansancio', false) + lblRef('CANSANCIO (1-10)') + '</label>' + chipsEscala('ch-ca', 1, 10, c['CANSANCIO (1-10)']) +
-      '<label>Agujetas / cuerpo trabajado de sesiones previas ' + escalaTxt('agujetas', false) + lblRef('AGUJETAS (1-10)') + '</label>' + chipsEscala('ch-ag', 1, 10, c['AGUJETAS (1-10)']) +
-      '<label>Zonas más cargadas' + lblRef('ZONAS CARGADAS') + '</label><div class="zonas" id="ch-z">' + ZONAS.map(function (z) {
+      '<label>¿Algo cargado o con molestia? (solo si lo hay)' + lblRef('ZONAS CARGADAS') + '</label><div class="zonas" id="ch-z">' + ZONAS.map(function (z) {
         return '<button type="button" class="zona' + (zonas.indexOf(z) >= 0 ? ' on' : '') + '" data-z="' + esc(z) + '" aria-pressed="' + (zonas.indexOf(z) >= 0) + '">' + esc(z) + '</button>'; }).join('') + '</div>' +
       '<label>Sueño' + lblRef('SUEÑO') + '</label><div class="seg" role="group" id="ch-su">' + ['Bien', 'Regular', 'Mal'].map(function (v) { return '<button type="button" data-su="' + v + '" aria-pressed="' + (c['SUEÑO'] === v) + '">' + v + '</button>'; }).join('') + '</div>' +
       '<label for="ch-n">Notas</label><input id="ch-n" maxlength="300" value="' + esc(c.NOTAS || '') + '" placeholder="Opcional">' +
-      '<label for="ch-pe">Peso (kg) · opcional</label><input id="ch-pe" inputmode="decimal" value="' + esc(c['PESO (kg)'] || '') + '">' +
-      '<div class="hint">Solo datos: no cambia tu sesión ni te doy indicaciones. Sirve para ver qué estímulos te dejan más residuo y para decidir la descarga.</div>' +
+      '<div class="hint">3 toques (≈10″). Decide si la semana que viene va suave (≥2 días en rojo) y qué zona no recibe extras.</div>' +
       '<button class="btn btn-primary" type="submit" id="ch-ok">Guardar</button></form>');
     $scrim.querySelectorAll('.esc').forEach(function (g) {
       g.querySelectorAll('.esc-chip').forEach(function (b) { b.onclick = function () { var ya = b.classList.contains('on'); g.querySelectorAll('.esc-chip').forEach(function (y) { y.classList.remove('on'); }); if (!ya) b.classList.add('on'); }; });
@@ -742,8 +740,8 @@
     document.getElementById('chf').onsubmit = function (ev) {
       ev.preventDefault();
       var su = $scrim.querySelector('[data-su][aria-pressed="true"]');
-      var o = { FECHA: aTxt(iso), 'CANSANCIO (1-10)': leerEscala('ch-ca'), 'AGUJETAS (1-10)': leerEscala('ch-ag'),
-        'ZONAS CARGADAS': [].map.call($scrim.querySelectorAll('[data-z].on'), function (b) { return b.dataset.z; }).join(', '), 'SUEÑO': su ? su.dataset.su : '', 'PESO (kg)': val('ch-pe'), NOTAS: val('ch-n') };
+      var o = { FECHA: aTxt(iso), 'CANSANCIO (1-10)': leerEscala('ch-ca'), 'AGUJETAS (1-10)': c['AGUJETAS (1-10)'] || '',
+        'ZONAS CARGADAS': [].map.call($scrim.querySelectorAll('[data-z].on'), function (b) { return b.dataset.z; }).join(', '), 'SUEÑO': su ? su.dataset.su : '', 'PESO (kg)': c['PESO (kg)'] || '', NOTAS: val('ch-n') };
       if (!o['CANSANCIO (1-10)'] && !o['AGUJETAS (1-10)']) { toast('Marca al menos el cansancio o las agujetas'); return; }
       var b = document.getElementById('ch-ok'); b.disabled = true;
       apiGuardar({ action: 'chequeo', chequeo: o }).then(ok).then(function (r) {

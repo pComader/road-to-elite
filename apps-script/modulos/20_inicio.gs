@@ -16,6 +16,24 @@ HOJAS.INICIO = 'INICIO';
 var INICIO_MARCA_CLAUDE_ = '⟳ Claude';
 var INICIO_DESDE_ = '2026-11-30';   // APP · CONFIG › inicio_semanal_desde manda si existe
 function inicioDesde_() { var v = ''; try { v = celdaIso_(leerConfig_().inicio_semanal_desde); } catch (e) {} return v || INICIO_DESDE_; }
+var INICIO_VISTAZO_FILAS_ = 14;   // v0.61 · filas reservadas por día en «Semana de un vistazo»
+/** v0.61 · fórmula de una columna (día k) del vistazo: bloques del día ordenados por turno y orden. Sintaxis inglesa (setFormula). */
+function inicioVistazoFormula_(filaLunes, k) {
+  var P = "'" + HOJAS.PLAN + "'!", c = function (l) { return P + '$' + l + '$2:$' + l; };
+  return '=ARRAYFORMULA(LET(d,TEXT($B$' + filaLunes + '+' + k + ',"dd/mm/yyyy"),f,' + c('B') + ',fx,IF(ISNUMBER(f),TEXT(f,"dd/mm/yyyy"),TRIM(f&"")),' +
+    'e,' + c('Q') + ',ti,' + c('I') + ',tu,' + c('D') + ',o,' + c('E') + ',ori,' + c('F') + ',mi,' + c('L') + ',' +
+    'ok,(fx=d)*(ti<>"")*(e<>"CANCELADO")*(e<>"NO HACER")*(e<>"OCULTO")>0,' +
+    'IFERROR(SORT(FILTER(tu&" · "&IF(ori="FABRIK","Fabrik · ","")&ti&IF(mi<>""," · "&mi&"′",""),ok),FILTER(tu,ok),TRUE,FILTER(o,ok),TRUE),"Descanso")))';
+}
+function inicioVistazoPintar_(sh, lunes, fLun, fVis) {
+  var p = lunes.split('-');
+  sh.getRange(fLun, 2).setFormula('=DATE(' + (+p[0]) + ',' + (+p[1]) + ',' + (+p[2]) + ')').setNumberFormat('dd/mm/yyyy');
+  sh.getRange(fLun, 3, 1, INICIO_COLS_ - 2).mergeAcross();
+  for (var k = 0; k < 7; k++) sh.getRange(fVis, k + 1).setFormula(inicioVistazoFormula_(fLun, k));
+  sh.getRange(fVis, 1, INICIO_VISTAZO_FILAS_, 7).setBackground('#ffffff').setFontWeight('normal').setWrap(true).setVerticalAlignment('top')
+    .setBorder(true, true, true, true, true, false, '#cccccc', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(fVis - 1, 1, 1, 7).setHorizontalAlignment('center');
+}
 var INICIO_F_DIAS_ = 6, INICIO_COLS_ = 7;   // primera fila de los 7 días (A6) y columnas visibles (A–G); H = ISO del día, I = huella/estado de claves
 if (typeof VISIBLES_ !== 'undefined' && VISIBLES_.indexOf(HOJAS.INICIO) < 0) VISIBLES_.unshift(HOJAS.INICIO);
 if (typeof SALUD_PERIODOS_ !== 'undefined') SALUD_PERIODOS_.feedbackSemanalDomingo = 168;
@@ -600,6 +618,12 @@ function pintarInicio_(lunes, opts) {
     fila(['INICIO · SEMANA ' + isoAFecha(lunes).slice(0, 5) + '–' + isoAFecha(fin).slice(0, 5) + ' · S' + numSemana_(lunes), '', '', '', '', '', 'Pintado ' + ahora_()], 'titulo');
     fila(['Semana', isoAFecha(lunes) + ' – ' + isoAFecha(fin), 'Fase del ciclo Fabrik', inicioFaseCiclo_(lunes), 'Modo operación', inicioFaseOp_(lunes), ''], 'info');
     fila(['']);
+    // v0.61 · Pablo 27/12: la semana DE UN VISTAZO en horizontal (columnas = días, hacia abajo = bloques). Fórmulas vivas sobre APP · PLAN.
+    fila(['SEMANA DE UN VISTAZO'], 'seccion');
+    var fVisLun = fila(['Lunes', '', 'Se actualiza sola con lo que haya en el plan (sin cancelados, «no hacer» ni ocultos). Cambia la fecha de la columna B para ver otra semana.'], 'info');
+    fila(isos.map(function (iso) { return diaDe_(iso).toUpperCase() + ' ' + isoAFecha(iso).slice(0, 5); }), 'cab');
+    var fVis = filas.length + 1; for (k = 0; k < INICIO_VISTAZO_FILAS_; k++) fila([''], 'vis');
+    fila(['']);
     // v0.41.2 · FOCO arriba del todo: carencias SS/S/A, objetivos 2027–2028 y cómo se atacan esta semana (lo mismo que la 1.ª opción del menú)
     fila(['FOCO · CARENCIAS Y OBJETIVOS 2027–2028 · cómo se atacan esta semana'], 'seccion');
     var fFocoRes = fila([F ? 'Dosis real hecha en el ciclo, lo que toca esta semana, lo previsto y el avance a 2027 / 2028 (lo pasado sin registro cuenta como hecho)' +
@@ -649,7 +673,8 @@ function pintarInicio_(lunes, opts) {
     for (var f = 1; f <= filas.length; f++) { var kk = col[tipos[f]] || ['#ffffff', '#000000', 'normal']; bg.push(new Array(W).fill(kk[0])); fc.push(new Array(W).fill(kk[1])); fw.push(new Array(W).fill(kk[2])); }
     sh.getRange(1, 1, filas.length, W).setBackgrounds(bg).setFontColors(fc).setFontWeights(fw).setVerticalAlignment('top').setWrap(true);
     sh.getRange(1, 1).setFontSize(14).setWrap(false);
-    [95, 95, 300, 270, 200, 340, 220].forEach(function (w, j) { sh.setColumnWidth(j + 1, w); });
+    [215, 215, 215, 215, 215, 215, 215].forEach(function (w, j) { sh.setColumnWidth(j + 1, w); });   // v0.61: 7 columnas iguales (una por día en el vistazo)
+    try { inicioVistazoPintar_(sh, lunes, fVisLun, fVis); } catch (eV) { Logger.log('INICIO vistazo: ' + eV); }
     sh.getRange(fObj, 2, 1, W - 1).mergeAcross(); sh.getRange(fFb + 1, 1, 1, W).mergeAcross(); sh.getRange(fFocoRes, 1, 1, W).mergeAcross();
     fFoco.forEach(function (r, i) { if (Fo[i].resto) sh.getRange(r, 3, 1, W - 2).mergeAcross(); });
     try { if (fRad.length) focoRadarPintar_(sh, fRad, fRadGraf); } catch (eRd) { Logger.log('INICIO radar: ' + eRd); }

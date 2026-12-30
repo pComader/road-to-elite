@@ -48,7 +48,7 @@ var FB_ = [
     sust: 'Peso muerto rumano con KB 3 × 8 · RIR 3 · respiración continua.',
     comp: { t: 'Movilidad de cadera + dorsal + antiextensión', c: 'Colgado pasivo 2 × 30″ · 90/90 de cadera 2 × 6+6 · bird dog 2 × 8+8 con pausa 2″. Sin Nordic ni hip thrust si esa semana hay carrera de calidad.', min: 8 },
     ciencia: 'Fisiología: fuerza de cadena posterior y de agarre que sostiene el primer tirón y el trineo. Biología: alto coste neural y lumbar: pocas series pesadas, nunca al fallo, y vigilar la respuesta a 24–48 h (BIBLIA §4.3).',
-    interf: '≥72 h antes del haltero técnico pesado (jueves) si se puede, no la víspera de la calidad ni de la larga, y no junto a trineo o sandbag pesados en 48 h.' },
+    interf: '≥72 h antes del haltero técnico pesado si se puede, no la víspera de la calidad ni de la larga, y no junto a trineo o sandbag pesados en 48 h.' },
   { c: 'FB04', n: 'Peso muerto agarre de snatch', p: 'Bisagra', prio: 8, tipo: 'barra', rm: 'DEADLIFT', pctRm: 0.8, min: 18, pierna: true, bisagra: true, carga: 'PIERNA AGARRE SNC', op: ['ejercicio_intenso'],
     re: /SNATCH[- ]?GRIP DEADLIFT|SNATCH DEADLIFT|\bSG ?DL\b|PESO MUERTO (CON )?AGARRE (DE )?SNATCH/, no: /\bRDL\b|ROMANIAN/,
     acc: 'Agarre de gancho: 2 × 20″ hold al final · torácica: open book 8+8.',

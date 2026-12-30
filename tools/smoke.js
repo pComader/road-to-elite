@@ -115,7 +115,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const R1 = vm.runInContext("(function(){ var c = dsCobertura_('2026-12-07', __p1, [], {}); var R = dsResumen_(c, null, '2026-12-07'); var z = c.filter(function (x) { return x.id === 'MOT-Z2'; })[0], e = c.filter(function (x) { return x.id === 'HSPU-EST'; })[0];" +
         " var d = dsCobertura_('2026-12-28', [], [], {}).filter(function (x) { return x.id === 'MOT-Z2'; })[0]; return { ss: R.ss.prog, pil: R.ss.pilares.map(function (p) { return p.est + ':' + Math.round(p.prog * 100); }).join(' '), zObj: z.obj, zMin: z.min, eObj: e.obj, eP: e.pProg, dObj: d.obj, dMin: d.min }; })()", ctx);
       chk(R1.zObj === 121 && R1.zMin === 90 && R1.eObj === 2 && R1.eP === 1, 'dosis objetivo: Z2 121′ en S2 (+10 %), suelo 90′ intacto; HSPU calidad objetivo 2 (mínimo 1 cumplido)', JSON.stringify(R1));
-      chk(Math.abs(R1.ss - (0.9 + 0.75 + 1 + 0 + 0 + 0) / 6) < 0.01 && /Agarre:0/.test(R1.pil) && /Low back \+ cadera:0/.test(R1.pil), '% SS = media de Motor/HSPU/RMU/Agarre/Low back + cadera/Fuerza en fatiga (v0.52.1) contra el OBJETIVO (no contra el mínimo)', R1.pil + ' · ' + R1.ss);
+      chk(Math.abs(R1.ss - (0.9 + 0.75 + 1 + 0) / 4) < 0.01 && /Transferencia de potencia en fatiga:0/.test(R1.pil) && !/Agarre|Low back/.test(R1.pil), '% SS = media de Motor/HSPU/RMU/Transferencia de potencia en fatiga (v0.53) contra el OBJETIVO (no contra el mínimo)', R1.pil + ' · ' + R1.ss);
       chk(R1.dObj === 71.5 && R1.dMin === 71.5, 'S4 de descarga: Z2 −35 % (objetivo y suelo de la semana)', R1.dObj + ' / ' + R1.dMin);
       // 2 · relleno: candado, Fabrik, ocultos y reestructura intocables; tope HSPU 70; máx. 2 intensos; S 2 exposiciones; A 3 microdosis
       vm.runInContext(String.raw`
@@ -153,7 +153,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       ctx.__ic = [{ ESTADO: 'Activa', 'CÓDIGO': 'S-JERK', INICIO: '2026-12-07', SEMANAS: '3', 'SE COMPLETA': '2026-12-27', S1: 'Plan · 07/12' }];
       const I = vm.runInContext("infInforme_('2026-12-09', { plan: __ip, reg: [], ciclos: __ic, motivos: __im })", ctx);
       const hs = I.filas.find(x => x.id === 'HSPU-EST'), sj = I.filas.find(x => x.id === 'S-JERK');
-      chk(I.filas.filter(x => x.tier === 'SS').length === 13 && I.filas.some(x => x.id === 'FF-DED') && I.filas.some(x => x.id === 'AGR-DED') && I.filas.some(x => x.id === 'LUM-DED') && sj && sj.prog === 'sí', 'informe: 13 filas SS (agarre, low back + cadera y fuerza en fatiga incluidos, v0.52.1) + el ciclo S abierto (2 exposiciones = sí)', I.filas.map(x => x.id + ':' + x.prog).join(' '));
+      chk(I.filas.filter(x => x.tier === 'SS').length === 11 && I.filas.some(x => x.id === 'FF-DED' && x.tier === 'SS') && I.filas.some(x => x.id === 'AGR-DED' && x.tier === 'A') && I.filas.some(x => x.id === 'LUM-DED' && x.tier === 'A') && sj && sj.prog === 'sí', 'informe: 11 filas SS (transferencia de potencia en fatiga incluida; agarre y low back + cadera como S de soporte, v0.53) + el ciclo S abierto (2 exposiciones = sí)', I.filas.map(x => x.id + ':' + x.prog).join(' '));
       chk(hs && hs.prog !== 'sí' && /tope HSPU 70 → semana del 14\/12/.test(hs.porque), 'informe: si no está programado da motivo y cuándo entra', hs && hs.porque);
       chk(I.filas.every(x => ['est', 'prog', 'vol', 'porque', 'objetivo'].every(k => x[k] && !/\n/.test(x[k]))), 'informe: una línea por celda');
       const Id = vm.runInContext("JSON.stringify((function(I){ return { n: I.nSS, ok: I.nSSok, d: I.filas.filter(function(r){return r.tier==='SS';}).every(function(r){return Array.isArray(r.donde);}), pct: I.filas.map(function(r){ return /(^|[^+0-9])[0-9]+ ?%/.test(r.porque) ? r.porque : 0; }).filter(Boolean)[0] || false }; })(infInforme_('2026-12-09', { plan: __ip, reg: [], ciclos: __ic, motivos: __im })))", ctx);
@@ -170,12 +170,13 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       const J = e => JSON.parse(vm.runInContext('JSON.stringify(' + e + ')', ctx));
       const cat = J("DOSIS_BASE_.filter(function (d) { return /^(S-C2B|S-PISTOL|A-UNI)$/.test(d.id); }).map(function (d) { return { id: d.id, tier: d.tier, per: d.per, min: d.min, opt: d.opt, tope: d.tope, re: d.re, cods: d.cods }; })");
       const dC = cat.find(x => x.id === 'S-C2B'), dP = cat.find(x => x.id === 'S-PISTOL'), dU = cat.find(x => x.id === 'A-UNI');
-      chk(dC && dP && [dC, dP].every(d => d.tier === 'S' && d.per === 'Semana' && d.min === 1 && d.opt === 2 && d.tope >= 2), 'v0.49: S-C2B y S-PISTOL en el catálogo S (semana, 2 exposiciones, suelo 1)', JSON.stringify(cat));
+      chk(dC && dP && dC.tier === 'S' && dP.tier === 'A' && [dC, dP].every(d => d.per === 'Semana' && d.min === 1 && d.opt === 2 && d.tope >= 2), 'v0.54: S-C2B (gimnásticos en fatiga) en S y S-PISTOL en A (semana, 2 exposiciones, suelo 1)', JSON.stringify(cat));
       const cs = J("CICLOS_S_.filter(function (x) { return /^(S-C2B|S-PISTOL)$/.test(x.id); }).map(function (x) { return { id: x.id, fam: x.fam, c: x.c, min: x.min, s: x.s.length, kpi: !!x.kpi, v: x['var'], t: x.s.join(' ') + ' ' + x.ciencia, op: x.op, por: CS_POR_[x.id] === x }; })");
       const cC = cs.find(x => x.id === 'S-C2B'), cP = cs.find(x => x.id === 'S-PISTOL');
-      chk(cC && cP && cC.c === 'M01' && cP.c === 'M19' && cC.fam === 'tiron' && cs.every(x => x.s === 3 && x.kpi && x.por && x.min >= 10 && x.min <= 12 && x.op.length), 'v0.49: dos ciclos S de 3 semanas (C2B → M01 tirón, pistol → M19) con KPI, variable, permisos y CS_POR_', JSON.stringify(cs.map(x => [x.id, x.fam, x.c, x.min])));
-      chk(/reps sin romper en fatiga/.test(cC.v) && cP.v === 'asistencia/contrapeso' && /3 × máx\. de calidad/.test(cP.t) && /10\+10 sin contrapeso/.test(vm.runInContext("CS_POR_['S-PISTOL'].kpi", ctx)) && />3\/10/.test(cP.t), 'v0.49: una variable por ciclo y regla de rodilla (>3/10 corta) en el ciclo del pistol');
-      chk(dU && !/PISTOL/.test(dU.re) && !/(^|\|)(M19|FB13)(\||$)/.test(dU.cods) && /FB14/.test(dU.cods) && dC.cods === 'M01' && /M19/.test(dP.cods), 'v0.49: pistols ya no están en A (A-UNI sin PISTOL, M19 ni FB13)', JSON.stringify(dU));
+      const ids = J("CICLOS_S_.map(function (x) { return x.id + ':' + x.fam; })");
+      chk(cC && !cP && cC.c === 'M01|M48|M62' && cC.fam === 'tiron' && ids.join() === 'S-PINO:invertido,S-SANDBAG:metabolico,S-C2B:tiron' && cs.every(x => x.s === 3 && x.kpi && x.por), 'v0.54: solo 3 ciclos S, de familias distintas (gimnásticos en fatiga · pino · sandbag + cuerda)', JSON.stringify(ids));
+      chk(/reps sin romper en fatiga/.test(cC.v) && /BMU/.test(cC.t) && /T2B/.test(cC.t), 'v0.54: el ciclo de gimnásticos en fatiga junta C2B, BMU y T2B con una sola variable');
+      chk(dU && !/PISTOL/.test(dU.re) && !/(^|\|)(M19|FB13)(\||$)/.test(dU.cods) && /FB14/.test(dU.cods) && dC.cods === 'M01|M48|M62' && /M19/.test(dP.cods), 'v0.49: pistols ya no están en A-UNI (A-UNI sin PISTOL, M19 ni FB13)', JSON.stringify(dU));
       const v = (id, r) => { ctx.__r = r; return J("dsValorFila_(dsCatalogo_().filter(function (d) { return d.id === '" + id + "'; })[0], __r)"); };
       const met = (txt, extra) => Object.assign({ ID: 'x', FECHA: '2026-12-08', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'FABRIK', 'CÓDIGOS': '', 'TÍTULO': 'C · METCON', MIN: 15, CONTENIDO: txt }, extra || {});
       const mC = v('S-C2B', met('C · METCON\nAMRAP 12\n5 CHEST TO BAR\n10 CAL ROW')), sC = v('S-C2B', met('B · SKILL\n5 X 3 C2B ESTRICTOS', { 'TÍTULO': 'B · SKILL' })), nC = v('S-C2B', met('C · METCON\n10 PULL-UPS\n10 BURPEES'));
@@ -184,9 +185,9 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(mP.v === 0.5 && uP.v === 0 && eP.v === 1, 'v0.49: pistols de Fabrik cuentan a S-PISTOL (no a A-UNI) y el bloque propio M19 cuenta entero', JSON.stringify([mP, uP, eP]));
       // vistas: cobertura (polígono / ciclo y carencias / informe) y carencias sembradas
       const cob = J("dsCobertura_('2026-12-07', [], [], {}).filter(function (c) { return /^(S-C2B|S-PISTOL)$/.test(c.id); }).map(function (c) { return [c.id, c.tier, c.min]; })");
-      chk(cob.length === 2 && cob.every(c => c[1] === 'S' && c[2] === 1), 'v0.49: aparecen en la cobertura S (polígono, ciclo y carencias, informe)', JSON.stringify(cob));
+      chk(cob.length === 2 && cob[0][1] === 'S' && cob[1][1] === 'A' && cob.every(c => c[2] === 1), 'v0.54: C2B (S) y pistol (A) aparecen en la cobertura', JSON.stringify(cob));
       const fo = J("focoCarencias_().filter(function (c) { return /C2B|Pistol/i.test(c.carencia); }).map(function (c) { return c.tier + ':' + c.carencia; })");
-      chk(fo.length === 2 && fo.every(x => /^S:/.test(x)), 'v0.49: APP · CARENCIAS (semilla por catálogo) trae C2B y Pistol squat como S', JSON.stringify(fo));
+      chk(fo.length === 2 && /^S:Gimnásticos en fatiga/.test(fo[0]) && /^A:Pistol/.test(fo[1]), 'v0.54: APP · CARENCIAS (semilla por catálogo) trae gimnásticos en fatiga como S y pistol como A', JSON.stringify(fo));
       ctx.__ic2 = [{ ESTADO: 'Activa', 'CÓDIGO': 'S-C2B', INICIO: '2026-12-07', SEMANAS: '3', 'SE COMPLETA': '2026-12-27', S1: 'Plan · 07/12' }];
       const I3 = J("infInforme_('2026-12-09', { plan: [], reg: [], ciclos: __ic2, motivos: {} }).filas.filter(function (x) { return x.tier === 'S'; }).map(function (x) { return x.id; })");
       chk(I3.indexOf('S-C2B') >= 0, 'v0.49: el informe SS/S lista el ciclo S-C2B abierto', JSON.stringify(I3));
@@ -217,7 +218,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       // 1 · agarre: SS propio, fuera de A
       const cat = J("dsCatalogo_().filter(function (d) { return d.est === 'Agarre' || d.codsL.indexOf('M59') >= 0 || /^(A-AGARRE|S-PLIO|S-POT|AGR-DED)$/.test(d.id); }).map(function (d) { return { id: d.id, tier: d.tier, propio: !!d.propio, obj: d.obj, kpi: d.kpi || '' }; })");
       const ag = cat.find(x => x.id === 'AGR-DED');
-      chk(ag && ag.tier === 'SS' && ag.propio && ag.obj === 2 && /120″/.test(ag.kpi) && !cat.some(x => x.tier === 'A') && !cat.some(x => /^(A-AGARRE|S-PLIO)$/.test(x.id)), 'v0.49: agarre es SS (AGR-DED, 2 exposiciones, KPI) y sale de A; S-PLIO ya no está en el catálogo', JSON.stringify(cat));
+      chk(ag && ag.tier === 'A' && ag.propio && ag.obj === 1 && /120″/.test(ag.kpi) && !cat.some(x => /^(A-AGARRE|S-PLIO)$/.test(x.id)), 'v0.54: agarre es soporte A (AGR-DED, 1 exposición, KPI); S-PLIO ya no está en el catálogo', JSON.stringify(cat));
       const Fm = (id, iso, txt, extra) => Object.assign({ ID: id, FECHA: iso, TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'FABRIK', 'CÓDIGOS': '', 'TÍTULO': txt.split('\n')[0], MIN: 20, CONTENIDO: txt, ORDEN: 50 }, extra || {});
       ctx.__agF = Fm('f1', '2026-12-07', 'C · METCON\n5 ROUNDS\n10 PULL-UPS\n15 T2B\n20 KB SWINGS');
       const cf = J('agrCargaFila_(__agF)');
@@ -236,8 +237,8 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       })()`);
       const dd = AG.nv.map(x => x.iso);
       chk(AG.pr.join() === '2026-12-08,2026-12-09,2026-12-10,2026-12-11', 'v0.49: agarre prohibido la víspera de RMU/cuerda y el mismo día antes de ellos', AG.pr.join());
-      chk(AG.nv.length === 2 && !dd.some(d => AG.pr.includes(d)) && Math.abs(Date.parse(dd[1]) - Date.parse(dd[0])) >= 2 * 864e5 && AG.it && AG.it.e === 'sí', 'v0.49: 2 exposiciones de agarre, ≥48 h entre ellas y fuera de la víspera de RMU/cuerda', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo])));
-      chk(AG.nv[0].iso === '2026-12-07' && AG.nv[0].tipo === 'L' && /LIGERO/.test(AG.nv[0].c) && AG.nv[1].tipo === 'R' && /1′24″/.test(AG.nv[1].c) && /T2B/.test(AG.nv[1].c) && /Extensores/.test(AG.nv[1].c), 'v0.49: saturación de agarre (día con 175 ≥ 70) → solo extensores/ligero; la otra es R con su progresión (S2 +20″)', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo, x.c.split('\n')[0]])));
+      chk(AG.nv.length === 1 && !dd.some(d => AG.pr.includes(d)) && AG.it && AG.it.e === 'sí' && /^DOSIS A · Soporte · /.test(AG.nv[0].t), 'v0.53: 1 exposición de agarre (soporte S), fuera de la víspera de RMU/cuerda', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo])));
+      chk(AG.nv[0].iso === '2026-12-07' && AG.nv[0].tipo === 'L' && /LIGERO/.test(AG.nv[0].c), 'v0.49: saturación de agarre (día con 175 ≥ 70) → solo extensores/ligero', JSON.stringify(AG.nv.map(x => [x.iso, x.tipo, x.c.split('\n')[0]])));
       chk(J("[agrTipo_('2026-12-07', 0), agrTipo_('2026-12-07', 1), agrTipo_('2026-12-14', 0)]").join() === 'F,R,R' && /\+2,5 kg/.test(J("agrContenido_('F', 3, 1).txt")) && /DESCARGA/.test(J("agrContenido_('F', 4, 1).txt")) && /1′36″/.test(J("agrContenido_('R', 3, 1).txt")),
         'v0.49: F y R alternas (cambia la que abre cada semana), progresión semanal (+5″ / +2,5 kg · +20″ acumulados) y S4 de descarga');
       // 2b · semana típica con dsPoner_ real: metcon de Fabrik todas las tardes, RMU y cuerda el martes (microbloque) → el agarre cabe 2 veces (tras la clase)
@@ -255,15 +256,15 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
         agrRellenar_(E, X);
         return { d: E.nuevos.map(function (o) { return [o.FECHA, o.TURNO, o.ORDEN, o._agr]; }), it: items['AGR-DED'] };
       })()`);
-      chk(TW.d.length === 2 && TW.d.every(x => x[1] === 'PM' && x[2] > 50 && !['2026-12-07', '2026-12-08'].includes(x[0])) && TW.d.map(x => x[0]).join() === '2026-12-09,2026-12-11' && TW.it.e === 'sí',
-        'v0.49: semana típica (metcon de Fabrik cada tarde, RMU y cuerda el martes): el agarre cabe 2 veces, al final tras la clase y fuera de las vísperas', JSON.stringify(TW));
+      chk(TW.d.length === 1 && TW.d.every(x => x[1] === 'PM' && x[2] > 50 && !['2026-12-07', '2026-12-08'].includes(x[0])) && TW.it.e === 'sí',
+        'v0.53: semana típica (metcon de Fabrik cada tarde, RMU y cuerda el martes): el agarre (soporte S) cabe 1 vez, al final tras la clase y fuera de las vísperas', JSON.stringify(TW));
       // plioFase_: sin op_fecha_* no hay restricción de pliometría ni de impacto
       const PF = J("(function () { __cfgMem = {}; return plioFase_('2026-12-09'); })()");
       chk(PF.pct === 1 && PF.fase === 'normal', 'v0.49: sin op_fecha_* la pliometría no se recorta (plioFase_ ya no usa la fecha prevista)', JSON.stringify(PF));
       // 3 · informe: agarre como 4.º pilar SS con su carga y KPI
       ctx.__agI = ctx.__agP.concat(AG.nv.map((x, i) => ({ ID: 'ag' + i, FECHA: x.iso, TURNO: 'PM', ESTADO: 'BORRADOR', ORIGEN: 'EXTRA', 'CÓDIGOS': 'M59', 'TÍTULO': x.t, MIN: x.min, CONTENIDO: x.c })));
       const IA = J("(function () { var I = infInforme_('2026-12-09', { plan: __agI, reg: [], ciclos: [], motivos: {} }); return { f: I.filas.filter(function (x) { return x.id === 'AGR-DED'; })[0], pil: I.pilares.map(function (p) { return p.est; }) }; })()");
-      chk(IA.f && IA.f.prog === 'sí' && /carga de agarre \d+ u\/sem/.test(IA.f.vol) && /KPI/.test(IA.f.objetivo) && IA.pil.join() === 'Motor,HSPU,RMU,Agarre,Low back + cadera,Fuerza en fatiga', 'v0.49: informe SS/S con la fila de agarre (carga de la semana y KPI) y 6 pilares SS (v0.52.1)', JSON.stringify(IA));
+      chk(IA.f && IA.f.prog === 'sí' && /carga de agarre \d+ u\/sem/.test(IA.f.vol) && /KPI/.test(IA.f.objetivo) && IA.f.tier === 'A' && IA.pil.join() === 'Motor,HSPU,RMU,Transferencia de potencia en fatiga', 'v0.53: informe con la fila de agarre como S de soporte (carga y KPI) y 4 pilares SS', JSON.stringify(IA));
       // 4 · potencia absorbe la pliometría
       const v = (id, r) => { ctx.__r = r; return J("dsValorFila_(dsCatalogo_().filter(function (d) { return d.id === '" + id + "'; })[0], __r)"); };
       const pF = v('S-POT', Fm('p1', '2026-12-08', 'B · POWER\n4X3 BOX JUMP\n3X5 BROAD JUMP')), pM = v('S-POT', Fm('p2', '2026-12-08', 'C · METCON\nAMRAP 12\n10 BOX JUMPS\n10 BURPEES')),
@@ -276,7 +277,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(AI < 30, 'v0.49: potencia al inicio de la sesión (antes que todo lo de ese día y turno)', AI);
       // 5 · C2B · ciclo nuevo en fatiga
       const c2 = J("(function () { var x = CS_POR_['S-C2B']; return { s: x.s, kpi: x.kpi, v: x['var'] }; })()");
-      chk(/estrict/i.test(c2.s[0]) && /10 cal/.test(c2.s[0]) && /20–30/.test(c2.s[0]) && /10–15 C2B UB/.test(c2.s[1]) && /2 × 15–20/.test(c2.s[2]) && /6–8″/.test(c2.s[2]) && /2 × 20/.test(c2.kpi) && /2 × 30/.test(c2.kpi), 'v0.49: ciclo C2B en fatiga (S1 acumular 20–30 + base estricta · S2 10–15 UB · S3 2 × 15–20 con 6–8″) y KPI 2027/2028', JSON.stringify(c2.kpi));
+      chk(/10 cal/.test(c2.s[0]) && /BMU/.test(c2.s[0]) && /12 C2B UB/.test(c2.s[1]) && /2 × 15–20/.test(c2.s[2]) && /6–8″/.test(c2.s[2]) && /2 × 20/.test(c2.kpi) && /2 × 30/.test(c2.kpi), 'v0.54: ciclo de gimnásticos en fatiga (S1 tandas fijas C2B+BMU+T2B · S2 más reps · S3 KPI 2 × 15–20 con 6–8″) y KPI 2027/2028', JSON.stringify(c2.kpi));
       // 6 · EMOM de referencia: biblioteca, niveles (una variable), subida y calendario
       const bib = J("biblioteca_().filter(function (r) { return r.ID === 'EMR'; }).map(function (r) { return { t: r.TIPO, p: r.PROTOCOLO, c: r.CONTENIDO }; })")[0];
       chk(bib && bib.t === 'Z6–Z8' && bib.p === 'REF' && /15 THRUSTERS 42,5 kg/.test(bib.c) && /15 BURPEES/.test(bib.c) && /19 km\/h/.test(bib.c) && /12 cal/.test(bib.c) && /DESCANSO 120″/.test(bib.c), 'v0.49: EMOM de referencia en la biblioteca Z6–Z8 (nivel 1)');
@@ -363,7 +364,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
         { ID: 'b', 'ESTÍMULO': 'Jerk', 'CÓDIGO': 'S-JERK', INICIO: '2026-11-09', SEMANAS: '3', S1: 'hecho', S2: 'hecho', S3: 'hecho', 'KPI DE CIERRE': 'split jerk 85 %', 'RESULTADO KPI': '85 % con 8 de 10 limpias', ESTADO: 'Completada', 'SE COMPLETA': '2026-11-29' }];
       ctx.__FB = [];
       ctx.__X = vm.runInContext("({ lunes: '2026-12-07', hoy: '2026-12-09', plan: __T['APP · PLAN'], H: hiMapa_(__T['APP · REGISTRO']), cat: dsCatalogo_(), cs: __CS, marcas: __T['APP · MARCAS'], CC: null, vig: marcasVigentes_(__T['APP · MARCAS']), cfg: {} })", ctx);
-      const A = J("focoApartados_({ tier: 'S', carencia: 'C2B', est: ['C2B'], marca: '', hoy: '', o27: '2 × 20 con 6–8″', o28: '2 × 30' }, '', [], ['Lun PM'], 'Ciclo S · semana 1 de 3', __X)").ap;
+      const A = J("focoApartados_({ tier: 'S', carencia: 'C2B', est: ['Gimnásticos en fatiga · C2B · BMU · T2B'], marca: '', hoy: '', o27: '2 × 20 con 6–8″', o28: '2 × 30' }, '', [], ['Lun PM'], 'Ciclo S · semana 1 de 3', __X)").ap;
       chk(['acum', 'sem', 'prox', 'av'].every(k => A[k] && A[k].lineas.length), 'foco: 4 apartados por carencia (acumulado, semana, próximas, avance)', Object.keys(A).join());
       chk(/ciclo S desde el 07\/12/.test(A.acum.etq) && /reps/.test(A.acum.lineas.join(' ')) && /32 reps|\d+ reps/.test(A.acum.lineas.join(' ')), 'foco: acumulado en el ciclo = reps reales hechas desde el inicio del ciclo S', A.acum.etq + ' · ' + A.acum.lineas.join(' | '));
       chk(/programado/.test(A.sem.lineas.join(' ')) && /Días: Lun PM/.test(A.sem.lineas.join(' ')) && /Ciclo S · semana 1 de 3/.test(A.sem.lineas[0]), 'foco: semana en curso con paso del ciclo, dosis programada y días', A.sem.lineas.join(' | '));
@@ -488,7 +489,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
   if (cargado && esFn('dsComp_')) {
     try {
       const d = JSON.parse(vm.runInContext("JSON.stringify(DOSIS_BASE_.filter(function (x) { return x.id === 'S-OHSCG'; }).map(function (x) { return { tier: x.tier, min: x.min, opt: x.opt, cods: x.cods, re: x.re }; })[0] || null)", ctx));
-      chk(d && d.tier === 'S' && d.min === 1 && d.opt === 2 && d.cods === 'M74', 'v0.49.1: S-OHSCG en el catálogo S (2 exposiciones, suelo 1, M74)', JSON.stringify(d));
+      chk(d && d.tier === 'A' && d.min === 1 && d.opt === 2 && d.cods === 'M74', 'v0.54: S-OHSCG pasa a A (2 exposiciones, suelo 1, M74)', JSON.stringify(d));
       const re = new RegExp(d.re);
       chk(re.test('5 X 3 CLOSE GRIP OVERHEAD SQUAT') && re.test('CLEAN GRIP OHS') && !re.test('OVERHEAD SQUAT 5X3') && !re.test('SNATCH GRIP OHS'), 'v0.49.1: detecta OHS agarre cerrado y no el OHS de snatch');
       const c = JSON.parse(vm.runInContext("JSON.stringify({ n: CS_POR_['S-OHSCG'].s.length, c: CS_POR_['S-OHSCG'].c, comp: !!dsComp_('M74', {}) })", ctx));
@@ -536,7 +537,7 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
   if (cargado && esFn('lumCargaFila_')) {
     try {
       const d = JSON.parse(vm.runInContext("JSON.stringify(DOSIS_BASE_.filter(function (x) { return x.id === 'LUM-DED'; }).map(function (x) { return { tier: x.tier, min: x.min, obj: x.obj, cods: x.cods }; })[0] || null)", ctx));
-      chk(d && d.tier === 'SS' && d.min === 2 && d.obj === 2 && d.cods === 'M75|M77', 'v0.49.2/v0.52.1: low back + cadera es SS con 2 exposiciones (M75|M77)', JSON.stringify(d));
+      chk(d && d.tier === 'A' && d.min === 1 && d.obj === 1 && d.cods === 'M75|M77', 'v0.53: low back + cadera es S de soporte con 1 exposición (M75|M77)', JSON.stringify(d));
       const fc = JSON.parse(vm.runInContext("JSON.stringify({m: infSesMin_([{ FECHA: '2026-12-15', TURNO: 'PM', ORIGEN: 'EXTRA', 'TÍTULO': 'GHD + T2B · fuera de cómputo', MIN: 12, 'CÓDIGOS': 'M57' }, { FECHA: '2026-12-15', TURNO: 'PM', ORIGEN: 'EXTRA', 'TÍTULO': 'Otro', MIN: 10, 'CÓDIGOS': 'M57' }], 0), w: infMinExtras_([{ ORIGEN: 'EXTRA', 'TÍTULO': 'X · fuera de cómputo', MIN: 12, 'CÓDIGOS': 'M57' }])})", ctx));
       chk(fc.m['2026-12-15|PM'] === 10 && fc.w === 0, 'v0.51.1: los bloques «fuera de cómputo» no suman al tope de extras por sesión ni de la semana', JSON.stringify(fc));
       const ff = JSON.parse(vm.runInContext("JSON.stringify({d: DOSIS_BASE_.filter(function (x) { return x.id === 'FF-DED'; })[0], c4: ffContenido_(FF_FOCOS_[0], 4), c1: ffContenido_(FF_FOCOS_[1], 1), cat: EST_BASE.some(function (e) { return e[0] === 'M76'; }), cie: (cienciaBloque_('fuerza_fatiga') || {}).fuentes.length})", ctx));
@@ -677,6 +678,231 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(C.arch.length === 2 && C.arch[0][0] === 'APRENDIZAJE · REGLAS CADUCADAS' && C.arch[0][1].CLAVE === 'regla_vieja' && C.arch[0][1].CADUCA === '01/12/2026' && C.arch[0][1]['POR QUÉ SE PROGRAMÓ'].length === 300 && C.arch[0][1].NOTA === 'nota 1' && /^\d{2}\/\d{2}\/\d{4}$/.test(C.arch[0][1].FECHA_ARCHIVO), 'caducarReglas_: archiva FECHA_ARCHIVO, CLAVE, VALOR, CADUCA, POR QUÉ (300 car.) y NOTA en el Motor', JSON.stringify(C.arch[0]));
       chk(/\['reglas caducadas', caducarReglas_\]/.test(code) && /prepararCaducidad_\(\) \+ ' · ' \+ caducarReglas_\(\)/.test(code), 'domingoNoche y configurar llaman a caducarReglas_');
     } catch (e) { fallo('v0.50 · servidor (notas de sesión y caducidad) lanzó: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' ')); }
+    // v0.53 · depuración: tiers y semana suave por fatiga
+    try {
+      const T = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, c: leerConfig_, f: faseFabrikV053_ };
+        try {
+          faseFabrikV053_ = function () { return { nombre: 'ACUMULACION', semana: 2, de: 4, modo: 'duro' }; };
+          var ch = []; listar_ = function (n) { return n === HOJAS.CHEQUEO ? ch : []; }; leerConfig_ = function () { return {}; };
+          var a = faseFabrik_('2026-12-21').modo;
+          ch = [{ FECHA: '15/12/2026', 'SEMÁFORO': 'Rojo', 'LISTO (0-100)': '30' }, { FECHA: '17/12/2026', 'SEMÁFORO': 'Rojo', 'LISTO (0-100)': '35' }, { FECHA: '10/12/2026', 'SEMÁFORO': 'Rojo', 'LISTO (0-100)': '20' }];
+          var b = faseFabrik_('2026-12-21'), t = faseTexto_(b);
+          ch = [{ FECHA: '15/12/2026', 'SEMÁFORO': 'Rojo', 'LISTO (0-100)': '70' }, { FECHA: '16/12/2026', 'SEMÁFORO': 'Verde', 'LISTO (0-100)': '80' }];
+          var c = faseFabrik_('2026-12-21').modo;
+          leerConfig_ = function () { return { semana_suave: '21/12/2026' }; };
+          var d = faseFabrik_('2026-12-21').modo;
+          var tiers = {}; DOSIS_BASE_.forEach(function (x) { if (/^(AGR|LUM|FF)-DED$/.test(x.id)) tiers[x.id] = x.tier + '|' + x.est; });
+          return { a: a, b: b.modo, t: t, c: c, d: d, tiers: tiers };
+        } finally { listar_ = g.l; leerConfig_ = g.c; faseFabrikV053_ = g.f; }
+      })()` + ')', ctx));
+      chk(T.a === 'duro' && T.b === 'suave' && /SEMANA SUAVE por fatiga \(2 días en rojo/.test(T.t) && T.c === 'duro' && T.d === 'suave', 'v0.53: semana suave por fatiga (≥2 rojos en los 7 días previos o forzada en CONFIG); fuera de la ventana no cuenta', JSON.stringify(T));
+      chk(T.tiers['FF-DED'] === 'SS|Transferencia de potencia en fatiga' && T.tiers['AGR-DED'] === 'A|Soporte · agarre + low back + cadera' && T.tiers['LUM-DED'] === 'A|Soporte · agarre + low back + cadera', 'v0.53: SS = Motor, HSPU, RMU y transferencia de potencia en fatiga; agarre y low back + cadera unificados en S', JSON.stringify(T.tiers));
+    } catch (e) { fallo('v0.53 · depuración lanzó: ' + e.message); }
+    // v0.55 · barra en los P1–P4 y pausa del ciclo de tirón con progresión dirigida
+    try {
+      const B = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, c: leerConfig_, t: csTironDirigido_ };
+        try {
+          leerConfig_ = function () { return {}; };
+          var hoy = '2026-12-21', snatch = { ID: 's', FECHA: '18/12/2026', TURNO: 'PM', ESTADO: 'PROGRAMADO', ORIGEN: 'FABRIK', 'CÓDIGOS': 'W20', 'TÍTULO': 'B · SQUAT SNATCH', MIN: 20, CONTENIDO: 'B · SQUAT SNATCH\\nEVERY 2 X 6 SETS\\n3 SQUAT SNATCH 75%' };
+          var a = barraCarencia_(hoy, []);
+          var b = barraCarencia_(hoy, [snatch]);
+          var P = { fijo: ['R01'], pos: 'cierre', rot: [{ p: 'P2 · RSA en bici', c: [] }] };
+          listar_ = function () { return []; };
+          var r = mbRot_(P, 0, hoy), r2 = mbRot_({ fijo: ['W31'], pos: 'antes', rot: [['T03']] }, 0, hoy);
+          leerConfig_ = function () { return { barra_p_dias: '99' }; };
+          var r3 = mbRot_(P, 0, hoy);
+          csTironDirigido_ = function () { return true; };
+          var gt = csGate_({ lunes: hoy, nuevos: [] }, { id: 'S-C2B', fam: 'tiron' });
+          csTironDirigido_ = function () { return false; };
+          var gt2 = csGate_({ lunes: hoy, nuevos: [] }, { id: 'S-C2B', fam: 'tiron' });
+          return { a: a && a.id, ad: a && a.dias, b: b && b.id, r: r, r2: r2.c, r3: r3.p, gt: gt && gt.salta, gt2: gt2 };
+        } finally { listar_ = g.l; leerConfig_ = g.c; csTironDirigido_ = g.t; }
+      })()` + ')', ctx));
+      chk(B.a === 'S-SNATCH' && B.ad >= 10 && B.b && B.b !== 'S-SNATCH' && /barra/.test(B.r.p) && B.r.c.length === 2 && B.r2.join() === 'T03' && /RSA/.test(B.r3), 'v0.55: con carencia de barra el P1–P4 pasa a variante de barra (el más olvidado); otros microbloques y umbral alto no cambian', JSON.stringify(B));
+      chk(/Progresión dirigida manda/.test(B.gt) && !B.gt2, 'v0.55: el ciclo de gimnásticos en fatiga se pausa mientras manda la progresión dirigida de tirón', JSON.stringify([B.gt, B.gt2]));
+    } catch (e) { fallo('v0.55 · barra P lanzó: ' + e.message); }
+    // v0.56 · feedback eficaz: KPI del feedback de ayer → MOTOR · CICLOS S
+    try {
+      const K = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { cs: csFilas_, af: actualizarFila_, h: hoyIso_ }, esc = [];
+        try {
+          csFilas_ = function () { return [{ ID: 'c1', 'CÓDIGO': 'S-C2B', ESTADO: 'Activa', 'RESULTADO KPI': '', _fila: 5 }, { ID: 'c2', 'CÓDIGO': 'S-PINO', ESTADO: 'Activa', 'RESULTADO KPI': '', _fila: 6 }]; };
+          actualizarFila_ = function (h, f, o) { esc.push([h, f, o['RESULTADO KPI']]); };
+          hoyIso_ = function () { return '2026-12-21'; };
+          var p = { ID: 'x', FECHA: '21/12/2026', 'CÓDIGOS': 'M01', 'TÍTULO': 'Ciclo S · Gimnásticos · S3', CONTENIDO: 'KPI: tras 12 cal 2 × 18 C2B' };
+          var a = kpiACiclo_({ id: 'x', feedback: '18 y 15 C2B, 7 BMU' }, p);
+          var b = kpiACiclo_({ id: 'x', feedback: 'bien' }, p);
+          var c = kpiACiclo_({ id: 'x', feedback: '20' }, { ID: 'y', FECHA: '21/12/2026', 'CÓDIGOS': 'M01', 'TÍTULO': 'C2B', CONTENIDO: 'sin la palabra' });
+          return { a: a, b: b, c: c, esc: esc };
+        } finally { csFilas_ = g.cs; actualizarFila_ = g.af; hoyIso_ = g.h; }
+      })()` + ')', ctx));
+      chk(K.a && K.a.id === 'c1' && K.esc.length === 1 && K.esc[0][1] === 5 && /^21\/12 · 18 y 15 C2B/.test(K.esc[0][2]) && !K.b && !K.c, 'v0.56: el número del feedback en la semana de KPI se copia solo a RESULTADO KPI del ciclo S activo', JSON.stringify(K));
+      const src = leer('src/core.js') + leer('src/menu.js');
+      chk(!/escalaTxt\('respiracion'\) \+ '<\/label>' \+ fbg/.test(src) && !/chipsEscala\('ch-ag'/.test(src) && !/id="ch-pe"/.test(src) && !/data-fbrpe="' \+ esc\(e\.id\)/.test(src) && /e\.kpi \?/.test(src), 'v0.56: feedback mínimo (fuera agujetas, peso, respiración y RPE por bloque; placeholder de KPI)');
+    } catch (e) { fallo('v0.56 · feedback eficaz lanzó: ' + e.message); }
+    // v0.57 · flujo de la semana según el esfuerzo de Fabrik
+    try {
+      const FLW = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, f: fabrikSemana_, s: filaSemana_, c: leerConfig_, ph: puntuarHuecosV057_, sm: infSesMinV057_, pr: infPresupuesto_ };
+        try {
+          FLUJO_MEMO_ = {};
+          var F = function (iso, tit, txt, min, est) { return { ID: iso + tit, FECHA: iso, ORIGEN: 'FABRIK', 'TÍTULO': tit, CONTENIDO: txt, MIN: min, ESTADO: est || 'PROGRAMADO', 'CÓDIGOS': '' }; };
+          var plan = [
+            F('21/12/2026', 'POWER SNATCH', 'EMOM 6 1 POWER SNATCH 90%', 30), F('21/12/2026', 'METCON', 'METCON: TIME CAP 17 RPE 8', 20),
+            F('22/12/2026', 'FRONT SQUAT', '4 X 5 FRONT SQUAT 75%', 20), F('22/12/2026', 'METCON', 'METCON AMRAP 12', 15),
+            F('23/12/2026', 'SQUAT CLEAN', 'EMOM 12 1 SQUAT CLEAN 70%', 25), F('23/12/2026', 'METCON', 'METCON: AMRAP 16 RPE 8', 20), F('23/12/2026', 'ACCESSORIES', 'ACCESSORIES', 15),
+            F('24/12/2026', 'SKILLS FOR QUALITY', 'SKILLS FOR QUALITY · MOVILIDAD', 20), F('24/12/2026', 'METCON', 'METCON: ENDURANCE ZONA 2 · CREA TU PROPIO WOD', 30, 'OCULTO'),
+            F('25/12/2026', 'POWER CLEAN', 'EVERY 2 1 POWER CLEAN 95%', 30), F('25/12/2026', 'SPLIT JERK', '6 X 3 SPLIT JERK 80%', 20), F('25/12/2026', 'METCON', 'METCON: TIME CAP 15 RPE 8', 15),
+            F('26/12/2026', 'BACK SQUAT', '5 SETS BACK SQUAT 90/93%', 20), F('26/12/2026', 'METCON', 'METCON: TIME CAP 17', 17)];
+          listar_ = function (n) { return n === HOJAS.PLAN ? plan : []; };
+          fabrikSemana_ = function () { return { fabrik: { dias: [{ iso: '2026-12-21', rpe: '8' }, { iso: '2026-12-22', rpe: '7' }, { iso: '2026-12-23', rpe: '8' }, { iso: '2026-12-24', rpe: '5' }, { iso: '2026-12-25', rpe: '8' }, { iso: '2026-12-26', rpe: '8' }] } }; };
+          filaSemana_ = function () { return {}; }; leerConfig_ = function () { return { solo_fabrik: '22/12/2026' }; };
+          var SF = flujoSemana_('2026-12-21').dias[1]; FLUJO_MEMO_ = {}; var sfOk = SF.flujo === 'descanso' && SF.soloFab === true;
+          leerConfig_ = function () { return {}; };
+          var FL = flujoSemana_('2026-12-21');
+          var ctx = { dias: FL.dias.map(function (d) { return { iso: d.iso, flujo: d.flujo, cargaFab: d.score, vispera: d.vispera }; }) };
+          var base = function () { return ctx.dias.map(function (d) { return { iso: d.iso, dia: d.iso, turno: 'PM', puntos: 0, motivos: [], choques: [] }; }); };
+          puntuarHuecosV057_ = base;
+          var pP = puntuarHuecos_({ codigos: ['R01'], duro: true }, ctx).map(function (h) { return h.iso; });
+          var pS = puntuarHuecos_({ codigos: ['W17'] }, ctx);
+          var E = { lunes: '2026-12-21', log: [], nuevos: [{ FECHA: '27/12/2026', ORIGEN: 'EXTRA', 'TÍTULO': 'Extra domingo', 'CÓDIGOS': 'M57' }, { FECHA: '24/12/2026', ORIGEN: 'Z6–Z8', 'TÍTULO': 'P jueves', 'CÓDIGOS': 'R01' }, { FECHA: '24/12/2026', ORIGEN: 'TÉCNICA', 'TÍTULO': 'HSPU estricto', 'CÓDIGOS': 'W17' }] };
+          var q = flujoFiltrar_(E);
+          infPresupuesto_ = function () { return { sesMax: 40, trans: 2 }; };
+          infSesMinV057_ = function () { return { '2026-12-21|PM': 30, '2026-12-22|PM': 38, '2026-12-22|AM': 5, '2026-12-25|PM': 36 }; };
+          var tope = infSesMin_([], 2);
+          var MP = flujoPlanMB_(FL), dias = {}; MP.plan.forEach(function (x) { var mb = MICROBLOQUES_.filter(function (M) { return M.partes.indexOf(x[0]) >= 0; })[0].mb; (dias[mb + (x[0].etiqueta ? ':' + x[0].etiqueta : ':' + x[0].dia)] = x[1]); });
+          return { sfOk: sfOk, tipos: FL.dias.map(function (d) { return d.flujo; }), scores: FL.dias.map(function (d) { return d.score; }), pP: pP, pS0: pS[0].iso, quedan: E.nuevos.map(function (o) { return o['TÍTULO']; }), q: q.length, tope: tope, mb: dias, carga: MP.carga };
+        } finally { listar_ = g.l; fabrikSemana_ = g.f; filaSemana_ = g.s; leerConfig_ = g.c; puntuarHuecosV057_ = g.ph; infSesMinV057_ = g.sm; infPresupuesto_ = g.pr; FLUJO_MEMO_ = {}; }
+      })()` + ')', ctx));
+      chk(FLW.tipos[3] === 'transicion' && FLW.tipos[6] === 'descanso' && FLW.tipos.filter(t => t === 'duro').length >= 1 && (FLW.tipos.indexOf('suave') >= 0 || FLW.tipos.indexOf('medio') >= 0), 'v0.57: perfil de Fabrik por día (duro/medio/suave, jueves de transición, domingo descanso) ' + JSON.stringify(FLW.tipos) + JSON.stringify(FLW.scores), JSON.stringify(FLW.tipos) + ' ' + JSON.stringify(FLW.scores));
+      chk(FLW.pP.indexOf('2026-12-24') < 0 && FLW.pS0 === '2026-12-24', 'v0.57: el jueves de transición no admite Z6–Z8 y es el mejor hueco para SS/S de bajo coste', JSON.stringify(FLW));
+      chk(['2026-12-21', '2026-12-23', '2026-12-25'].indexOf(FLW.pP[0]) >= 0 && FLW.pP.indexOf('2026-12-22') < 0 && FLW.pP.indexOf('2026-12-26') < 0, 'v0.57: lo exigente solo en días duros de Fabrik (nunca en el suave ni el medio)', JSON.stringify(FLW.pP));
+      chk(!(FLW.tope['2026-12-21|PM'] > 40) && FLW.tope['2026-12-22|PM'] > 40 && FLW.tope['2026-12-25|PM'] > 40, 'v0.57: tope de extras por día: duro ≤35′, tranquilo ≤40′ (AM + PM)', JSON.stringify(FLW.tope));
+      chk(FLW.mb['MB8:integrado'] === 4 && FLW.mb['MB2:estricto'] === 3 && FLW.mb['MB6:3'] === 6 && [0, 2, 4].indexOf(FLW.mb['MB4:2']) >= 0 && [1, 5].indexOf(FLW.mb['MB5:3']) >= 0 && Object.keys(FLW.carga).every(function (i) { return FLW.carga[i] <= (['duro'].indexOf(FLW.tipos[i]) >= 0 ? 35 : 40); }), 'v0.57: microbloques: integrado al día más duro, EMOM de fatiga a otro duro, haltero técnico a un día tranquilo, HSPU estricto al jueves, sin pasar topes ' + JSON.stringify(FLW.mb) + JSON.stringify(FLW.carga), JSON.stringify(FLW.mb) + ' ' + JSON.stringify(FLW.carga));
+      chk(FLW.sfOk, 'v0.58.1: día «solo Fabrik» (CONFIG solo_fabrik): sin extras ni reajuste', String(FLW.sfOk));
+      chk(FLW.quedan.join() === 'HSPU estricto' && FLW.q === 2, 'v0.57: red de seguridad: nada en el descanso y nada intenso el jueves de transición', JSON.stringify(FLW.quedan));
+    } catch (e) { fallo('v0.57 · flujo lanzó: ' + e.message); }
+    // v0.57 · reajuste día a día
+    try {
+      const RJ = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, f: fabrikSemana_, s: filaSemana_, c: leerConfig_ };
+        try {
+          FLUJO_MEMO_ = {};
+          var F = function (iso, tit, txt, min) { return { FECHA: iso, ORIGEN: 'FABRIK', 'TÍTULO': tit, CONTENIDO: txt, MIN: min, ESTADO: 'PROGRAMADO', 'CÓDIGOS': '' }; };
+          var X = function (iso, tit, cods, min, gen) { return { FECHA: iso, ORIGEN: 'EXTRA', 'TÍTULO': tit, CONTENIDO: '', MIN: min, ESTADO: 'PROGRAMADO', 'CÓDIGOS': cods, GENERADO: gen || 'auto' }; };
+          var plan = [
+            F('21/12/2026', 'SNATCH', 'EMOM 6 1 POWER SNATCH 90%', 30), F('21/12/2026', 'METCON', 'METCON: TIME CAP 17 RPE 8', 20),
+            F('22/12/2026', 'TECNICA', 'SKILLS', 20),
+            F('23/12/2026', 'CLEAN', 'SQUAT CLEAN 90%', 30), F('23/12/2026', 'METCON', 'METCON: AMRAP 16 RPE 8', 20),
+            X('22/12/2026', 'MB8 · interferencia', 'M57|M38', 25), X('22/12/2026', 'DOSIS A · tríceps', 'M69', 15), X('22/12/2026', 'DOSIS SS · HSPU estricto', 'W17', 20),
+            X('27/12/2026', 'DOSIS A · core', 'M08', 10), X('22/12/2026', 'Mío', 'R01', 20, 'manual (candado)')];
+          listar_ = function (n) { return n === HOJAS.PLAN ? plan : []; };
+          fabrikSemana_ = function () { return { fabrik: { dias: [{ iso: '2026-12-21', rpe: '8' }, { iso: '2026-12-22', rpe: '5' }, { iso: '2026-12-23', rpe: '8' }] } }; };
+          filaSemana_ = function () { return {}; }; leerConfig_ = function () { return {}; };
+          var r = flujoReajuste_('2026-12-21', true);
+          return { r: r, est: plan.filter(function (p) { return p.ORIGEN !== 'FABRIK'; }).map(function (p) { return p['TÍTULO'] + '@' + celdaIso_(p.FECHA) + ':' + p.ESTADO; }) };
+        } finally { listar_ = g.l; fabrikSemana_ = g.f; filaSemana_ = g.s; leerConfig_ = g.c; FLUJO_MEMO_ = {}; }
+      })()` + ')', ctx));
+      const e = RJ.est.join('|');
+      chk(/MB8 · interferencia@2026-12-2[13]:PROGRAMADO/.test(e) && /core@2026-12-27:SIN HUECO/.test(e) && /Mío@2026-12-22:PROGRAMADO/.test(e) && /HSPU estricto@2026-12-22:PROGRAMADO/.test(e), 'v0.57: reajuste diario: lo exigente de un día tranquilo pasa a un día duro, el descanso se vacía y lo que lleva candado no se toca', e + ' · ' + RJ.r);
+    } catch (e) { fallo('v0.57 · reajuste lanzó: ' + e.message); }
+    // v0.58 · pendientes sin duplicar y progresiones +1 semana
+    try {
+      const PD = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, c: leerConfig_, cs: csFilas_, fb: fbFilas_, pl: progLeer_ };
+        try {
+          var X = function (id, iso, tit, cods, est, extra) { return Object.assign({ ID: id, FECHA: iso, ORIGEN: 'EXTRA', 'TÍTULO': tit, CONTENIDO: '', MIN: 15, ESTADO: est || 'PROGRAMADO', 'CÓDIGOS': cods, GENERADO: 'auto' }, extra || {}); };
+          var plan = [
+            X('a1', '15/12/2026', 'MB4 · EMOM fatiga + core', 'W31|T03|C01', 'SIN HUECO'),
+            X('a2', '16/12/2026', 'CICLO S · Pino · S2', 'W32|W33'),
+            X('a3', '17/12/2026', 'DOSIS A · tríceps', 'M69'),
+            X('a4', '18/12/2026', 'DOSIS SS · RMU técnica', 'W13|M30'),
+            X('a5', '19/12/2026', 'Series de calidad', 'W04|R02', 'PROGRAMADO', { ORIGEN: 'CARRERA', 'POR QUÉ (cursiva)': 'Plan de carrera · S2' }),
+            { ID: 'f1', FECHA: '15/12/2026', ORIGEN: 'FABRIK', 'TÍTULO': 'METCON', ESTADO: 'PROGRAMADO', 'CÓDIGOS': '' }];
+          var reg = [{ ID_PLAN: 'a2', HECHO: 'No' }, { ID_PLAN: 'a3', HECHO: 'Sí' }, { ID_PLAN: 'f1', HECHO: 'No' }, { ID_PLAN: 'a4', HECHO: 'No' }, { ID_PLAN: 'a5', HECHO: 'No' }];
+          var banco = [{ ID: 'p0', BLOQUE: 'DOSIS SS · RMU técnica (de antes)', 'CÓDIGOS': 'W13', ESTADO: 'Pendiente', ID_PLAN: 'zz' }];
+          listar_ = function (n) { return n === HOJAS.PLAN ? plan : n === HOJAS.REGISTRO ? reg : n === HOJAS.PENDIENTES ? banco : []; };
+          leerConfig_ = function () { return {}; };
+          csFilas_ = function () { return [{ ESTADO: 'Activa', INICIO: '07/12/2026', 'SE COMPLETA': '27/12/2026', S2: 'Plan · 16/12 · ID a2', 'ESTÍMULO': 'Pino', _fila: 3 }]; };
+          fbFilas_ = function () { return []; }; progLeer_ = function () { return []; };
+          var r = pendCerrarSemana_('2026-12-14', true);
+          var E = { log: [], nuevos: [
+            X('n1', '22/12/2026', 'Pendiente · MB4 · EMOM fatiga + core', 'W31|T03|C01', 'BORRADOR', { PENDIENTE_ID: 'p1' }),
+            X('n2', '21/12/2026', 'MB4 · EMOM fatiga + core', 'W31|C02|C03'),
+            X('n3', '23/12/2026', 'DOSIS SS · HSPU estricto', 'W17'),
+            X('n4', '24/12/2026', 'Pendiente · MB4 · EMOM (otra vez)', 'W31|M08', 'BORRADOR', { PENDIENTE_ID: 'p2' })] };
+          var q = pendSinDuplicar_(E);
+          leerConfig_ = function () { return { carrera_retrasos: '21/12/2026, 04/01/2027' }; };
+          return { r: r, quedan: E.nuevos.map(function (o) { return o.ID; }), q: q.length, ret: [carreraRetraso_('2026-12-14'), carreraRetraso_('2026-12-21'), carreraRetraso_('2027-01-11')] };
+        } finally { listar_ = g.l; leerConfig_ = g.c; csFilas_ = g.cs; fbFilas_ = g.fb; progLeer_ = g.pl; }
+      })()` + ')', ctx));
+      chk(/MB4 · EMOM fatiga \+ core» → pendiente para la semana que viene/.test(PD.r) && /CICLO S · Pino · S2» → ciclo S/.test(PD.r) && /\+1 semana/.test(PD.r) && /RMU técnica» ya tenía un pendiente/.test(PD.r) && /Series de calidad» → carrera/.test(PD.r) && !/METCON/.test(PD.r) && !/tríceps/.test(PD.r),
+        'v0.58: cierre de semana: lo no hecho pasa a la siguiente, sin duplicar estímulo; ciclo S y carrera se prolongan una semana; Fabrik y lo hecho no se tocan', PD.r);
+      chk(PD.quedan.join() === 'n1,n3' && PD.q === 2, 'v0.58: al generar, el pendiente sustituye al bloque nuevo del mismo estímulo y no entran dos pendientes iguales', JSON.stringify(PD.quedan));
+      chk(PD.ret.join() === '0,1,2', 'v0.58: el plan de carrera se retrasa una semana por cada calidad no hecha', JSON.stringify(PD.ret));
+    } catch (e) { fallo('v0.58 · pendientes lanzó: ' + e.message); }
+    // v0.59 · warm-up por lesiones y cadenas
+    try {
+      const WL = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, c: leerConfig_, f: fabrikSemana_, s: filaSemana_ };
+        try {
+          FLUJO_MEMO_ = {};
+          var reg = [];
+          listar_ = function (n) { if (n === HOJAS.LES_REG) return reg; return n === HOJAS.PLAN ? plan : []; };
+          leerConfig_ = function () { return { solo_fabrik: '21/12/2026' }; }; fabrikSemana_ = function () { return { fabrik: { dias: [] } }; }; filaSemana_ = function () { return {}; };
+          var R = function (id, iso, tu, ori, tit, txt, min, cods) { return { ID: id, FECHA: iso, TURNO: tu, ORDEN: 50, ORIGEN: ori, 'TÍTULO': tit, CONTENIDO: txt, MIN: min, ESTADO: 'PROGRAMADO', 'CÓDIGOS': cods || '' }; };
+          var plan = [R('f1', '21/12/2026', 'PM', 'FABRIK', 'BACK SQUAT', '5 X 5 BACK SQUAT', 20),
+            R('c2', '22/12/2026', 'AM', 'CARRERA', 'Z2 · carrera 30′', 'Z2', 30, 'W02'), R('f2', '22/12/2026', 'PM', 'FABRIK', 'SQUAT SNATCH', 'EVERY 2 X 6 SQUAT SNATCH 70%', 25), R('f3', '22/12/2026', 'PM', 'FABRIK', 'HSPU', 'EMOM 10 5 HSPU', 10)];
+          var a = contenidoWarmupLesion_('2026-12-22', plan.slice(1));
+          reg = [{ ZONA: 'HOMBRO', LADO: 'Der', DESDE: '', ESTADO: 'Resuelta' }];
+          var b = contenidoWarmupLesion_('2026-12-22', plan.slice(1));
+          reg = [];
+          var nv = []; warmupLunes_('2026-12-21', nv, 'test', null, []);
+          return { a: a, b: b, nv: nv.map(function (o) { return o.FECHA + '|' + o.TURNO + '|' + o.MIN + '|' + o['CÓDIGOS']; }) };
+        } finally { listar_ = g.l; leerConfig_ = g.c; fabrikSemana_ = g.f; filaSemana_ = g.s; FLUJO_MEMO_ = {}; }
+      })()` + ')', ctx));
+      chk(WL.a.prioridad === 'CADERA / ISQUIOS' && /banco alto/.test(WL.a.texto) && /TGU completo lento/.test(WL.a.texto) && /Específico de hoy \(oh\)/.test(WL.a.texto) && WL.a.min >= 8 && WL.a.min <= 12 && /W41\|W42\|M19\|W10/.test(WL.a.codigos),
+        'v0.59: warm-up por lesión: prioriza la activa (isquio), pistol al banco, TGU según hombro, específico OH, 8–12′ ' + WL.a.min + '′\n' + WL.a.texto, WL.a.texto);
+      chk(/Pistol libre/.test(WL.b.texto) && /16 kg/.test(WL.b.texto), 'v0.59: sin lesiones de pierna ni hombro: pistol libre y TGU 16 kg', WL.b.texto);
+      chk(WL.nv.length === 1 && /^22\/12\/2026\|PM\|/.test(WL.nv[0]), 'v0.59: un warm-up por día, antes de la sesión de fuerza (PM si la AM es motor); nada el día «solo Fabrik»', JSON.stringify(WL.nv));
+    } catch (e) { fallo('v0.59 · warm-up lanzó: ' + e.message); }
+    // v0.59.1 · el warm-up no cuenta en el tiempo de extras
+    try {
+      const WX = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var wu = { FECHA: '22/12/2026', TURNO: 'PM', ORIGEN: 'MOVILIDAD', 'TÍTULO': 'Warm-up', MIN: 12, ESTADO: 'PROGRAMADO', 'CÓDIGOS': 'W41|W42|M19' };
+        var ex = { FECHA: '22/12/2026', TURNO: 'PM', ORIGEN: 'EXTRA', 'TÍTULO': 'RMU', MIN: 15, ESTADO: 'PROGRAMADO', 'CÓDIGOS': 'M02' };
+        return { tot: infMinExtras_([wu, ex]), fuera: infFueraComputo_(wu), ses: infSesMinV057_([wu, ex], 0)['2026-12-22|PM'] };
+      })()` + ')', ctx));
+      chk(WX.tot === 15 && WX.fuera === true && WX.ses === 15, 'v0.59.1: el warm-up (12′) no suma al tope de extras ni al total de la semana', JSON.stringify(WX));
+    } catch (e) { fallo('v0.59.1 · warm-up fuera de cómputo lanzó: ' + e.message); }
+    // v0.60 · comida y agua según el volumen del día (perfil de Fabrik) + recetario semanal
+    try {
+      const NV = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { fs: flujoSemana_ };
+        try {
+          var perfil = { '2026-12-22': 'duro', '2026-12-24': 'transicion', '2026-12-26': 'suave' };
+          flujoSemana_ = function (l) { return { dias: Object.keys(perfil).map(function (k) { return { iso: k, flujo: perfil[k], fab: true }; }) }; };
+          var R = function (iso, tu, ori, tit, min, cods, int) { return { FECHA: iso, TURNO: tu, ORIGEN: ori, 'TÍTULO': tit, MIN: min, 'CÓDIGOS': cods || '', INTENSIDAD: int || '' }; };
+          var duro = cargaDia_([R('22/12/2026', 'PM', 'MOVILIDAD', 'Warm-up', 12, 'W41'), R('22/12/2026', 'PM', 'FABRIK', 'BACK SQUAT', 25)]);
+          var trans = cargaDia_([R('24/12/2026', 'PM', 'FABRIK', 'METCON', 20, '', 'RPE 8')]);
+          var wu = cargaDia_([R('26/12/2026', 'PM', 'MOVILIDAD', 'Warm-up', 60, 'W41'), R('26/12/2026', 'PM', 'FABRIK', 'SNATCH', 45)]);
+          var txt = '# Merluza\\nSemana: 23/12/2026\\nComidas: comida, cena\\nPor ración: 598 kcal · Hidratos 94,6 g · Proteínas 38,7 g · Grasas 9,8 g\\n| **Por ración** | 598 kcal | 94,6 g |';
+          return { duro: duro.tipo, trans: trans.tipo, wu: [wu.tipo, wu.min], sem: recetaSemana_(txt), com: nutriRecetaComidas_(txt), def: nutriRecetaComidas_('Natillas caseras'), mac: nutriRecetaMacros_(txt) };
+        } finally { flujoSemana_ = g.fs; }
+      })()` + ')', ctx));
+      chk(NV.duro === 'duro' && NV.trans === 'normal' && NV.wu[0] === 'suave' && NV.wu[1] === 45,
+        'v0.60: la carga para comer sigue a Fabrik (duro → duro, transición sin Z6–Z8 → normal) y no cuenta el warm-up', JSON.stringify(NV));
+      chk(NV.sem === '2026-12-21' && NV.com.join() === 'comida,cena' && NV.def.indexOf('merienda') >= 0 && NV.mac.P === 38.7 && NV.mac.H === 94.6 && NV.mac.G === 9.8 && NV.mac.kcal === 598,
+        'v0.60: receta semanal: semana → lunes, línea «Comidas:» y macros por ración legibles', JSON.stringify(NV));
+    } catch (e) { fallo('v0.60 · nutrición por volumen lanzó: ' + e.message); }
+    // v0.61 · INICIO: semana de un vistazo en horizontal
+    try {
+      const VF = vm.runInContext('inicioVistazoFormula_(5, 3)', ctx);
+      chk(/^=ARRAYFORMULA\(LET\(d,TEXT\(\$B\$5\+3,/.test(VF) && VF.indexOf("'APP · PLAN'!$B$2:$B") > 0 && VF.indexOf('"CANCELADO"') > 0 && VF.indexOf(';') < 0,
+        'v0.61: INICIO tiene la semana en horizontal (fórmula viva por día sobre APP · PLAN, sintaxis inglesa)', VF.slice(0, 80));
+    } catch (e) { fallo('v0.61 · vistazo lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)

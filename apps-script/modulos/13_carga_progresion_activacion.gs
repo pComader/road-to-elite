@@ -603,9 +603,10 @@ function asegurarWarmupLunes_(lunes) {
  *  · Fabrik cuenta primero: si un bloque de Fabrik (o un extra tuyo) del mismo día ya trae un código, ese componente se quita (el bloque encoge, nunca se apila).
  *    Un microbloque sin componentes no se crea.
  *  · Carrera y ergo solo de mañana y solo los días con mañana (hasta APP · CONFIG › regla_am_hasta_…: mar, mié y vie; sáb solo Z2 ≤35′).
- *  · Jueves: sesión propia, técnica sin fatiga; el metcon de Fabrik del jueves queda OCULTO y va P1–P4 + un metcon corto de poca fatiga.
+ *  · Jueves (v0.57): si Gabi lo marca Z2 (transición), su metcon se interpreta (ergo Z2 + SS/S de bajo coste). Los días de cada microbloque
+ *    NO son fijos: 52_flujo_semana.gs los recoloca cada semana según la carga real de Fabrik (exigente → días duros; técnico → tranquilos).
  *  · Cuerda y RMU justo antes de la clase. Días sin mañana: nada antes de la clase (solo el warm-up diario).
- *  · Una grabación de WOD de competición (APP · EVENTOS) sustituye al P1–P4 del jueves (la 2.ª, al integrado R04 del sábado).
+ *  · Una grabación de WOD de competición (APP · EVENTOS) sustituye al P1–P4 de la semana (integrado del día más duro).
  *  · Estímulos IA (IA1/IA2): solo se colocan si hay fila vigente en «MOTOR · ESTÍMULOS IA» (libro Motor). Si no, nada.
  *  · Al final se comprueban las metas con avanceMetas_ (lo mismo que ve la app): lo que falte de la semana (y del mes, repartido) se añade al microbloque afín.
  */
@@ -751,8 +752,9 @@ function mbConstruirSemana_(E) {
   var cfg = mbCfg_(), lunes = E.lunes, cat = E.cat, SM = mbSemanaMes_(lunes), k = Math.min(SM.s, 4) - 1, log = E.log;
   var pl = mbDiasPlan_(lunes, E.esAuto), jue = sumarDias(lunes, 3);
   E.mb = { built: [], pl: pl, cfg: cfg, SM: SM, ocultos: [], contador: {} };
-  // 1 · jueves: el metcon de Fabrik queda OCULTO (no hay metcon de Gabi; va P1–P4 + metcon corto de poca fatiga)
-  if (!E.permitidos || E.permitidos[jue]) pl[jue].fab.filter(mbEsMetcon_).forEach(function (r) { E.mb.ocultos.push(r); pl[jue].fab.splice(pl[jue].fab.indexOf(r), 1); pl[jue].filas.splice(pl[jue].filas.indexOf(r), 1); });
+  // 1 · jueves (v0.57): SOLO si el metcon de Gabi del jueves es Z2 (día de transición) queda OCULTO y se interpreta (ergo Z2 + SS/S de bajo coste).
+  //     Si ese jueves Fabrik trae otro metcon, se respeta tal cual (día a día según Fabrik).
+  if (!E.permitidos || E.permitidos[jue]) pl[jue].fab.filter(function (r) { return mbEsMetcon_(r) && /ZONA 2|\bZ2\b|AEROBIC CONDITIONING/.test(norm((r['TÍTULO'] || '') + ' ' + (r.CONTENIDO || ''))); }).forEach(function (r) { E.mb.ocultos.push(r); pl[jue].fab.splice(pl[jue].fab.indexOf(r), 1); pl[jue].filas.splice(pl[jue].filas.indexOf(r), 1); });
   if (E.mb.ocultos.length) {
     if (!E.sim) E.mb.ocultos.forEach(function (r) { actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: 'OCULTO', ACTUALIZADO: ahora_() }); });
     MEMO = null; log.push('Jueves: metcon de Fabrik oculto (' + E.mb.ocultos.map(function (r) { return r['TÍTULO']; }).join(', ') + ')');
@@ -892,7 +894,7 @@ function mbAcepta_(E, b, c) {
   if (b.ia || codigosDe_(b.o['CÓDIGOS']).indexOf(c) >= 0 || mbCodsDia_(E, b.iso).indexOf(c) >= 0) return false;
   if (MB_CARRERA_.test(c) !== (b.mb === 'MB1')) return false;   // carrera y ergo solo en MB1 (mañana) y MB1 solo admite carrera
   if (MATERIAL_.anillasCuerda.test(c) && b.mb !== 'MB3') return false;
-  if (b.dia === 3 && (MB_FATIGA_ALTA_.test(c) || (familiaSin_([c]) === 'fatiga' && b.mb !== 'MB6'))) return false;
+  if (!flujoExigentePermitido_(b.iso || sumarDias(E.lunes, b.dia)) && (MB_FATIGA_ALTA_.test(c) || (familiaSin_([c]) === 'fatiga' && b.mb !== 'MB6'))) return false;   // v0.57 · fatiga solo en días duros de Fabrik
   if (/^R0[14]$/.test(c) && b.mb !== 'MB6' && b.mb !== 'MB8') return false;
   if (b.mb === 'MB6' && !/^(R01|C0\d|T0\d|M33|M32|M35|V01|M57|M05|M07|M64)$/.test(c)) return false;
   if (c === 'M38' && b.iso <= E.mb.cfg.corteAM) return false;
@@ -980,6 +982,7 @@ function mbRellenar_(E) {
 /** Jueves: metcon corto de poca fatiga con movimientos no tocados en 3 semanas (candidatos del libro Motor › MOTOR · JUEVES, columnas I:N). */
 function mbMetconJueves_(E) {
   var jue = sumarDias(E.lunes, 3), d = E.ctx.dias[3]; if ((E.permitidos && !E.permitidos[jue]) || d.descanso || d.bloqPM) return;
+  if (!E.mb.ocultos.length && !listar_(HOJAS.PLAN).some(function (r) { return celdaIso_(r.FECHA) === jue && norm(r.ORIGEN) === 'FABRIK' && /OCULTO/.test(norm(r.ESTADO)); })) return;   // v0.57 · solo si el de Gabi era Z2
   var cand = [];
   try { var sh = motorLibro_().getSheetByName('MOTOR · JUEVES'); if (sh && sh.getLastRow() > 1) sh.getRange(2, 9, sh.getLastRow() - 1, 6).getDisplayValues().forEach(function (r) { r.forEach(function (v) { (String(v).toUpperCase().match(/\b[A-Z]{1,2}\d{2}\b/g) || []).forEach(function (c) { if (cand.indexOf(c) < 0) cand.push(c); }); }); }); } catch (e) {}
   MB_POOL_JUEVES_.forEach(function (c) { if (cand.indexOf(c) < 0) cand.push(c); });

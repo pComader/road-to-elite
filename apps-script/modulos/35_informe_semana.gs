@@ -109,7 +109,9 @@ function infEsMotor_(r) { var cs = codigosDe_(r['CÓDIGOS']); return /CARRERA|Z6
 /** v0.48.2 · El metcon Z2 interpretado del jueves SUSTITUYE al de Gabi: es la clase, no un extra. */
 function infEsClase_(r) { return /^METCON Z2 \(INTERPRETACION/.test(norm(r['TÍTULO'] || '')); }
 /** v0.51.1 · Excepción de Pablo (13/12): bloques marcados «fuera de cómputo» (título) no cuentan para el tope de extras por sesión ni el de la semana. */
-function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')); }
+function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')) || infEsWarmup_(r); }
+/** v0.59.1 · Pablo 19/12: el warm-up (8–12′) NO cuenta en el tiempo de extras; por eso tiene su propio límite. */
+function infEsWarmup_(r) { return !!r && (norm(r.ORIGEN) === 'MOVILIDAD' || codigosDe_(r['CÓDIGOS']).indexOf('W41') >= 0); }
 function infMinExtras_(filas) { return filas.reduce(function (a, r) { return a + (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || infFueraComputo_(r) || norm(r.ORIGEN) === 'OPERACION' ? 0 : dsNum_(r.MIN, 0)); }, 0); }
 /** Filas que el generador nunca toca: Fabrik, con candado (a mano o de una reestructura) y ocultas o canceladas. */
 function infIntocable_(r) {
@@ -133,7 +135,7 @@ function infPonerCiclo_(E, x, k, n, por, ev) {
   var G = null; try { if (typeof csGate_ === 'function') G = csGate_(E, x); } catch (e) { G = null; }
   if (G && G.salta) return null;
   var e = csE_(x), perm = {};
-  E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !ev[d.iso] && !((x.fam === 'metabolico' || x.fat) && i === 3) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
+  E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !ev[d.iso] && !((x.fam === 'metabolico' || x.fat) && !flujoExigentePermitido_(d.iso)) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
   var hh = null; try { hh = fbHueco_(Object.assign({}, E, { permitidos: perm }), e, 'prog', null, E.yaFB || []); } catch (eh) { hh = null; }
   if (!hh) return null;
   var o = { ORIGEN: x.fam === 'metabolico' || x.fam === 'fuerza' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1) + ' · 2.ª exposición',
@@ -214,12 +216,13 @@ function infRellenar_(E, out) {
     var c2 = porId(c.id);
     item(c.id, 'SS', c2.pObjProg >= 1 ? 'sí' : c2.prog > 0 ? 'parcial' : 'no', c2.pObjProg >= 1 ? '' : motivo || 'sin hueco', c2.pObjProg >= 1 ? '' : (motivo === 'descarga (S4)' ? 'vuelve el lun ' : 'semana del ') + infDdmm_(sig), puestos ? puestos + ' bloque(s) añadidos' : '');
   });
+  // v0.53 · la fuerza en fatiga (SS) se coloca ANTES que el soporte S (agarre + low back + cadera)
+  // 2.1d · v0.51 · fuerza en fatiga SS (46_fuerza_fatiga.gs): 2 exposiciones de ~12′ al final de la sesión, focos rotatorios
+  try { ffRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eFF) { Logger.log('Fuerza en fatiga: ' + eFF); item('FF-DED', 'SS', 'no', 'error: ' + eFF, ''); }
   // 2.1b · v0.49 · agarre SS (37_agarre_potencia.gs): 2 exposiciones F/R al final de la sesión con la carga de agarre de la semana
   try { agrRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eA) { Logger.log('Agarre: ' + eA); item('AGR-DED', 'SS', 'no', 'error: ' + eA, ''); }
   // 2.1c · v0.49.2 · low back SS (40_lumbar.gs): 2 exposiciones R/F al final de la sesión con la carga lumbar de la semana
   try { lumRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eL) { Logger.log('Low back: ' + eL); item('LUM-DED', 'SS', 'no', 'error: ' + eL, ''); }
-  // 2.1d · v0.51 · fuerza en fatiga SS (46_fuerza_fatiga.gs): 2 exposiciones de ~12′ al final de la sesión, focos rotatorios
-  try { ffRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eFF) { Logger.log('Fuerza en fatiga: ' + eFF); item('FF-DED', 'SS', 'no', 'error: ' + eFF, ''); }
   // 2.1e · v0.51 · flexores de cadera + abductores SS (47_flexores_abductores.gs): 2 exposiciones de ~8′, focos A/B
   // 2.2 · S: 2 exposiciones por ciclo abierto
   var C = out && out.ciclos ? (out.ciclos.activas || []).map(function (a) { return { id: a.id, k: a.semana - 1, n: a.de, hecho: a.hecho }; }).concat((out.ciclos.nuevas || []).map(function (a) { return { id: a.id, k: 0, n: a.semanas, hecho: a.hecho }; })) : (E.ciclos || []);
@@ -273,7 +276,7 @@ function infRellenar_(E, out) {
       R.recortes.push(t + ' «' + o['TÍTULO'] + '» (sesión ' + infDdmm_(celdaIso_(o.FECHA)) + ' > ' + P.sesMax + '′)');
     });
   });
-  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′/semana y ' + P.sesMin + '–' + P.sesMax + '′/sesión: recortado ' + R.recortes.join(', '));
+  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′/semana y tope por día (35′ duro · 40′ resto): recortado ' + R.recortes.join(', '));
   var fin2 = est(); R.presupuesto = { min: P.min, max: P.max, total: Math.round(fin2.min) }; R.hspu = fin2.hspu; R.intensos = fin2.intensos; R.cob = cobDe();
   return R;
 }
@@ -315,7 +318,7 @@ function infInforme_(lunes, P) {
     if (D.intenso && intensos >= 2) return ['tope 2 intensos', 'semana del ' + infDdmm_(sig)];
     return ['sin hueco', 'semana del ' + infDdmm_(sig)];
   };
-  cob.filter(function (c) { return c.tier === 'SS'; }).forEach(function (c) {
+  cob.filter(function (c) { return c.tier === 'SS' || /^(AGR|LUM)-DED$/.test(c.id); }).forEach(function (c) {   // v0.53 · el soporte S (agarre + low back + cadera) sigue en el informe
     var D = c.D || {}, prog = c.pObjProg >= 1 ? 'sí' : c.prog > 0 ? 'parcial' : 'no', ant = prev[0][c.id] || 0, vol = INF_VOL_.test(c.id);
     var media = (prev[0][c.id] + prev[1][c.id] + prev[2][c.id]) / 3 || 0, tend = !media && !c.prog ? '=' : c.prog > media * 1.05 ? '↑' : c.prog < media * 0.95 ? '↓' : '=';
     var dif = ant ? (c.prog >= ant ? '+' : '') + infNum_(c.prog - ant) + ' ' + c.ud : c.prog ? 'nuevo' : '0';   // v0.51.3 · Pablo 14/12: sin % (no dice nada)
@@ -323,7 +326,7 @@ function infInforme_(lunes, P) {
     if (prog !== 'sí') { var mo = motivoDe(c, D); porque = mo[0] + ' → ' + mo[1] + ' · ' + porque; }
     var nB = c.fuentes.length, nF = c.fuentes.filter(function (f) { return f.origen === 'FABRIK'; }).length;
     var extraVol = D.medida === 'agarre' ? ' · ' + agrTextoCarga_(agrCargaSemana_(filas, lunes)) : D.medida === 'lumbar' ? ' · ' + lumTextoCarga_(lumCargaSemana_(filas, lunes)) : '';   // v0.49 · carga de agarre de la semana (contable)
-    out.push({ tier: 'SS', id: c.id, est: c.est + ' · ' + c.comp, prog: prog, icono: ico[prog],
+    out.push({ tier: c.tier, id: c.id, est: c.est + ' · ' + c.comp, prog: prog, icono: ico[prog],
       vol: infUna_(infNum_(c.prog) + ' ' + c.ud + (nB ? ' en ' + nB + ' bloque' + (nB > 1 ? 's' : '') + (nF ? ' (' + nF + ' Fabrik)' : '') : '') + (extraVol || ' · ' + infIntensCorta_(D.intens)), extraVol ? 140 : 110),
       donde: c.fuentes.map(function (f) { return { dia: diaDe_(f.iso).slice(0, 3), turno: f.turno || '', fab: f.origen === 'FABRIK', t: infUna_(String(f.titulo || ''), 70), v: f.v, nota: f.nota || '' }; }),   // v0.51.3 · de dónde sale (Fabrik incluido)
       porque: infUna_(porque), objetivo: D.kpi ? infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem · KPI ' + D.kpi, 140) : infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem' + (vol ? ' (' + F.txt + ')' : '') + ' · suelo ' + infNum_(c.min) + ' · RX 2027 → Elite 2028', 110) });
