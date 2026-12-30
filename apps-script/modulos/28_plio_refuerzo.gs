@@ -11,7 +11,7 @@
  *     «Potencia / explosividad» (S-POT, 37_agarre_potencia.gs): un solo estímulo S que cuenta los saltos como parte suya.
  * 4 · v0.44 · El bloque M73 es la CADENA PIE-CADERA (objetivo clave): dedo gordo, tobillo-rodilla, cadera y glúteo medio, isquios (Nordic) y split OH squat unilateral, en cada sesión.
  *     También entra aquí natación y bici como alternativas de endurance desde APP · CONFIG › natacion_bici_desde.
- * APP · CONFIG: plio_paso (20, % que sube cada mes) · plio_inicio (fecha opcional que sustituye al inicio calculado).
+ * APP · CONFIG: plio_paso (20, % que sube cada semana; plio_unidad = semana | mes) · plio_inicio (fecha opcional que sustituye al inicio calculado).
  * Repo público: aquí no hay datos personales ni de salud.
  */
 var PLIO_COD_ = /^(W07|W08|M52)$/, PLIO_TXT_ = /PLIOMETR|POGO|BOX JUMP|BROAD JUMP|DEPTH JUMP|SQUAT JUMP|CONTRASTE|FRENCH CONTRAST|SALTOS ASISTIDOS/;
@@ -72,20 +72,23 @@ DOSIS_BASE_.push(
     intens: GMED_INTENS_, fab: 'Sí si un bloque de accesorios de Fabrik trae Nordic, búlgara, elevación de talones, curl o hip extension de isquios, glúteo medio o Spanish squat (no el calentamiento ni un metcon).', fuente: GMED_FUENTE_ }
 );
 
-function plioCfg_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return { paso: Math.max(5, Math.min(100, parseFloat(String(c.plio_paso || '').replace(',', '.')) || 20)) / 100, inicio: celdaIso_(c.plio_inicio) || '' }; }
+function plioCfg_() { var c = {}; try { c = leerConfig_(); } catch (e) {} var sem = !/^mes/i.test(String(c.plio_unidad || 'semana'));   // v0.56.2 · Pablo 29/12: la subida es por SEMANA (plio_unidad = semana | mes)
+  return { paso: Math.max(5, Math.min(100, parseFloat(String(c.plio_paso || '').replace(',', '.')) || 20)) / 100, inicio: celdaIso_(c.plio_inicio) || '', dias: sem ? 7 : 30, ud: sem ? 'semana' : 'mes' }; }
 /** Fase de la regla de pliometría para un día: { fase: 'previa' | 'post' | 'normal', pct (0–1), mes, txt }. */
 function plioFase_(iso) {
   var c = {}, P = plioCfg_(), F0 = null; try { F0 = opFechas_(); } catch (e) {}
-  if (!F0) return { fase: 'normal', pct: 1, mes: 0, txt: 'sin op_fecha_* en APP · CONFIG: pliometría e impacto sin restricción' };   // v0.49 · Pablo 08/12: sin fechas no hay regla de operación
   try { c = opCfg_(); } catch (e) {}
+  if (!F0 && !c.d0) return { fase: 'normal', pct: 1, mes: 0, txt: 'sin fecha de operación en APP · CONFIG: pliometría e impacto sin restricción' };   // v0.49 · Pablo 08/12: sin fechas no hay regla de operación
+  F0 = F0 || {};
   var d0 = c.d0 || F0.deporte || F0.sudar || c.prevista;
-  if (iso < d0) return { fase: 'previa', pct: 0, mes: 0, txt: 'hasta la operación (' + isoAFecha(d0) + ') no se añade pliometría: va el refuerzo de glúteo medio, cadera y tobillo-rodilla' };
+  // v0.56.1 · Pablo 29/12: con plio_inicio ANTES de la operación, la pliometría vuelve desde esa fecha (+paso % cada mes) hasta D0
+  if (iso < d0 && !(P.inicio && P.inicio < d0 && iso >= P.inicio)) return { fase: 'previa', pct: 0, mes: 0, txt: 'hasta la operación (' + isoAFecha(d0) + ') no se añade pliometría: va el refuerzo de glúteo medio, cadera y tobillo-rodilla' };
   var F = null; try { F = opFechas_(); } catch (e) {}
-  var ini = P.inicio || (F && F.sudar) || d0;
+  var ini = iso < d0 ? P.inicio : ((P.inicio && P.inicio >= d0 ? P.inicio : '') || (F && F.sudar) || sumarDias(d0, 15));   // sin fecha de la clínica: desde D15 (regla de Pablo 26/12)
   if (iso < ini) return { fase: 'post', pct: 0, mes: 0, txt: 'tras la operación, sin permiso de impacto todavía: solo refuerzo' };
-  var mes = Math.floor((Date.parse(iso) - Date.parse(ini)) / (30 * 864e5)) + 1, pct = Math.min(1, Math.round(P.paso * mes * 100) / 100);
-  return { fase: pct >= 1 ? 'normal' : 'post', pct: pct, mes: mes, ini: ini,
-    txt: pct >= 1 ? 'pliometría al 100 % (mes ' + mes + ' desde el ' + isoAFecha(ini) + ')' : 'mes ' + mes + ' desde el ' + isoAFecha(ini) + ': pliometría al ' + Math.round(pct * 100) + ' % del bloque, el resto refuerzo' };
+  var mes = Math.floor((Date.parse(iso) - Date.parse(ini)) / (P.dias * 864e5)) + 1, pct = Math.min(1, Math.round(P.paso * mes * 100) / 100);
+  return { fase: pct >= 1 ? 'normal' : 'post', pct: pct, mes: mes, ud: P.ud, ini: ini,
+    txt: pct >= 1 ? 'pliometría al 100 % (' + P.ud + ' ' + mes + ' desde el ' + isoAFecha(ini) + ')' : P.ud + ' ' + mes + ' desde el ' + isoAFecha(ini) + ': pliometría al ' + Math.round(pct * 100) + ' % del bloque, el resto refuerzo' };
 }
 function plioEsBloque_(o) {
   if (dsEsFab_(o)) return false;

@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.56.0',
+  VERSION: '0.62.0',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -1619,9 +1619,10 @@ function aprobarPlanSemana_(lunes) {
   return n;
 }
 
-/** v0.44 · al banco de pendientes (APP · BANCO PENDIENTES) con su carencia, tier y clase. No se programa solo: «Semana que viene» = No. */
+/** Al banco de pendientes con su carencia, tier y clase. v0.57 (Pablo 19/12): pasa a la semana siguiente («Semana que viene» = Sí) sin duplicar el estímulo. */
 function anadirPendiente_(r, motivo) {
-  filasEnHoja_(HOJAS.PENDIENTES, [bancoFilaDe_(r, motivo)]);
+  if (pendYaEnBanco_(r)) { MEMO = null; return; }
+  filasEnHoja_(HOJAS.PENDIENTES, [bancoFilaDe_(r, motivo, { 'SEMANA QUE VIENE': /MOLESTIA/i.test(String(motivo || '')) ? 'No' : 'Sí' })]);
   MEMO = null; BANCO_SUCIO_ = true;
 }
 
@@ -2226,6 +2227,11 @@ function configurarSin_() {
   try { logc_('OK · v0.49 notas por bloque: ' + prepararNotas_()); } catch (e) { logc_('AVISO · v0.49 notas por bloque: ' + e); }
   try { logc_('OK · v0.50 notas de sesión: ' + prepararNotasSesion_()); } catch (e) { logc_('AVISO · v0.50 notas de sesión: ' + e); }
   try { logc_('OK · v0.50 caducidad de reglas: ' + prepararCaducidad_() + ' · ' + caducarReglas_()); } catch (e) { logc_('AVISO · v0.50 caducidad de reglas: ' + e); }
+  try { logc_('OK · ' + prepararDepuracionV053_()); } catch (e) { logc_('AVISO · v0.53 depuración: ' + e); }
+  try { logc_('OK · ' + prepararBarraPV055_()); } catch (e) { logc_('AVISO · v0.55 barra P: ' + e); }
+  try { logc_('OK · ' + prepararFlujoV057_()); } catch (e) { logc_('AVISO · v0.57 flujo: ' + e); }
+  try { logc_('OK · ' + prepararPendientesV058_()); } catch (e) { logc_('AVISO · v0.58 pendientes: ' + e); }
+  try { logc_('OK · ' + prepararLesionesV059_()); } catch (e) { logc_('AVISO · v0.59 lesiones: ' + e); }
   try { logc_('OK · v0.48 uso de la app: ' + prepararUsoApp_()); } catch (e) { logc_('AVISO · v0.48 uso de la app: ' + e); }
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'usoDiario') borrarDisp_(t); });
   reintentar_(function () { return ScriptApp.newTrigger('usoDiario').timeBased().everyDays(1).atHour(4).nearMinute(45).inTimezone(CONFIG.ZONA).create(); }, 'disparador usoDiario');   // v0.48 · resumen de uso diario (el semanal va dentro de domingoNoche)
@@ -3459,7 +3465,6 @@ function generarExtras_(lunes, opts) {
       log.push(c === 'MU1' ? 'Ensayo de Murph con chaleco' : 'Taper: test de WODs + estrategia');
     });
   } catch (eV29) { Logger.log('Murph/taper: ' + eV29); }
-  if (!MBM) try { ordenarHalteroJueves_(lunes, nuevos); } catch (eHj) { Logger.log('Haltero jueves: ' + eHj); }   // v0.31 · deathnote A2
   try { warmupLunes_(lunes, nuevos, sello, permitidos, log); } catch (eWu) { Logger.log('Warm-up lunes: ' + eWu); }   // v0.31
   if (OP) try { nuevos = nuevos.concat(opBloques_(lunes, OP, sello, permitidos)); } catch (eOp3) { Logger.log('Modo operación · bloques: ' + eOp3); }
   // 6.6 · escribir (o devolver la simulación)
@@ -3579,7 +3584,7 @@ function carreraSemana_(lunes) {
   var ini = (String(g[1] && g[1][0]).match(/(\d{1,2})\s+([A-Z]{3})\s+(\d{4})/i) || []);
   var MES = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SEP: 9, OCT: 10, NOV: 11, DIC: 12 };
   if (!ini[1]) return [];
-  var base = ini[3] + '-' + ('0' + MES[norm(ini[2])]).slice(-2) + '-' + ('0' + ini[1]).slice(-2), nSem = Math.round((Date.parse(lunes) - Date.parse(lunesDe_(base))) / 864e5 / 7) + 1;
+  var base = ini[3] + '-' + ('0' + MES[norm(ini[2])]).slice(-2) + '-' + ('0' + ini[1]).slice(-2), nSem = Math.round((Date.parse(lunes) - Date.parse(lunesDe_(base))) / 864e5 / 7) + 1 - carreraRetraso_(lunes);   // v0.57 · calidad/potencia no hecha → la progresión de carrera se prolonga una semana
   var dentro = false, out = [], titulo = '';
   g.forEach(function (r) {
     var t = String(r[0]).trim(), m = t.match(/^(\d{2})\s*·/);
@@ -3978,7 +3983,7 @@ function subirEventosACal_() { listar_(HOJAS.EVENTOS).forEach(function (r) { if 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Road To Elite')
     .addItem('Cargar Fabrik · semana siguiente', 'menuCargarFabrikSiguiente').addItem('Cargar Fabrik · esta semana', 'menuCargarFabrikActual')
-    .addItem('Cargar extras · semana siguiente', 'menuExtrasSiguiente').addSeparator()
+    .addItem('Cargar extras · semana siguiente', 'menuExtrasSiguiente').addItem('Reajustar extras a Fabrik (de hoy al domingo)', 'menuReajustarFabrik').addSeparator()
     .addItem('Semana en bloques · actualizar', 'menuSemanaBloques').addItem('＋ Añadir bloque (cualquier día y hueco)', 'menuAnadirBloque').addItem('Enviar por correo los estímulos de la semana', 'menuEnviarResumen').addItem('Informe SS / S de la semana · actualizar', 'menuInformeSemana').addSeparator()
     .addItem('Motor · analizar WODs de Fabrik ahora', 'menuMotorAhora').addItem('Motor · explicar con Gemini (8)', 'menuGemini')
     .addItem('Competis · actualizar desde la app de Gabi', 'menuCompetis').addItem('Lesiones · completar con IA (Gemini)', 'menuLesionesIA').addItem('Estímulos en bloques (incentivar)', 'menuEstimulosBloques').addItem('Aprendizaje · analizar la semana y generar preguntas', 'menuAprendizaje').addItem('Backup completo ahora', 'menuBackupAhora').addItem('Vídeos · revisar enlaces ahora', 'menuRevisarVideos').addItem('Motor · KNOWLEDGE + aprender del ciclo ahora', 'menuAprenderCiclo').addItem('Agente del PC · ver token', 'menuTokenAgente').addItem('Agente del PC · cambiar token (PC perdido)', 'menuNuevoTokenAgente')
@@ -8632,9 +8637,10 @@ function asegurarWarmupLunes_(lunes) {
  *  · Fabrik cuenta primero: si un bloque de Fabrik (o un extra tuyo) del mismo día ya trae un código, ese componente se quita (el bloque encoge, nunca se apila).
  *    Un microbloque sin componentes no se crea.
  *  · Carrera y ergo solo de mañana y solo los días con mañana (hasta APP · CONFIG › regla_am_hasta_…: mar, mié y vie; sáb solo Z2 ≤35′).
- *  · Jueves: sesión propia, técnica sin fatiga; el metcon de Fabrik del jueves queda OCULTO y va P1–P4 + un metcon corto de poca fatiga.
+ *  · Jueves (v0.57): si Gabi lo marca Z2 (transición), su metcon se interpreta (ergo Z2 + SS/S de bajo coste). Los días de cada microbloque
+ *    NO son fijos: 52_flujo_semana.gs los recoloca cada semana según la carga real de Fabrik (exigente → días duros; técnico → tranquilos).
  *  · Cuerda y RMU justo antes de la clase. Días sin mañana: nada antes de la clase (solo el warm-up diario).
- *  · Una grabación de WOD de competición (APP · EVENTOS) sustituye al P1–P4 del jueves (la 2.ª, al integrado R04 del sábado).
+ *  · Una grabación de WOD de competición (APP · EVENTOS) sustituye al P1–P4 de la semana (integrado del día más duro).
  *  · Estímulos IA (IA1/IA2): solo se colocan si hay fila vigente en «MOTOR · ESTÍMULOS IA» (libro Motor). Si no, nada.
  *  · Al final se comprueban las metas con avanceMetas_ (lo mismo que ve la app): lo que falte de la semana (y del mes, repartido) se añade al microbloque afín.
  */
@@ -8780,8 +8786,9 @@ function mbConstruirSemana_(E) {
   var cfg = mbCfg_(), lunes = E.lunes, cat = E.cat, SM = mbSemanaMes_(lunes), k = Math.min(SM.s, 4) - 1, log = E.log;
   var pl = mbDiasPlan_(lunes, E.esAuto), jue = sumarDias(lunes, 3);
   E.mb = { built: [], pl: pl, cfg: cfg, SM: SM, ocultos: [], contador: {} };
-  // 1 · jueves: el metcon de Fabrik queda OCULTO (no hay metcon de Gabi; va P1–P4 + metcon corto de poca fatiga)
-  if (!E.permitidos || E.permitidos[jue]) pl[jue].fab.filter(mbEsMetcon_).forEach(function (r) { E.mb.ocultos.push(r); pl[jue].fab.splice(pl[jue].fab.indexOf(r), 1); pl[jue].filas.splice(pl[jue].filas.indexOf(r), 1); });
+  // 1 · jueves (v0.57): SOLO si el metcon de Gabi del jueves es Z2 (día de transición) queda OCULTO y se interpreta (ergo Z2 + SS/S de bajo coste).
+  //     Si ese jueves Fabrik trae otro metcon, se respeta tal cual (día a día según Fabrik).
+  if (!E.permitidos || E.permitidos[jue]) pl[jue].fab.filter(function (r) { return mbEsMetcon_(r) && /ZONA 2|\bZ2\b|AEROBIC CONDITIONING/.test(norm((r['TÍTULO'] || '') + ' ' + (r.CONTENIDO || ''))); }).forEach(function (r) { E.mb.ocultos.push(r); pl[jue].fab.splice(pl[jue].fab.indexOf(r), 1); pl[jue].filas.splice(pl[jue].filas.indexOf(r), 1); });
   if (E.mb.ocultos.length) {
     if (!E.sim) E.mb.ocultos.forEach(function (r) { actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: 'OCULTO', ACTUALIZADO: ahora_() }); });
     MEMO = null; log.push('Jueves: metcon de Fabrik oculto (' + E.mb.ocultos.map(function (r) { return r['TÍTULO']; }).join(', ') + ')');
@@ -8921,7 +8928,7 @@ function mbAcepta_(E, b, c) {
   if (b.ia || codigosDe_(b.o['CÓDIGOS']).indexOf(c) >= 0 || mbCodsDia_(E, b.iso).indexOf(c) >= 0) return false;
   if (MB_CARRERA_.test(c) !== (b.mb === 'MB1')) return false;   // carrera y ergo solo en MB1 (mañana) y MB1 solo admite carrera
   if (MATERIAL_.anillasCuerda.test(c) && b.mb !== 'MB3') return false;
-  if (b.dia === 3 && (MB_FATIGA_ALTA_.test(c) || (familiaSin_([c]) === 'fatiga' && b.mb !== 'MB6'))) return false;
+  if (!flujoExigentePermitido_(b.iso || sumarDias(E.lunes, b.dia)) && (MB_FATIGA_ALTA_.test(c) || (familiaSin_([c]) === 'fatiga' && b.mb !== 'MB6'))) return false;   // v0.57 · fatiga solo en días duros de Fabrik
   if (/^R0[14]$/.test(c) && b.mb !== 'MB6' && b.mb !== 'MB8') return false;
   if (b.mb === 'MB6' && !/^(R01|C0\d|T0\d|M33|M32|M35|V01|M57|M05|M07|M64)$/.test(c)) return false;
   if (c === 'M38' && b.iso <= E.mb.cfg.corteAM) return false;
@@ -9009,6 +9016,7 @@ function mbRellenar_(E) {
 /** Jueves: metcon corto de poca fatiga con movimientos no tocados en 3 semanas (candidatos del libro Motor › MOTOR · JUEVES, columnas I:N). */
 function mbMetconJueves_(E) {
   var jue = sumarDias(E.lunes, 3), d = E.ctx.dias[3]; if ((E.permitidos && !E.permitidos[jue]) || d.descanso || d.bloqPM) return;
+  if (!E.mb.ocultos.length && !listar_(HOJAS.PLAN).some(function (r) { return celdaIso_(r.FECHA) === jue && norm(r.ORIGEN) === 'FABRIK' && /OCULTO/.test(norm(r.ESTADO)); })) return;   // v0.57 · solo si el de Gabi era Z2
   var cand = [];
   try { var sh = motorLibro_().getSheetByName('MOTOR · JUEVES'); if (sh && sh.getLastRow() > 1) sh.getRange(2, 9, sh.getLastRow() - 1, 6).getDisplayValues().forEach(function (r) { r.forEach(function (v) { (String(v).toUpperCase().match(/\b[A-Z]{1,2}\d{2}\b/g) || []).forEach(function (c) { if (cand.indexOf(c) < 0) cand.push(c); }); }); }); } catch (e) {}
   MB_POOL_JUEVES_.forEach(function (c) { if (cand.indexOf(c) < 0) cand.push(c); });
@@ -11949,6 +11957,24 @@ HOJAS.INICIO = 'INICIO';
 var INICIO_MARCA_CLAUDE_ = '⟳ Claude';
 var INICIO_DESDE_ = '2026-11-30';   // APP · CONFIG › inicio_semanal_desde manda si existe
 function inicioDesde_() { var v = ''; try { v = celdaIso_(leerConfig_().inicio_semanal_desde); } catch (e) {} return v || INICIO_DESDE_; }
+var INICIO_VISTAZO_FILAS_ = 14;   // v0.61 · filas reservadas por día en «Semana de un vistazo»
+/** v0.61 · fórmula de una columna (día k) del vistazo: bloques del día ordenados por turno y orden. Sintaxis inglesa (setFormula). */
+function inicioVistazoFormula_(filaLunes, k) {
+  var P = "'" + HOJAS.PLAN + "'!", c = function (l) { return P + '$' + l + '$2:$' + l; };
+  return '=ARRAYFORMULA(LET(d,TEXT($B$' + filaLunes + '+' + k + ',"dd/mm/yyyy"),f,' + c('B') + ',fx,IF(ISNUMBER(f),TEXT(f,"dd/mm/yyyy"),TRIM(f&"")),' +
+    'e,' + c('Q') + ',ti,' + c('I') + ',tu,' + c('D') + ',o,' + c('E') + ',ori,' + c('F') + ',mi,' + c('L') + ',' +
+    'ok,(fx=d)*(ti<>"")*(e<>"CANCELADO")*(e<>"NO HACER")*(e<>"OCULTO")>0,' +
+    'IFERROR(SORT(FILTER(tu&" · "&IF(ori="FABRIK","Fabrik · ","")&ti&IF(mi<>""," · "&mi&"′",""),ok),FILTER(tu,ok),TRUE,FILTER(o,ok),TRUE),"Descanso")))';
+}
+function inicioVistazoPintar_(sh, lunes, fLun, fVis) {
+  var p = lunes.split('-');
+  sh.getRange(fLun, 2).setFormula('=DATE(' + (+p[0]) + ',' + (+p[1]) + ',' + (+p[2]) + ')').setNumberFormat('dd/mm/yyyy');
+  sh.getRange(fLun, 3, 1, INICIO_COLS_ - 2).mergeAcross();
+  for (var k = 0; k < 7; k++) sh.getRange(fVis, k + 1).setFormula(inicioVistazoFormula_(fLun, k));
+  sh.getRange(fVis, 1, INICIO_VISTAZO_FILAS_, 7).setBackground('#ffffff').setFontWeight('normal').setWrap(true).setVerticalAlignment('top')
+    .setBorder(true, true, true, true, true, false, '#cccccc', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(fVis - 1, 1, 1, 7).setHorizontalAlignment('center');
+}
 var INICIO_F_DIAS_ = 6, INICIO_COLS_ = 7;   // primera fila de los 7 días (A6) y columnas visibles (A–G); H = ISO del día, I = huella/estado de claves
 if (typeof VISIBLES_ !== 'undefined' && VISIBLES_.indexOf(HOJAS.INICIO) < 0) VISIBLES_.unshift(HOJAS.INICIO);
 if (typeof SALUD_PERIODOS_ !== 'undefined') SALUD_PERIODOS_.feedbackSemanalDomingo = 168;
@@ -12523,6 +12549,12 @@ function pintarInicio_(lunes, opts) {
     fila(['INICIO · SEMANA ' + isoAFecha(lunes).slice(0, 5) + '–' + isoAFecha(fin).slice(0, 5) + ' · S' + numSemana_(lunes), '', '', '', '', '', 'Pintado ' + ahora_()], 'titulo');
     fila(['Semana', isoAFecha(lunes) + ' – ' + isoAFecha(fin), 'Fase del ciclo Fabrik', inicioFaseCiclo_(lunes), 'Modo operación', inicioFaseOp_(lunes), ''], 'info');
     fila(['']);
+    // v0.61 · Pablo 27/12: la semana DE UN VISTAZO en horizontal (columnas = días, hacia abajo = bloques). Fórmulas vivas sobre APP · PLAN.
+    fila(['SEMANA DE UN VISTAZO'], 'seccion');
+    var fVisLun = fila(['Lunes', '', 'Se actualiza sola con lo que haya en el plan (sin cancelados, «no hacer» ni ocultos). Cambia la fecha de la columna B para ver otra semana.'], 'info');
+    fila(isos.map(function (iso) { return diaDe_(iso).toUpperCase() + ' ' + isoAFecha(iso).slice(0, 5); }), 'cab');
+    var fVis = filas.length + 1; for (k = 0; k < INICIO_VISTAZO_FILAS_; k++) fila([''], 'vis');
+    fila(['']);
     // v0.41.2 · FOCO arriba del todo: carencias SS/S/A, objetivos 2027–2028 y cómo se atacan esta semana (lo mismo que la 1.ª opción del menú)
     fila(['FOCO · CARENCIAS Y OBJETIVOS 2027–2028 · cómo se atacan esta semana'], 'seccion');
     var fFocoRes = fila([F ? 'Dosis real hecha en el ciclo, lo que toca esta semana, lo previsto y el avance a 2027 / 2028 (lo pasado sin registro cuenta como hecho)' +
@@ -12572,7 +12604,8 @@ function pintarInicio_(lunes, opts) {
     for (var f = 1; f <= filas.length; f++) { var kk = col[tipos[f]] || ['#ffffff', '#000000', 'normal']; bg.push(new Array(W).fill(kk[0])); fc.push(new Array(W).fill(kk[1])); fw.push(new Array(W).fill(kk[2])); }
     sh.getRange(1, 1, filas.length, W).setBackgrounds(bg).setFontColors(fc).setFontWeights(fw).setVerticalAlignment('top').setWrap(true);
     sh.getRange(1, 1).setFontSize(14).setWrap(false);
-    [95, 95, 300, 270, 200, 340, 220].forEach(function (w, j) { sh.setColumnWidth(j + 1, w); });
+    [215, 215, 215, 215, 215, 215, 215].forEach(function (w, j) { sh.setColumnWidth(j + 1, w); });   // v0.61: 7 columnas iguales (una por día en el vistazo)
+    try { inicioVistazoPintar_(sh, lunes, fVisLun, fVis); } catch (eV) { Logger.log('INICIO vistazo: ' + eV); }
     sh.getRange(fObj, 2, 1, W - 1).mergeAcross(); sh.getRange(fFb + 1, 1, 1, W).mergeAcross(); sh.getRange(fFocoRes, 1, 1, W).mergeAcross();
     fFoco.forEach(function (r, i) { if (Fo[i].resto) sh.getRange(r, 3, 1, W - 2).mergeAcross(); });
     try { if (fRad.length) focoRadarPintar_(sh, fRad, fRadGraf); } catch (eRd) { Logger.log('INICIO radar: ' + eRd); }
@@ -13039,7 +13072,7 @@ var FB_ = [
     sust: 'Peso muerto rumano con KB 3 × 8 · RIR 3 · respiración continua.',
     comp: { t: 'Movilidad de cadera + dorsal + antiextensión', c: 'Colgado pasivo 2 × 30″ · 90/90 de cadera 2 × 6+6 · bird dog 2 × 8+8 con pausa 2″. Sin Nordic ni hip thrust si esa semana hay carrera de calidad.', min: 8 },
     ciencia: 'Fisiología: fuerza de cadena posterior y de agarre que sostiene el primer tirón y el trineo. Biología: alto coste neural y lumbar: pocas series pesadas, nunca al fallo, y vigilar la respuesta a 24–48 h (BIBLIA §4.3).',
-    interf: '≥72 h antes del haltero técnico pesado (jueves) si se puede, no la víspera de la calidad ni de la larga, y no junto a trineo o sandbag pesados en 48 h.' },
+    interf: '≥72 h antes del haltero técnico pesado si se puede, no la víspera de la calidad ni de la larga, y no junto a trineo o sandbag pesados en 48 h.' },
   { c: 'FB04', n: 'Peso muerto agarre de snatch', p: 'Bisagra', prio: 8, tipo: 'barra', rm: 'DEADLIFT', pctRm: 0.8, min: 18, pierna: true, bisagra: true, carga: 'PIERNA AGARRE SNC', op: ['ejercicio_intenso'],
     re: /SNATCH[- ]?GRIP DEADLIFT|SNATCH DEADLIFT|\bSG ?DL\b|PESO MUERTO (CON )?AGARRE (DE )?SNATCH/, no: /\bRDL\b|ROMANIAN/,
     acc: 'Agarre de gancho: 2 × 20″ hold al final · torácica: open book 8+8.',
@@ -13994,7 +14027,7 @@ function dsOpDe_(c) {
   try { if (OP_COD_.apoyo_cabeza.test(c)) return ['apoyo_cabeza']; if (OP_COD_.inversiones.test(c)) return ['inversiones']; if (OP_COD_.impacto_carrera.test(c)) return ['impacto_carrera']; } catch (e) {}
   return DS_FATIGA_.test(c) ? ['ejercicio_intenso'] : ['ejercicio_moderado'];
 }
-/** Coloca un código: dentro de un microbloque que lo admita (dosis corta) o en un bloque propio. Jueves técnico: nada de fatiga. */
+/** Coloca un código: dentro de un microbloque que lo admita (dosis corta) o en un bloque propio. v0.57: lo de fatiga solo en días duros de Fabrik (flujoExigentePermitido_). */
 function dsPoner_(E, c, por, opts) {
   opts = opts || {};
   var comp = dsComp_(c, E.cat); if (!comp) return null;
@@ -14002,7 +14035,7 @@ function dsPoner_(E, c, por, opts) {
   if (DS_FINAL_.test(c)) opts.propio = true;   // al final de la sesión: nunca dentro de un microbloque de antes de la clase
   if (E.MBE && E.MBE.mb && !opts.propio) {
     var b = null; try { b = mbDestino_(E.MBE, comp.cods[0]); } catch (e) { b = null; }
-    if (b && !(DS_FATIGA_.test(c) && b.dia === 3) && !ev[b.iso]) {
+    if (b && !(DS_FATIGA_.test(c) && !flujoExigentePermitido_(b.iso)) && !ev[b.iso]) {
       if (!b.recienCreado) mbAnadirComp_(b, comp, opts.etiqueta || 'dosis', !!opts.completo);
       b.o['POR QUÉ (cursiva)'] = por + ' ' + String(b.o['POR QUÉ (cursiva)'] || '');
       b.recienCreado = false; b.o._ds = true;
@@ -14012,7 +14045,7 @@ function dsPoner_(E, c, por, opts) {
   }
   var e = { c: comp.cods[0], n: comp.nombre, min: comp.min, op: dsOpDe_(c), anillas: MATERIAL_.anillasCuerda.test(comp.cods[0]), pierna: false, comp: { min: comp.min, prep: false } };
   var perm = {}, dias = E.ctx.dias.map(function (d) { return d.iso; });
-  dias.forEach(function (iso, i) { if ((!E.permitidos || E.permitidos[iso]) && !(DS_FATIGA_.test(c) && i === 3) && !ev[iso] && !(c === 'M69' && fbMetconPM_(E, iso))) perm[iso] = 1; });   // v0.49 · el agarre (M59) sí va tras el metcon: deciden su carga y sus reglas (agrHueco_)
+  dias.forEach(function (iso, i) { if ((!E.permitidos || E.permitidos[iso]) && !(DS_FATIGA_.test(c) && !flujoExigentePermitido_(iso)) && !ev[iso] && !(c === 'M69' && fbMetconPM_(E, iso))) perm[iso] = 1; });   // v0.49 · el agarre (M59) sí va tras el metcon: deciden su carga y sus reglas (agrHueco_)
   var E2 = Object.assign({}, E, { permitidos: perm }), h = null, run = MB_CARRERA_.test(comp.cods[0]);
   if (run) {   // carrera y ergo: solo mañanas (Endurance de mañana), con la puntuación clásica de huecos
     try { h = puntuarHuecos_(E.candDe({ 'TÍTULO': comp.nombre, CONTENIDO: comp.contenido, 'CÓDIGOS': comp.cods.join('|'), MIN: comp.min, ORIGEN: 'CARRERA' }), E.ctx).filter(function (x) { return x.turno === 'AM' && perm[x.iso]; })[0] || null; } catch (eR) { h = null; }
@@ -14130,7 +14163,7 @@ function csSemana_(E, cob, reg) {
       return 'Plan · ' + host.FECHA.slice(0, 5) + ' · dentro de «' + host['TÍTULO'] + '» · ID ' + host.ID;
     }
     var e = csE_(x), hh = null, perm = {};
-    E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !((x.fam === 'metabolico' || x.fat) && i === 3) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
+    E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !((x.fam === 'metabolico' || x.fat) && !flujoExigentePermitido_(d.iso)) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
     try { hh = fbHueco_(Object.assign({}, E, { permitidos: perm }), e, 'prog', null, E.yaFB || []); } catch (eh) { hh = null; }
     if (!hh) return 'Sin hueco · ' + isoAFecha(lunes).slice(0, 5);
     var o = { ORIGEN: x.fam === 'metabolico' || x.fam === 'fuerza' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1), CONTENIDO: csContenido_(x, k, n, sumarDias(lunes, -7 * k)), INTENSIDAD: x.fam === 'metabolico' || x.fat ? '🟠 Interferencia RPE 7' : x.fam === 'fuerza' ? '🟠 Fuerza · RPE 7–8,5' : '🟢 Técnico', MIN: x.min,
@@ -15072,7 +15105,7 @@ CICLOS_S_V042_.forEach(function (x) { CICLOS_S_.push(x); CS_POR_[x.id] = x; });
  *     «Potencia / explosividad» (S-POT, 37_agarre_potencia.gs): un solo estímulo S que cuenta los saltos como parte suya.
  * 4 · v0.44 · El bloque M73 es la CADENA PIE-CADERA (objetivo clave): dedo gordo, tobillo-rodilla, cadera y glúteo medio, isquios (Nordic) y split OH squat unilateral, en cada sesión.
  *     También entra aquí natación y bici como alternativas de endurance desde APP · CONFIG › natacion_bici_desde.
- * APP · CONFIG: plio_paso (20, % que sube cada mes) · plio_inicio (fecha opcional que sustituye al inicio calculado).
+ * APP · CONFIG: plio_paso (20, % que sube cada semana; plio_unidad = semana | mes) · plio_inicio (fecha opcional que sustituye al inicio calculado).
  * Repo público: aquí no hay datos personales ni de salud.
  */
 var PLIO_COD_ = /^(W07|W08|M52)$/, PLIO_TXT_ = /PLIOMETR|POGO|BOX JUMP|BROAD JUMP|DEPTH JUMP|SQUAT JUMP|CONTRASTE|FRENCH CONTRAST|SALTOS ASISTIDOS/;
@@ -15133,20 +15166,23 @@ DOSIS_BASE_.push(
     intens: GMED_INTENS_, fab: 'Sí si un bloque de accesorios de Fabrik trae Nordic, búlgara, elevación de talones, curl o hip extension de isquios, glúteo medio o Spanish squat (no el calentamiento ni un metcon).', fuente: GMED_FUENTE_ }
 );
 
-function plioCfg_() { var c = {}; try { c = leerConfig_(); } catch (e) {} return { paso: Math.max(5, Math.min(100, parseFloat(String(c.plio_paso || '').replace(',', '.')) || 20)) / 100, inicio: celdaIso_(c.plio_inicio) || '' }; }
+function plioCfg_() { var c = {}; try { c = leerConfig_(); } catch (e) {} var sem = !/^mes/i.test(String(c.plio_unidad || 'semana'));   // v0.56.2 · Pablo 29/12: la subida es por SEMANA (plio_unidad = semana | mes)
+  return { paso: Math.max(5, Math.min(100, parseFloat(String(c.plio_paso || '').replace(',', '.')) || 20)) / 100, inicio: celdaIso_(c.plio_inicio) || '', dias: sem ? 7 : 30, ud: sem ? 'semana' : 'mes' }; }
 /** Fase de la regla de pliometría para un día: { fase: 'previa' | 'post' | 'normal', pct (0–1), mes, txt }. */
 function plioFase_(iso) {
   var c = {}, P = plioCfg_(), F0 = null; try { F0 = opFechas_(); } catch (e) {}
-  if (!F0) return { fase: 'normal', pct: 1, mes: 0, txt: 'sin op_fecha_* en APP · CONFIG: pliometría e impacto sin restricción' };   // v0.49 · Pablo 08/12: sin fechas no hay regla de operación
   try { c = opCfg_(); } catch (e) {}
+  if (!F0 && !c.d0) return { fase: 'normal', pct: 1, mes: 0, txt: 'sin fecha de operación en APP · CONFIG: pliometría e impacto sin restricción' };   // v0.49 · Pablo 08/12: sin fechas no hay regla de operación
+  F0 = F0 || {};
   var d0 = c.d0 || F0.deporte || F0.sudar || c.prevista;
-  if (iso < d0) return { fase: 'previa', pct: 0, mes: 0, txt: 'hasta la operación (' + isoAFecha(d0) + ') no se añade pliometría: va el refuerzo de glúteo medio, cadera y tobillo-rodilla' };
+  // v0.56.1 · Pablo 29/12: con plio_inicio ANTES de la operación, la pliometría vuelve desde esa fecha (+paso % cada mes) hasta D0
+  if (iso < d0 && !(P.inicio && P.inicio < d0 && iso >= P.inicio)) return { fase: 'previa', pct: 0, mes: 0, txt: 'hasta la operación (' + isoAFecha(d0) + ') no se añade pliometría: va el refuerzo de glúteo medio, cadera y tobillo-rodilla' };
   var F = null; try { F = opFechas_(); } catch (e) {}
-  var ini = P.inicio || (F && F.sudar) || d0;
+  var ini = iso < d0 ? P.inicio : ((P.inicio && P.inicio >= d0 ? P.inicio : '') || (F && F.sudar) || sumarDias(d0, 15));   // sin fecha de la clínica: desde D15 (regla de Pablo 26/12)
   if (iso < ini) return { fase: 'post', pct: 0, mes: 0, txt: 'tras la operación, sin permiso de impacto todavía: solo refuerzo' };
-  var mes = Math.floor((Date.parse(iso) - Date.parse(ini)) / (30 * 864e5)) + 1, pct = Math.min(1, Math.round(P.paso * mes * 100) / 100);
-  return { fase: pct >= 1 ? 'normal' : 'post', pct: pct, mes: mes, ini: ini,
-    txt: pct >= 1 ? 'pliometría al 100 % (mes ' + mes + ' desde el ' + isoAFecha(ini) + ')' : 'mes ' + mes + ' desde el ' + isoAFecha(ini) + ': pliometría al ' + Math.round(pct * 100) + ' % del bloque, el resto refuerzo' };
+  var mes = Math.floor((Date.parse(iso) - Date.parse(ini)) / (P.dias * 864e5)) + 1, pct = Math.min(1, Math.round(P.paso * mes * 100) / 100);
+  return { fase: pct >= 1 ? 'normal' : 'post', pct: pct, mes: mes, ud: P.ud, ini: ini,
+    txt: pct >= 1 ? 'pliometría al 100 % (' + P.ud + ' ' + mes + ' desde el ' + isoAFecha(ini) + ')' : P.ud + ' ' + mes + ' desde el ' + isoAFecha(ini) + ': pliometría al ' + Math.round(pct * 100) + ' % del bloque, el resto refuerzo' };
 }
 function plioEsBloque_(o) {
   if (dsEsFab_(o)) return false;
@@ -15312,8 +15348,10 @@ catalogo_ = function () {
  *    después los METCON; dentro, por fecha original. El banco se reordena solo al escribir en él.
  *  · ESTADO: Pendiente · Programado dd/mm · Descartado. «SEMANA QUE VIENE» = Sí → «Cargar extras» de la semana siguiente lo coloca
  *    con el motor de siempre; con «No» se queda esperando (no caduca).
+ *  · v0.57 (Pablo 19/12): lo que no se completa en la semana pasa SOLO a la semana siguiente (Sí por defecto, salvo molestia),
+ *    sin duplicar el estímulo, y si es una progresión se prolonga una semana (53_pendientes_progresion.gs).
  *  · «Programar ahora» (pend_programar): mejor hueco de la semana con el motor de colocación (contextoSemana_ / puntuarHuecos_, 48 h,
- *    dobles de la semana) + reglas de la dosis (jueves técnico, máx. 2 intensos añadidos, tope de HSPU EXTRA). Si la semana está cargada,
+ *    dobles de la semana) + reglas de la dosis (exigente solo en días duros de Fabrik, máx. 2 intensos añadidos, tope de HSPU EXTRA). Si la semana está cargada,
  *    propone sustituir un EXTRA generado por la app (nunca Fabrik ni lo tuyo, salvo que lo elijas tú) con su motivo.
  *    Confirmar: hueco propuesto · sustituir el extra X · día/turno a mano · sustituir a mano cualquier bloque.
  */
@@ -15454,7 +15492,7 @@ function bancoBloque_(p) {
     MIN: p.MIN || 15, 'CÓDIGOS': p['CÓDIGOS'] || '', INTENSIDAD: p.CLASE === 'METCON' ? 'RPE 7–8' : '', PENDIENTE_ID: p.ID,
     'POR QUÉ (cursiva)': 'Del banco de pendientes' + (p['FECHA ORIGINAL'] ? ' (original del ' + p['FECHA ORIGINAL'] + (p.MOTIVO ? ': ' + String(p.MOTIVO).slice(0, 120) : '') + ')' : '') + '.' + car };
 }
-/** ¿Es «intenso» para la ley 2 o fatigante para el jueves técnico? */
+/** ¿Es «intenso» para la ley 2 o fatigante (solo días duros de Fabrik)? */
 function bancoIntenso_(o) { try { return dsIntensos_([Object.assign({ FECHA: '2000-01-01', TURNO: 'PM' }, o)]) > 0; } catch (e) { return /^(W04|R0\d)$/.test(codigosDe_(o['CÓDIGOS'])[0] || ''); } }
 function bancoFatiga_(o, cand) { var f = false; try { f = dsFatiga_(o); } catch (e) {} return f || cand.duro || norm(o.ORIGEN) === 'Z6–Z8' || bancoEsMetcon_(o); }
 /** Filas del PLAN de la semana (vivas) para las reglas de la dosis. */
@@ -15471,10 +15509,9 @@ function bancoReglasSemana_(o, filas) {
   if (mio && hs + mio > tope) mal.push('pasaría de ' + tope + ' HSPU EXTRA en la semana (' + hs + ' + ' + mio + ')');
   return mal;
 }
-/** Penalizaciones propias del hueco: jueves técnico (sin fatiga) y días pasados. */
+/** Penalizaciones propias del hueco. v0.57: lo exigente solo en días duros de Fabrik (los tranquilos y el jueves de transición, no). */
 function bancoAjusteHueco_(h, o, cand) {
-  var dow = (new Date(h.iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  if (dow === 3 && h.turno === 'PM' && bancoFatiga_(o, cand)) { h.puntos += 10; h.choques = ['jueves técnico: sesión sin fatiga'].concat(h.choques || []); }
+  if (bancoFatiga_(o, cand) && !flujoExigentePermitido_(h.iso)) { h.puntos += 10; h.choques = ['día tranquilo de Fabrik: lo exigente va a los días duros'].concat(h.choques || []); }
   return h;
 }
 function bancoLunesObjetivo_(b) { var hoy = hoyIso_(), l = lunesDe_(b && b.lunes || hoy); return l < lunesDe_(hoy) ? lunesDe_(hoy) : l; }
@@ -16345,7 +16382,9 @@ function infEsMotor_(r) { var cs = codigosDe_(r['CÓDIGOS']); return /CARRERA|Z6
 /** v0.48.2 · El metcon Z2 interpretado del jueves SUSTITUYE al de Gabi: es la clase, no un extra. */
 function infEsClase_(r) { return /^METCON Z2 \(INTERPRETACION/.test(norm(r['TÍTULO'] || '')); }
 /** v0.51.1 · Excepción de Pablo (13/12): bloques marcados «fuera de cómputo» (título) no cuentan para el tope de extras por sesión ni el de la semana. */
-function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')); }
+function infFueraComputo_(r) { return /FUERA DE COMPUTO/.test(norm((r && (r['TÍTULO'] || r.BLOQUE)) || '')) || infEsWarmup_(r); }
+/** v0.59.1 · Pablo 19/12: el warm-up (8–12′) NO cuenta en el tiempo de extras; por eso tiene su propio límite. */
+function infEsWarmup_(r) { return !!r && (norm(r.ORIGEN) === 'MOVILIDAD' || codigosDe_(r['CÓDIGOS']).indexOf('W41') >= 0); }
 function infMinExtras_(filas) { return filas.reduce(function (a, r) { return a + (dsEsFab_(r) || infEsMotor_(r) || infEsClase_(r) || infFueraComputo_(r) || norm(r.ORIGEN) === 'OPERACION' ? 0 : dsNum_(r.MIN, 0)); }, 0); }
 /** Filas que el generador nunca toca: Fabrik, con candado (a mano o de una reestructura) y ocultas o canceladas. */
 function infIntocable_(r) {
@@ -16369,7 +16408,7 @@ function infPonerCiclo_(E, x, k, n, por, ev) {
   var G = null; try { if (typeof csGate_ === 'function') G = csGate_(E, x); } catch (e) { G = null; }
   if (G && G.salta) return null;
   var e = csE_(x), perm = {};
-  E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !ev[d.iso] && !((x.fam === 'metabolico' || x.fat) && i === 3) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
+  E.ctx.dias.forEach(function (d, i) { if ((!E.permitidos || E.permitidos[d.iso]) && !ev[d.iso] && !((x.fam === 'metabolico' || x.fat) && !flujoExigentePermitido_(d.iso)) && (!G || !G.perm || G.perm[d.iso])) perm[d.iso] = 1; });
   var hh = null; try { hh = fbHueco_(Object.assign({}, E, { permitidos: perm }), e, 'prog', null, E.yaFB || []); } catch (eh) { hh = null; }
   if (!hh) return null;
   var o = { ORIGEN: x.fam === 'metabolico' || x.fam === 'fuerza' ? 'EXTRA' : 'TÉCNICA', 'TÍTULO': 'CICLO S · ' + x.n + ' · S' + (k + 1) + ' · 2.ª exposición',
@@ -16450,12 +16489,13 @@ function infRellenar_(E, out) {
     var c2 = porId(c.id);
     item(c.id, 'SS', c2.pObjProg >= 1 ? 'sí' : c2.prog > 0 ? 'parcial' : 'no', c2.pObjProg >= 1 ? '' : motivo || 'sin hueco', c2.pObjProg >= 1 ? '' : (motivo === 'descarga (S4)' ? 'vuelve el lun ' : 'semana del ') + infDdmm_(sig), puestos ? puestos + ' bloque(s) añadidos' : '');
   });
+  // v0.53 · la fuerza en fatiga (SS) se coloca ANTES que el soporte S (agarre + low back + cadera)
+  // 2.1d · v0.51 · fuerza en fatiga SS (46_fuerza_fatiga.gs): 2 exposiciones de ~12′ al final de la sesión, focos rotatorios
+  try { ffRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eFF) { Logger.log('Fuerza en fatiga: ' + eFF); item('FF-DED', 'SS', 'no', 'error: ' + eFF, ''); }
   // 2.1b · v0.49 · agarre SS (37_agarre_potencia.gs): 2 exposiciones F/R al final de la sesión con la carga de agarre de la semana
   try { agrRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eA) { Logger.log('Agarre: ' + eA); item('AGR-DED', 'SS', 'no', 'error: ' + eA, ''); }
   // 2.1c · v0.49.2 · low back SS (40_lumbar.gs): 2 exposiciones R/F al final de la sesión con la carga lumbar de la semana
   try { lumRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eL) { Logger.log('Low back: ' + eL); item('LUM-DED', 'SS', 'no', 'error: ' + eL, ''); }
-  // 2.1d · v0.51 · fuerza en fatiga SS (46_fuerza_fatiga.gs): 2 exposiciones de ~12′ al final de la sesión, focos rotatorios
-  try { ffRellenar_(E, { filasDe: filasDe, cobDe: cobDe, poner: poner, item: item, F: F, P: P, est: est, sig: sig, R: R }); } catch (eFF) { Logger.log('Fuerza en fatiga: ' + eFF); item('FF-DED', 'SS', 'no', 'error: ' + eFF, ''); }
   // 2.1e · v0.51 · flexores de cadera + abductores SS (47_flexores_abductores.gs): 2 exposiciones de ~8′, focos A/B
   // 2.2 · S: 2 exposiciones por ciclo abierto
   var C = out && out.ciclos ? (out.ciclos.activas || []).map(function (a) { return { id: a.id, k: a.semana - 1, n: a.de, hecho: a.hecho }; }).concat((out.ciclos.nuevas || []).map(function (a) { return { id: a.id, k: 0, n: a.semanas, hecho: a.hecho }; })) : (E.ciclos || []);
@@ -16509,7 +16549,7 @@ function infRellenar_(E, out) {
       R.recortes.push(t + ' «' + o['TÍTULO'] + '» (sesión ' + infDdmm_(celdaIso_(o.FECHA)) + ' > ' + P.sesMax + '′)');
     });
   });
-  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′/semana y ' + P.sesMin + '–' + P.sesMax + '′/sesión: recortado ' + R.recortes.join(', '));
+  if (R.recortes.length) E.log.push('Presupuesto de extras ' + P.min + '–' + P.max + '′/semana y tope por día (35′ duro · 40′ resto): recortado ' + R.recortes.join(', '));
   var fin2 = est(); R.presupuesto = { min: P.min, max: P.max, total: Math.round(fin2.min) }; R.hspu = fin2.hspu; R.intensos = fin2.intensos; R.cob = cobDe();
   return R;
 }
@@ -16551,7 +16591,7 @@ function infInforme_(lunes, P) {
     if (D.intenso && intensos >= 2) return ['tope 2 intensos', 'semana del ' + infDdmm_(sig)];
     return ['sin hueco', 'semana del ' + infDdmm_(sig)];
   };
-  cob.filter(function (c) { return c.tier === 'SS'; }).forEach(function (c) {
+  cob.filter(function (c) { return c.tier === 'SS' || /^(AGR|LUM)-DED$/.test(c.id); }).forEach(function (c) {   // v0.53 · el soporte S (agarre + low back + cadera) sigue en el informe
     var D = c.D || {}, prog = c.pObjProg >= 1 ? 'sí' : c.prog > 0 ? 'parcial' : 'no', ant = prev[0][c.id] || 0, vol = INF_VOL_.test(c.id);
     var media = (prev[0][c.id] + prev[1][c.id] + prev[2][c.id]) / 3 || 0, tend = !media && !c.prog ? '=' : c.prog > media * 1.05 ? '↑' : c.prog < media * 0.95 ? '↓' : '=';
     var dif = ant ? (c.prog >= ant ? '+' : '') + infNum_(c.prog - ant) + ' ' + c.ud : c.prog ? 'nuevo' : '0';   // v0.51.3 · Pablo 14/12: sin % (no dice nada)
@@ -16559,7 +16599,7 @@ function infInforme_(lunes, P) {
     if (prog !== 'sí') { var mo = motivoDe(c, D); porque = mo[0] + ' → ' + mo[1] + ' · ' + porque; }
     var nB = c.fuentes.length, nF = c.fuentes.filter(function (f) { return f.origen === 'FABRIK'; }).length;
     var extraVol = D.medida === 'agarre' ? ' · ' + agrTextoCarga_(agrCargaSemana_(filas, lunes)) : D.medida === 'lumbar' ? ' · ' + lumTextoCarga_(lumCargaSemana_(filas, lunes)) : '';   // v0.49 · carga de agarre de la semana (contable)
-    out.push({ tier: 'SS', id: c.id, est: c.est + ' · ' + c.comp, prog: prog, icono: ico[prog],
+    out.push({ tier: c.tier, id: c.id, est: c.est + ' · ' + c.comp, prog: prog, icono: ico[prog],
       vol: infUna_(infNum_(c.prog) + ' ' + c.ud + (nB ? ' en ' + nB + ' bloque' + (nB > 1 ? 's' : '') + (nF ? ' (' + nF + ' Fabrik)' : '') : '') + (extraVol || ' · ' + infIntensCorta_(D.intens)), extraVol ? 140 : 110),
       donde: c.fuentes.map(function (f) { return { dia: diaDe_(f.iso).slice(0, 3), turno: f.turno || '', fab: f.origen === 'FABRIK', t: infUna_(String(f.titulo || ''), 70), v: f.v, nota: f.nota || '' }; }),   // v0.51.3 · de dónde sale (Fabrik incluido)
       porque: infUna_(porque), objetivo: D.kpi ? infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem · KPI ' + D.kpi, 140) : infUna_(infNum_(c.obj) + ' ' + c.ud + '/sem' + (vol ? ' (' + F.txt + ')' : '') + ' · suelo ' + infNum_(c.min) + ' · RX 2027 → Elite 2028', 110) });
@@ -18482,3 +18522,1168 @@ DS_FINAL_ = /^(M59|M69|M75|M76|M77)$/;
   };
   B.codigos.M77 = 'flexores_abductores';
 })();
+// ===================== v0.53.0 · DEPURACIÓN DEL SISTEMA (Pablo 19/12/2026) =====================
+/**
+ * Pablo 19/12/2026: «En SS se queda Motor, HSPU, RMU y transferencia de potencia en fatiga; el resto de
+ * estímulos SS se pasan unificados a S. Depura el sistema para que sea realmente eficaz.»
+ *
+ *  1. SS = Motor · HSPU · RMU · Transferencia de potencia en fatiga (FF-DED). Solo estos cuentan en el % SS.
+ *  2. Agarre (AGR-DED) y Low back + cadera (LUM-DED) pasan a S, UNIFICADOS en un solo estímulo
+ *     «Soporte · agarre + low back + cadera»: 2 exposiciones/semana fijas (1 de agarre + 1 de low back + cadera),
+ *     al final de la sesión y de bajo coste. No abren ciclo S ni compiten con los ciclos: es mantenimiento fijo.
+ *  3. La transferencia de potencia en fatiga se coloca antes que el soporte (35_informe_semana.gs).
+ *  4. Semana suave por fatiga (readiness): si la semana anterior el chequeo diario marca ≥2 días en rojo
+ *     o la media de LISTO es <50 (con ≥2 chequeos), o Pablo lo fuerza en APP · CONFIG › semana_suave,
+ *     la semana se programa en modo «suave» (como transformación/realización): fuera los extras de
+ *     fatiga/interferencia y los Z6–Z8 añadidos; la Z2 nunca se recorta.
+ * Fabrik (Gabi) no se toca: todo esto solo cambia lo que añade la app.
+ */
+var SOPORTE_EST_ = 'Soporte · agarre + low back + cadera';
+var FF_EST_ = 'Transferencia de potencia en fatiga';
+var SOP_TIER_ = 'S';   // v0.54: 49_s_tres.gs lo pasa a 'A'
+
+(function () {
+  DOSIS_BASE_.forEach(function (b) {
+    if (b.id === 'AGR-DED' || b.id === 'LUM-DED') {
+      b.tier = 'S'; b.est = SOPORTE_EST_; b.min = 1; b.opt = 1; b.tope = 2; b.obj = 1;
+      b.fuente = (b.fuente || '') + ' Pablo 19/12/2026: pasa de SS a S, unificado en «' + SOPORTE_EST_ + '» (1 exposición/semana de cada parte, mantenimiento fijo).';
+    }
+    if (b.id === 'FF-DED') b.est = FF_EST_;
+  });
+  try { INF_OBJ_FASE_['AGR-DED'] = 1; INF_OBJ_FASE_['LUM-DED'] = 1; } catch (e) {}
+  try {
+    CARENCIAS_S49_.forEach(function (c) {
+      if (c.est === 'Agarre' || c.est === 'Low back + cadera' || c.est === 'Low back') { c.tier = 'S'; c.est = SOPORTE_EST_; }
+      if (c.est === 'Fuerza en fatiga') c.est = FF_EST_;
+    });
+  } catch (e) {}
+})();
+
+// --- 2 · el soporte se etiqueta como S (informe, títulos y prioridad de recorte) ---
+function sopEnvolver_(fn, E, X) {
+  var X2 = Object.assign({}, X, { item: function () { var a = [].slice.call(arguments); if (a[1] === 'SS') a[1] = SOP_TIER_; return X.item.apply(null, a); } });
+  var antes = ((X.R && X.R.anadidos) || []).length, r = fn(E, X2);
+  ((X.R && X.R.anadidos) || []).slice(antes).forEach(function (o) {
+    if (!(o._agr || o._lum)) return;
+    o._inf = SOP_TIER_;
+    o['TÍTULO'] = String(o['TÍTULO'] || '').replace(/^DOSIS SS · /, 'DOSIS ' + SOP_TIER_ + ' · Soporte · ');
+    o['POR QUÉ (cursiva)'] = String(o['POR QUÉ (cursiva)'] || '').replace(/^Dosis SS · /, 'Dosis ' + SOP_TIER_ + ' · Soporte complementario · ');
+  });
+  return r;
+}
+var agrRellenarV053_ = agrRellenar_;
+agrRellenar_ = function (E, X) { return sopEnvolver_(agrRellenarV053_, E, X); };
+var lumRellenarV053_ = lumRellenar_;
+lumRellenar_ = function (E, X) { return sopEnvolver_(lumRellenarV053_, E, X); };
+
+// --- 4 · semana suave por fatiga (readiness) ---
+/** Lee los chequeos diarios de los 7 días previos al lunes y la clave APP · CONFIG › semana_suave (fechas dd/mm/aaaa de lunes, separadas por coma). */
+function readinessSemana_(lunes) {
+  var out = { mala: false, rojos: 0, media: null, n: 0, forzada: false, motivo: '' };
+  try {
+    var cfg = {}; try { cfg = leerConfig_(); } catch (e) {}
+    out.forzada = String(cfg.semana_suave || '').split(/[,;]/).some(function (x) { return celdaIso_(String(x).trim()) === lunes; });
+    var desde = sumarDias(lunes, -7), hasta = sumarDias(lunes, -1);
+    var ch = listar_(HOJAS.CHEQUEO).filter(function (r) { var d = celdaIso_(r.FECHA); return d && d >= desde && d <= hasta; });
+    out.n = ch.length;
+    out.rojos = ch.filter(function (r) { return norm(r['SEMÁFORO']) === 'ROJO'; }).length;
+    var L = ch.map(function (r) { return parseFloat(String(r['LISTO (0-100)'] || '').replace(',', '.')); }).filter(function (v) { return v >= 0; });
+    out.media = L.length ? Math.round(L.reduce(function (a, b) { return a + b; }, 0) / L.length) : null;
+    out.mala = out.forzada || out.rojos >= 2 || (L.length >= 2 && out.media < 50);
+    out.motivo = out.forzada ? 'semana suave pedida por Pablo' : out.rojos >= 2 ? out.rojos + ' días en rojo la semana anterior' : out.mala ? 'listo medio ' + out.media + '/100 la semana anterior' : '';
+  } catch (e) { Logger.log('Readiness: ' + e); }
+  return out;
+}
+var faseFabrikV053_ = faseFabrik_;
+faseFabrik_ = function (lunes) {
+  var F = faseFabrikV053_(lunes);
+  try { var R = readinessSemana_(lunes); if (R.mala) F = Object.assign({}, F, { modo: 'suave', readiness: R }); } catch (e) {}
+  return F;
+};
+var faseTextoV053_ = faseTexto_;
+faseTexto_ = function (F) {
+  var t = faseTextoV053_(F);
+  if (F && F.readiness && F.readiness.mala) t = (t ? t + ' · ' : '') + 'SEMANA SUAVE por fatiga (' + F.readiness.motivo + '): extras de baja fatiga, Z2 intacta';
+  return t;
+};
+
+function prepararDepuracionV053_() {
+  try {
+    var c = leerConfig_();
+    if (c.semana_suave == null) ponerConfig_('semana_suave', '', 'v0.53 · Lunes (dd/mm/aaaa, separados por coma) que se programan en modo suave por fatiga. La app también lo activa sola si la semana anterior hubo ≥2 chequeos en rojo o un listo medio < 50.');
+  } catch (e) { Logger.log('Depuración v0.53: ' + e); }
+  return 'v0.53 · SS = Motor, HSPU, RMU y ' + FF_EST_ + ' · agarre + low back + cadera → S «' + SOPORTE_EST_ + '» · semana suave por fatiga';
+}
+// ===================== v0.54.0 · S = 3 ESTÍMULOS (Pablo 19/12/2026) =====================
+/**
+ * Pablo 19/12/2026: «S se queda solamente con:
+ *   1. gimnásticos en fatiga (C2B, BMU y T2B)
+ *   2. acumular metros + flexión libre + pirueta + rampa
+ *   3. sandbag + rope climb
+ * Resto en A, que queda para rellenar y soporte complementario.»
+ *
+ * - Cada S es UN ciclo de 3 semanas de una familia distinta (tirón · invertido · metabólico): con ciclos_s_max = 3
+ *   van los tres a la vez, siempre, y al cerrar uno se abre el siguiente con su progresión.
+ * - Todo lo demás que era S (jerk, snatch, FS, DL, OHS agarre cerrado, pistol, DU·WB·thruster, potencia, cadena
+ *   pie-cadera) y el soporte (agarre + low back + cadera) pasa a A: relleno y soporte complementario, solo si sobra
+ *   presupuesto (orden de corte: A cae primero). El soporte conserva sus reglas de colocación.
+ * - SS sin cambios (v0.53): Motor · HSPU · RMU · Transferencia de potencia en fatiga. Fabrik no se toca.
+ */
+var S3_EST_ = { gim: 'Gimnásticos en fatiga · C2B · BMU · T2B', pino: 'Pino · metros HSW + free HSPU + pirueta + rampa', sb: 'Sandbag + rope climb' };
+var S3_IDS_ = { 'S-C2B': S3_EST_.gim, 'S-PINO': S3_EST_.pino, 'S-HSWVOL': S3_EST_.pino, 'S-HSWFAT': S3_EST_.pino, 'S-SANDBAG': S3_EST_.sb, 'S-CUERDA': S3_EST_.sb };
+var S3_CICLOS_ = ['S-C2B', 'S-PINO', 'S-SANDBAG'];
+SOP_TIER_ = 'A';
+
+(function () {
+  // 1 · tiers y nombres
+  DOSIS_BASE_.forEach(function (b) {
+    if (S3_IDS_[b.id]) { b.tier = 'S'; b.est = S3_IDS_[b.id]; }
+    else if (b.tier === 'S') { b.tier = 'A'; b.fuente = (b.fuente || '') + ' Pablo 19/12/2026: pasa a A (relleno y soporte complementario).'; }
+  });
+  var c2b = DOSIS_BASE_.filter(function (b) { return b.id === 'S-C2B'; })[0];
+  if (c2b) { c2b.cods = 'M01|M48|M62'; c2b.comp = 'C2B · BMU · T2B en fatiga de WOD'; }
+  var sb = DOSIS_BASE_.filter(function (b) { return b.id === 'S-SANDBAG'; })[0];
+  if (sb) sb.cods = 'M57|M36|M37';
+  // 2 · los 3 ciclos S (familias distintas: van los 3 a la vez)
+  var def = {
+    'S-C2B': { n: S3_EST_.gim, fam: 'tiron', c: 'M01|M48|M62', min: 14, fat: true, var: 'reps sin romper en fatiga (misma calidad, descanso real entre tandas)',
+      kpi: '2027: 2 × 20 C2B con 6–8″ de descanso, BMU y T2B sin soltar la barra tras metcon · 2028: 2 × 30 C2B · registra reps por tanda y descanso real',
+      s: ['Tras 10 cal bike/remo RPE 8: 4 rondas de 8 C2B UB + 3 BMU UB + 8 T2B UB / 2′30″ · tandas fijas; corta si el kip se rompe.',
+          '3 × (12 cal RPE 8 + 12 C2B UB + 4 BMU UB + 10 T2B UB) / 3′ · más reps por tanda con la misma calidad.',
+          'KPI: tras 12–15 cal RPE 8 → 2 × 15–20 C2B con 6–8″ + máx. BMU UB + máx. T2B UB (reps por tanda y descanso real).'],
+      ciencia: 'Especificidad del WOD: tirón y agarre con pulsaciones altas, en tandas planificadas antes del fallo y cortadas por calidad (Pareja-Blanco 2017; Latella 2019). Una sola variable sube cada vez (reps por tanda).' },
+    'S-PINO': { n: S3_EST_.pino, fam: 'invertido', c: 'W32|W33|W35|M56', min: 15, op: ['inversiones'], var: 'metros sin caída y aciertos (pirueta, free HSPU, rampa)',
+      kpi: '2027: 40 m de HSW en fatiga en tramos de 10 m ≤1′, pirueta 360° y free HSPU 3–5 · 2028: 60 m en fatiga, pirueta y rampa en WOD, free HSPU 10',
+      s: ['Wall climbs 3 × 3 · HSW EMOM 10′: 10–15 m/min respirando (100–150 m) · free HSPU 3 intentos · pirueta 3 + 3 por lado.',
+          'Wall climbs 3 × 4 · HSW 5 × 15 m (uno con pirueta) · rampa: 3 subidas y bajadas · free HSPU 4 intentos · 4 × (10 cal + 10 m HSW UB) en fatiga.',
+          'KPI: tras erg, 40 m en tramos de 10 m (≤1′ cada uno) + aciertos de pirueta por lado + free HSPU limpias + rampa sin caída.'],
+      ciencia: 'Automatizar con mucho volumen y frecuencia libera atención para respirar (Fitts y Posner); la fatiga entra cuando los metros cómodos salen (Branscheidt 2019). El equilibrio lo llevan las muñecas (Blenkinsop 2017). Wall climbs siempre: entrada al pino y bloqueo en fatiga.' },
+    'S-SANDBAG': { n: S3_EST_.sb, fam: 'metabolico', c: 'M57|M36|M37', min: 12, op: ['ejercicio_intenso'], anillas: true, var: 'reps touch and go con control y legless sin agotarse',
+      kpi: '2027: 10 sandbag al hombro touch and go con 70 kg y 2 legless + 3 J-hook en WOD · 2028: 90 kg y 5 legless + 3 J-hook · lumbar a 24–48 h ≤3/10',
+      s: ['Sandbag al hombro 5 × 3 alternando hombros (≈60–70 kg) / 90″ · J-hook 5 × 1 con bajada controlada + 3 negativas legless.',
+          'EMOM 10′: impares 4 sandbag touch and go (70 kg) · pares 1 legless (o 2 J-hook rápidos si el legless no sale limpio).',
+          'KPI: 12 cal + 10 sandbag touch and go (70 kg) + 2 legless + 3 J-hook seguidos (tiempo total).'],
+      ciencia: 'Lumbar por respuesta a 24–48 h; nunca junto a peso muerto o trineo pesados en 48 h. J-hook primero y legless nunca agotado. Con el semitendinoso sensible: sandbag recogido desde cajón.' }
+  };
+  S3_CICLOS_.forEach(function (id) { var x = CS_POR_[id]; if (x) Object.keys(def[id]).forEach(function (k) { x[k] = def[id][k]; }); });
+  for (var i = CICLOS_S_.length - 1; i >= 0; i--) if (S3_CICLOS_.indexOf(CICLOS_S_[i].id) < 0) CICLOS_S_.splice(i, 1);
+  // 3 · carencias (semilla de APP · CARENCIAS)
+  try {
+    CARENCIAS_S49_.forEach(function (c) { if (c.tier === 'S') c.tier = 'A'; });
+  } catch (e) {}
+})();
+// ===================== v0.55.0 · BARRA EN LOS P1–P4 + AUDITORÍA (Pablo 19/12/2026) =====================
+/**
+ * Pablo 19/12/2026: «Si hay carencias de barra, aprovechar los estímulos P1–P4 para ello.»
+ *  1. El P1–P4 de la semana (desde v0.57, el integrado del día más duro de Fabrik) deja su rotación habitual y pasa a una variante de
+ *     BARRA cuando un estímulo de barra (ahora tier A) lleva ≥ barra_p_dias (10 por defecto) sin tocarse en el plan
+ *     (Fabrik incluido). Elige el que más días lleva:
+ *       snatch → P4 hang snatch / T&G snatch en fatiga · jerk → P4 STOH / jerk drive en fatiga
+ *       DU + thruster → P1 thruster pesado + DU · front squat → P1 FS / clean en fatiga
+ *     Es el mismo P (Z6–Z8, un intenso): no suma bloques ni minutos; solo cambia el contenido.
+ *  2. Auditoría 19/12: mientras haya una progresión dirigida de tirón activa (BMU/T2B en APP · PROGRESIONES), el
+ *     ciclo S «Gimnásticos en fatiga» no suma otra dosis esa semana («Progresión dirigida manda»): evita doblar el
+ *     volumen de tirón y agarre (RMU + progresión + ciclo + Fabrik).
+ */
+var BARRA_P_ = [
+  { id: 'S-SNATCH', p: 'P4 · barra · snatch en fatiga', c: ['C04', 'M05'] },
+  { id: 'S-JERK', p: 'P4 · barra · STOH / jerk en fatiga', c: ['M07', 'M17'] },
+  { id: 'S-DUWB', p: 'P1 · barra · thruster pesado + DU', c: ['T01', 'C01'] },
+  { id: 'S-FS-FAT', p: 'P1 · barra · front squat / clean en fatiga', c: ['C02', 'C04'] }
+];
+/** El estímulo de barra con más días sin tocar (≥ umbral) antes del lunes, o null. */
+function barraCarencia_(lunes, plan) {
+  var cfg = {}; try { cfg = leerConfig_(); } catch (e) {}
+  var umbral = parseInt(cfg.barra_p_dias, 10) || 10, cat = {}, best = null;
+  try { dsCatalogo_().forEach(function (D) { cat[D.id] = D; }); } catch (e) { return null; }
+  plan = plan || listar_(HOJAS.PLAN);
+  BARRA_P_.forEach(function (x) {
+    var D = cat[x.id]; if (!D) return;
+    var s = dsDiasSin_(D, lunes, plan);
+    if (s.dias >= umbral && (!best || s.dias > best.dias)) best = { id: x.id, p: x.p, c: x.c.slice(), dias: s.dias, est: D.est };
+  });
+  return best;
+}
+var mbRotV055_ = mbRot_;
+mbRot_ = function (P, k, lunes) {
+  var r = mbRotV055_(P, k, lunes);
+  try {
+    if ((P.fijo || []).indexOf('R01') < 0) return r;   // solo el P1–P4 de la semana (MB6 o, desde v0.57, el integrado del sábado)
+    var b = barraCarencia_(lunes); if (!b) return r;
+    return { c: b.c, p: b.p + ' (carencia de barra: ' + b.dias + ' días sin ' + b.est.toLowerCase() + ')', pos: r.pos };
+  } catch (e) { return r; }
+};
+
+var csGateV055_ = csGate_;
+csGate_ = function (E, x) {
+  if (x && x.id === 'S-C2B') {
+    try { if (csTironDirigido_(E.lunes)) return { salta: 'Progresión dirigida manda · BMU/T2B de APP · PROGRESIONES esta semana (no se dobla el tirón en fatiga)' }; } catch (e) {}
+  }
+  return csGateV055_(E, x);
+};
+
+function prepararBarraPV055_() {
+  try { var c = leerConfig_(); if (c.barra_p_dias == null) ponerConfig_('barra_p_dias', '10', 'v0.55 · Días sin barra (snatch, jerk, thruster+DU o front squat, Fabrik incluido) a partir de los que el P1–P4 de la semana pasa a una variante de barra.'); } catch (e) { Logger.log('Barra P v0.55: ' + e); }
+  return 'v0.55 · P1–P4 de barra si hay carencia · ciclo de gimnásticos en pausa mientras manda la progresión dirigida de tirón';
+}
+// ===================== v0.56.0 · FEEDBACK EFICAZ (Pablo 19/12/2026) =====================
+/**
+ * Pablo 19/12/2026: «El feedback que necesitas y que preguntas, que sea eficaz; no rellenar para rellenar.»
+ * Cada pregunta que queda decide algo (el resto sale de la app):
+ *  · Mañana (≈10″): cansancio 1–10 · sueño · zona cargada/molestia solo si la hay → semana suave por fatiga y veto de zona.
+ *    (Fuera agujetas y peso: el cansancio ya los recoge y el peso va en Alimentación.)
+ *  · Cerrar el día (1 toque): esfuerzo de la sesión 1–10 → carga semanal (esfuerzo × minutos, Foster 2001) y descarga.
+ *  · Extras SS/S de ayer (1 toque): Completado / A medias / No salió → el ciclo sube, repite o baja. Texto solo si no salió.
+ *    En la semana de KPI el texto pide el número y se copia solo a MOTOR · CICLOS S › RESULTADO KPI.
+ *  · Carrera (2 toques): piernas y «¿podías más?» → ritmo y colocación de la semana siguiente (fuera «respiración»).
+ */
+var feedbackAyerV056_ = feedbackAyer_;
+feedbackAyer_ = function (hoy) {
+  var L = feedbackAyerV056_(hoy);
+  try {
+    var P = {}; listar_(HOJAS.PLAN).forEach(function (r) { if (r.ID) P[r.ID] = r; });
+    L.forEach(function (e) { var r = P[e.id] || {}; e.kpi = /\bKPI\b/.test(String(r.CONTENIDO || '') + ' ' + String(r['TÍTULO'] || '')); });
+  } catch (e) {}
+  return L;
+};
+/** Si el bloque es la semana de KPI de un ciclo S activo y el texto trae un número, lo copia a RESULTADO KPI (si está vacío). */
+function kpiACiclo_(b, p) {
+  var txt = String(b.feedback || '').trim(); if (!txt || !/\d/.test(txt)) return null;
+  p = p || filaPorValor_(HOJAS.PLAN, 'ID', String(b.id || '')) || {};
+  if (!/\bKPI\b/.test(String(p.CONTENIDO || '') + ' ' + String(p['TÍTULO'] || ''))) return null;
+  var cods = codigosDe_(p['CÓDIGOS']), iso = celdaIso_(p.FECHA) || hoyIso_();
+  var codsDe = function (r) { var x = CS_POR_[String(r['CÓDIGO'] || '').trim()]; return codigosDe_(x ? x.c : r['CÓDIGO']); };
+  var fila = csFilas_().filter(function (r) { return /^ACTIV/.test(norm(r.ESTADO || '')) && codsDe(r).some(function (c) { return cods.indexOf(c) >= 0; }); })[0];
+  if (!fila || String(fila['RESULTADO KPI'] || '').trim()) return null;
+  var v = isoAFecha(iso).slice(0, 5) + ' · ' + txt.slice(0, 200);
+  actualizarFila_(HOJAS.CICLOS_S, fila._fila, { 'RESULTADO KPI': v });
+  return { id: fila.ID, kpi: v };
+}
+var feedbackExtraV056_ = feedbackExtra_;
+feedbackExtra_ = function (b) {
+  var out = feedbackExtraV056_(b);
+  try { kpiACiclo_(b); } catch (e) { Logger.log('KPI → ciclo: ' + e); }
+  return out;
+};
+// ===================== v0.57.0 · FLUJO DE LA SEMANA SEGÚN EL ESFUERZO DE FABRIK (Pablo 19/12/2026) =====================
+/**
+ * Pablo 19/12/2026: «Mide muy bien cómo fluctúa el esfuerzo a lo largo de la semana en Fabrik y adapta los accesorios
+ * y extras para fluir en la semana y respetar días más suaves que permitan aprovechar las sesiones más duras. El día de
+ * descanso (normalmente domingo si no hay que compensar nada) se respeta o, como mucho, Z2 muy suave de recuperación.
+ * El jueves, que Gabi marca como día de transición Z2, es el día de ergómetros Z2 y estímulos SS y S que, aunque se
+ * trabajen con fatiga, no sobrecarguen el día.»
+ *
+ * Pablo 19/12/2026 (11:53), corrige: «No quiero que en días tranquilos de Fabrik metamos extras exigentes: así todos los
+ * días se convierten en duros y el cuerpo acaba destrozado. Días duros de Fabrik: hilar fino e introducir extras exigentes,
+ * máximo 30–35′ con transiciones. Días menos exigentes: extras de baja a media intensidad, máximo 35–40′.»
+ *
+ * 1. Perfil de cada día con lo que programa Gabi (solo Fabrik): minutos × RPE del día de Fabrik, +10 si hay barra
+ *    ≥85 % o «HEAVY», +8 si el metcon es RPE ≥8. Tipos: descanso · transición (Fabrik Z2/skills sin pesado) ·
+ *    duro (≥75 % del máximo) · suave (≤50 %) · medio.
+ * 2. POLARIZADO: lo exigente (Z6–Z8, calidad, fatiga, interferencia, haltero pesado, pliometría, sandbag) va SOLO a los
+ *    días duros de Fabrik, con tope de extras del día 35′ (APP · CONFIG › extras_dia_duro_max). Los días medios, suaves y
+ *    el jueves de transición llevan solo baja-media intensidad, tope 40′ (extras_dia_suave_max). El tope es por DÍA
+ *    (AM + PM), con transiciones, sin contar el motor (carrera, ergo, Z6–Z8 de carrera).
+ * 3. Descanso: domingo, o el día de APP · SEMANAS › DESCANSO; si Fabrik cae en domingo, el último día sin Fabrik.
+ *    Nada automático. Z2 muy suave solo si la pones tú (o APP · CONFIG › domingo_compensar = ese domingo).
+ * 4. Jueves de transición: ergo Z2 + SS/S de bajo coste (HSPU estricto, RMU técnica, pino, gimnásticos a RPE ≤7).
+ * 5. Microbloques de día fijo, recolocados cada semana según el perfil:
+ *    exigentes → días duros (integrado/P al más duro; calidad de carrera al duro más alejado; EMOM de fatiga e
+ *    interferencia a otro duro, uno por día; si no hay sitio, caen) · técnicos → jueves (HSPU estricto + RMU técnica)
+ *    y días suaves/medios, sin pasar del tope y separando los días de HSPU ≥48 h cuando se puede.
+ */
+var FLUJO_ALTO_ = /^(R0[1-4]|W04|W07|M52|M17|M63|W20|T01|M57|M38|M64|FB0[1-4]|M70|M72|V01|RF1)$/;
+var FLUJO_FATIGA_ = /^(W31|M49|M48|M01|M02|M37|M54|M55|M76)$/;
+var FLUJO_MEMO_ = {};
+
+function flujoSemana_(lunes) {
+  if (FLUJO_MEMO_[lunes] && Date.now() - FLUJO_MEMO_[lunes].t < 60000) return FLUJO_MEMO_[lunes].v;
+  var CORTO = ['LUN', 'MAR', 'MIE', 'JUE', 'VIE', 'SAB', 'DOM'], dias = [], porIso = {};
+  for (var i = 0; i < 7; i++) { var iso = sumarDias(lunes, i); var d = { i: i, iso: iso, min: 0, rpe: 0, fab: false, z2: false, pesado: false, metconDuro: false, score: 0, flujo: 'libre' }; dias.push(d); porIso[iso] = d; }
+  try { var F = fabrikSemana_(lunes).fabrik; (F ? F.dias : []).forEach(function (fd) { var d = porIso[fd.iso]; if (d) d.rpe = parseInt(String(fd.rpe || '').replace(/\D/g, ''), 10) || 0; }); } catch (e) {}
+  listar_(HOJAS.PLAN).forEach(function (r) {
+    var d = porIso[celdaIso_(r.FECHA)]; if (!d || norm(r.ORIGEN) !== 'FABRIK') return;
+    if (/CANCELADO|NO HACER|SUSTITUIDO|SIN HUECO/.test(norm(r.ESTADO))) return;
+    var txt = norm((r['TÍTULO'] || '') + '\n' + (r.CONTENIDO || ''));
+    if (/ZONA 2|\bZ2\b|AEROBIC CONDITIONING|SKILLS FOR QUALITY/.test(txt)) d.z2 = true;
+    if (/OCULTO/.test(norm(r.ESTADO))) return;   // el Z2 del jueves interpretado: marca el día, no suma carga
+    d.fab = true; d.min += parseFloat(String(r.MIN || '').replace(',', '.')) || (/METCON/.test(txt) ? 20 : 18);
+    if (/\b(8[5-9]|9\d|100)\s*%|HEAVY/.test(txt)) d.pesado = true;
+    if (/METCON/.test(txt) && !/ZONA 2|\bZ2\b/.test(txt) && (d.rpe >= 8 || /RPE\s*\D{0,3}\s*(8|9|10)\b/.test(txt))) d.metconDuro = true;
+  });
+  dias.forEach(function (d) { d.score = d.fab ? Math.round(d.min * (d.rpe || 7) / 10 + (d.pesado ? 10 : 0) + (d.metconDuro ? 8 : 0)) : 0; });
+  // descanso
+  var conf = {}; try { conf = filaSemana_(lunes) || {}; } catch (e) {}
+  var des = norm(conf.DESCANSO || ''), rest = dias.filter(function (d) { return des && des.indexOf(CORTO[d.i]) >= 0; });
+  if (!rest.length) { var r6 = dias[6]; if (!r6.fab) rest = [r6]; else { for (var j = 6; j >= 0; j--) if (!dias[j].fab) { rest = [dias[j]]; break; } } }
+  var comp = ''; try { comp = String(leerConfig_().domingo_compensar || ''); } catch (e) {}
+  var compensa = comp.split(/[,;]/).some(function (x) { return celdaIso_(String(x).trim()) === dias[6].iso; });
+  rest.forEach(function (d) { if (!(compensa && d.i === 6)) d.flujo = 'descanso'; });
+  // v0.58.1 · días «solo Fabrik» (APP · CONFIG › solo_fabrik = dd/mm/aaaa, …): se hace lo de Gabi y nada más (ni extras ni reajuste)
+  var sf = ''; try { sf = String(leerConfig_().solo_fabrik || ''); } catch (e) {}
+  var sfIso = sf.split(/[,;\s]+/).map(function (x) { return celdaIso_(x); }).filter(Boolean);
+  dias.forEach(function (d) { if (sfIso.indexOf(d.iso) >= 0) { d.flujo = 'descanso'; d.soloFab = true; } });
+  // clasificación del resto
+  var fabD = dias.filter(function (d) { return d.fab && d.flujo !== 'descanso'; }), max = Math.max.apply(null, fabD.map(function (d) { return d.score; }).concat([1]));
+  fabD.forEach(function (d) {
+    if (d.z2 && !d.pesado && !d.metconDuro && (d.rpe || 6) <= 6) { d.flujo = 'transicion'; return; }
+    d.flujo = d.score >= 0.75 * max ? 'duro' : d.score <= 0.5 * max ? 'suave' : 'medio';
+  });
+  var j3 = dias[3]; if (j3.flujo !== 'descanso' && j3.z2 && !j3.pesado && !j3.metconDuro) j3.flujo = 'transicion';
+  dias.forEach(function (d, k) { var s = dias[k + 1]; d.vispera = !!(s && s.flujo === 'duro' && s.score === max); });
+  var v = { lunes: lunes, dias: dias, max: max, compensa: compensa };
+  FLUJO_MEMO_[lunes] = { t: Date.now(), v: v };
+  return v;
+}
+function flujoTexto_(FL) {
+  var N = { descanso: 'descanso', transicion: 'transición Z2', duro: 'duro', medio: 'medio', suave: 'suave', libre: 'sin Fabrik' };
+  return FL.dias.map(function (d) { return diaDe_(d.iso).slice(0, 3) + ' ' + (d.soloFab ? 'solo Fabrik' : N[d.flujo]) + (d.fab ? ' (' + d.score + ')' : ''); }).join(' · ');
+}
+
+// --- contexto: el descanso es descanso de verdad; cada día sabe su tipo ---
+var contextoSemanaV057_ = contextoSemana_;
+contextoSemana_ = function (lunes, excluirId, excluirFn) {
+  var ctx = contextoSemanaV057_(lunes, excluirId, excluirFn);
+  try {
+    var FL = flujoSemana_(lunes), por = {}; FL.dias.forEach(function (d) { por[d.iso] = d; });
+    ctx.dias.forEach(function (d) { var f = por[d.iso]; if (!f) return; d.flujo = f.flujo; d.cargaFab = f.score; d.vispera = f.vispera; if (f.flujo === 'descanso') d.descanso = true; });
+    ctx.flujo = FL;
+  } catch (e) { Logger.log('Flujo: ' + e); }
+  return ctx;
+};
+
+// --- huecos: lo exigente con lo exigente, lo tranquilo con lo tranquilo ---
+var puntuarHuecosV057_ = puntuarHuecos_;
+puntuarHuecos_ = function (cand, ctx, todo) {
+  var out = puntuarHuecosV057_(cand, ctx, todo);
+  try {
+    var por = {}; (ctx.dias || []).forEach(function (d) { por[d.iso] = d; });
+    var cods = cand.codigos || [], alto = !!cand.duro || cods.some(function (c) { return FLUJO_ALTO_.test(c); }), fat = cods.some(function (c) { return FLUJO_FATIGA_.test(c); });
+    var z2 = cods.length && cods.every(function (c) { return /^W0[1-3]$/.test(c); });
+    out = out.filter(function (h) {
+      var d = por[h.iso]; if (!d || !d.flujo) return true;
+      if (d.flujo === 'descanso') return false;
+      if (d.flujo === 'duro') {
+        if (alto || fat) { h.puntos -= 3; h.motivos.push('día duro de Fabrik: lo exigente va aquí (extras ≤' + flujoTope_('duro') + '′)'); if (d.vispera) { h.puntos += 2; h.choques.push('víspera del día más duro'); } }
+        return true;
+      }
+      // transición, medio, suave o sin Fabrik: baja-media intensidad
+      if (alto) { if (!todo) return false; h.puntos += 12; h.choques.push('día tranquilo de Fabrik: solo baja-media intensidad'); return true; }
+      if (fat) { h.puntos += d.flujo === 'medio' ? 2 : 4; h.choques.push('día ' + (d.flujo === 'transicion' ? 'de transición' : d.flujo) + ' de Fabrik: mejor sin fatiga'); return true; }
+      if (d.flujo === 'transicion') { h.puntos -= z2 ? 4 : 3; h.motivos.push('jueves de transición: ' + (z2 ? 'ergo/Z2 de recuperación' : 'SS/S de bajo coste')); }
+      else { h.puntos -= 1; h.motivos.push('día ' + d.flujo + ' de Fabrik: baja-media intensidad'); }
+      return true;
+    });
+    out.sort(function (a, b) { return a.puntos - b.puntos || (a.iso < b.iso ? -1 : 1); });
+  } catch (e) { Logger.log('Flujo huecos: ' + e); }
+  return out;
+};
+
+// --- tope de extras por DÍA según el tipo (35′ duro · 40′ resto · 0 descanso) ---
+function flujoTope_(tipo) {
+  var c = {}; try { c = leerConfig_(); } catch (e) {}
+  if (tipo === 'descanso') return 0;
+  return tipo === 'duro' ? dsNum_(c.extras_dia_duro_max, 35) : dsNum_(c.extras_dia_suave_max, 40);
+}
+var infSesMinV057_ = infSesMin_;
+infSesMin_ = function (filas, trans) {
+  var m = infSesMinV057_(filas, trans);
+  try {
+    var sesMax = infPresupuesto_().sesMax, dia = {}, tipo = {};
+    Object.keys(m).forEach(function (k) { var iso = k.split('|')[0]; dia[iso] = (dia[iso] || 0) + m[k]; });
+    Object.keys(dia).forEach(function (iso) { var FL = flujoSemana_(lunesDe_(iso)); FL.dias.forEach(function (d) { if (d.iso === iso) tipo[iso] = d.flujo; }); });
+    // cada sesión «vale» lo del día entero desplazado al tope del tipo de día: m > sesMax ⇔ día > tope
+    Object.keys(m).forEach(function (k) { var iso = k.split('|')[0]; m[k] = dia[iso] + (sesMax - flujoTope_(tipo[iso] || 'medio')); });
+  } catch (e) { Logger.log('Flujo tope: ' + e); }
+  return m;
+};
+
+// --- microbloques de día fijo: recolocados según el perfil de la semana ---
+var MB_EXIGENTE_ = { MB4: 1, MB6: 1, MB8: 1 };
+function flujoPlanMB_(FL) {
+  var D = FL.dias, restI = D.filter(function (d) { return d.flujo === 'descanso'; }).map(function (d) { return d.i; });
+  var duros = D.filter(function (d) { return d.flujo === 'duro'; }).sort(function (a, b) { return b.score - a.score; }).map(function (d) { return d.i; });
+  var trans = D.filter(function (d) { return d.flujo === 'transicion'; }).map(function (d) { return d.i; })[0];
+  var blandos = D.filter(function (d) { return /^(suave|medio|libre)$/.test(d.flujo); }).sort(function (a, b) { return a.score - b.score; }).map(function (d) { return d.i; });
+  var fuera = restI.length ? restI[0] : 6, carga = {}, exig = {}, hspu = [], plan = [];
+  var topeDe = function (i) { return flujoTope_(D[i].flujo); };
+  var lejos = function (i, lista) { return lista.every(function (j) { return Math.abs(i - j) >= 2; }); };
+  var poner = function (P, i, min, esHspu) { plan.push([P, i]); if (i !== fuera || restI.indexOf(i) < 0) { carga[i] = (carga[i] || 0) + (min || 0); if (esHspu) hspu.push(i); } };
+  var elegir = function (cands, min, esHspu) {
+    var ok = cands.filter(function (i) { return (carga[i] || 0) + min <= topeDe(i); });
+    var buenos = esHspu ? ok.filter(function (i) { return lejos(i, hspu); }) : ok;
+    var l = (buenos.length ? buenos : ok).sort(function (a, b) { return (carga[a] || 0) - (carga[b] || 0); });
+    return l.length ? l[0] : null;
+  };
+  var partes = []; MICROBLOQUES_.forEach(function (MB) { MB.partes.forEach(function (P) { partes.push({ MB: MB, P: P }); }); });
+  var de = function (mb, dia) { return partes.filter(function (x) { return x.MB.mb === mb && x.P.dia === dia; })[0]; };
+  var H1 = duros[0];
+  // exigentes
+  var integ = de('MB8', 5), calid = partes.filter(function (x) { return x.MB.mb === 'MB1' && x.P.etiqueta === 'calidad'; })[0];
+  var emom = de('MB4', 2), interf = de('MB8', 6), pP = partes.filter(function (x) { return x.MB.mb === 'MB6'; });
+  if (duros.length) {
+    if (integ) { poner(integ.P, H1, integ.P.max, true); exig[H1] = 1; }
+    if (calid) { var lej = duros.slice().sort(function (a, b) { return Math.abs(b - H1) - Math.abs(a - H1); })[0]; plan.push([calid.P, lej]); }
+    [emom, interf].forEach(function (x) {
+      if (!x) return;
+      var esH = x.MB.mb === 'MB4', c = duros.filter(function (i) { return !exig[i]; });
+      var i = elegir(c, x.P.max, esH); if (i == null) { plan.push([x.P, fuera]); return; }
+      poner(x.P, i, x.P.max, esH); exig[i] = 1;
+    });
+    pP.forEach(function (x) { plan.push([x.P, fuera]); });   // el P de la semana es el integrado del día más duro
+  } else {
+    partes.forEach(function (x) { if (MB_EXIGENTE_[x.MB.mb] && restI.indexOf(x.P.dia) >= 0) plan.push([x.P, fuera]); });
+  }
+  // técnicos
+  var tec = partes.filter(function (x) { return /^MB[2357]$/.test(x.MB.mb); });
+  var aJueves = tec.filter(function (x) { return (x.MB.mb === 'MB2' && x.P.etiqueta === 'estricto') || (x.MB.mb === 'MB3' && x.P.dia === 1); });
+  tec.sort(function (a, b) { return (b.P.max || 0) - (a.P.max || 0); });
+  aJueves.forEach(function (x) { var esH = x.MB.mb === 'MB2'; var i = trans != null ? elegir([trans], x.P.max || 15, esH) : null; if (i == null) i = elegir(blandos, x.P.max || 15, esH); if (i != null) poner(x.P, i, x.P.max, esH); });
+  tec.filter(function (x) { return aJueves.indexOf(x) < 0; }).forEach(function (x) {
+    var esH = x.MB.mb === 'MB2', i = elegir(blandos, x.P.max || 20, esH);
+    if (i == null && trans != null) i = elegir([trans], x.P.max || 20, esH);
+    if (i == null) i = elegir(duros, x.P.max || 20, esH);
+    if (i != null) poner(x.P, i, x.P.max, esH);
+  });
+  // motor: ergo Z2 al jueves; la larga Z2 nunca en el descanso
+  partes.filter(function (x) { return x.MB.mb === 'MB1'; }).forEach(function (x) {
+    if (x.P.etiqueta === 'ergo Z2' && trans != null) plan.push([x.P, trans]);
+    else if (x.P !== (calid && calid.P) && restI.indexOf(x.P.dia) >= 0) { var nd = [2, 4, 5].filter(function (i) { return restI.indexOf(i) < 0; })[0]; if (nd != null) plan.push([x.P, nd]); }
+  });
+  return { plan: plan, carga: carga };
+}
+var mbConstruirSemanaV057_ = mbConstruirSemana_;
+mbConstruirSemana_ = function (E) {
+  var guard = [], set = function (o, k, v) { guard.push([o, k, o[k]]); o[k] = v; };
+  try {
+    var FL = flujoSemana_(E.lunes), R = flujoPlanMB_(FL);
+    R.plan.forEach(function (x) { var P = x[0]; set(P, 'dia', x[1]); if (P.desde21) set(P.desde21, 'dia', x[1]); });
+    (E.log = E.log || []).push('Flujo Fabrik: ' + flujoTexto_(FL));
+    return mbConstruirSemanaV057_(E);
+  } finally { guard.reverse().forEach(function (g) { g[0][g[1]] = g[2]; }); }
+};
+
+// --- red de seguridad al final: descanso limpio y jueves sin intensidad ---
+function flujoFiltrar_(E) {
+  var FL = flujoSemana_(E.lunes), por = {}, fuera = [];
+  FL.dias.forEach(function (d) { por[d.iso] = d; });
+  (E.nuevos || []).slice().forEach(function (o) {
+    var d = por[celdaIso_(o.FECHA)]; if (!d || dsEsFab_(o) || /CANDADO/i.test(String(o.REESTRUCTURA || '') + String(o.GENERADO || ''))) return;
+    var cods = codigosDe_(o['CÓDIGOS']), alto = cods.some(function (c) { return FLUJO_ALTO_.test(c); });
+    var quitar = d.flujo === 'descanso' ? (d.soloFab ? 'día solo Fabrik' : 'día de descanso') : alto && d.flujo !== 'duro' && !o._mb ? (d.flujo === 'transicion' ? 'jueves de transición' : 'día tranquilo de Fabrik') : '';
+    if (!quitar) return;
+    E.nuevos.splice(E.nuevos.indexOf(o), 1);
+    fuera.push((o['TÍTULO'] || o.BLOQUE) + ' (' + diaDe_(d.iso).slice(0, 3).toLowerCase() + ', ' + quitar + ')');
+  });
+  if (fuera.length) (E.log = E.log || []).push('Flujo: fuera ' + fuera.join(', '));
+  return fuera;
+}
+var infRellenarV057_ = infRellenar_;
+infRellenar_ = function (E, out) {
+  var r = infRellenarV057_(E, out);
+  try { var q = flujoFiltrar_(E); if (r && typeof r === 'object') { r.flujo = flujoTexto_(flujoSemana_(E.lunes)); r.flujoFuera = q; } } catch (e) { Logger.log('Flujo: ' + e); }
+  return r;
+};
+
+function prepararFlujoV057_() {
+  try { var c = leerConfig_(); if (c.domingo_compensar == null) ponerConfig_('domingo_compensar', '', 'v0.57 · Domingos (dd/mm/aaaa) en los que sí se programan extras porque hay que compensar algo. Por defecto el domingo es descanso (como mucho Z2 muy suave que pongas tú).');
+    if (c.extras_dia_duro_max == null) ponerConfig_('extras_dia_duro_max', '35', 'v0.57 · Tope de extras (min, con transiciones, sin motor) en días DUROS de Fabrik: aquí va lo exigente (Pablo 19/12: 30–35′).');
+    if (c.extras_dia_suave_max == null) ponerConfig_('extras_dia_suave_max', '40', 'v0.57 · Tope de extras (min, con transiciones, sin motor) en días medios/suaves/transición: solo baja-media intensidad (Pablo 19/12: 35–40′).'); } catch (e) { Logger.log('Flujo v0.57: ' + e); }
+  return 'v0.57 · flujo polarizado según Fabrik: exigente solo en días duros (≤35′) · resto baja-media (≤40′) · descanso limpio · jueves Z2 + SS/S';
+}
+
+// ===================== v0.57.0 · REAJUSTE DÍA A DÍA (Pablo 19/12, 12:04) =====================
+/**
+ * «No hay que hacer semanas fijas: hay que ajustarlo día a día a la programación de Fabrik.»
+ * Los extras se colocan el domingo, pero Fabrik puede cambiar entre semana (Gabi corrige, tú editas un bloque, cambias
+ * el día de descanso). Cada madrugada (motorDiario, 04:00) y al pulsar «Reajustar a Fabrik», se vuelve a medir cada día
+ * que queda de la semana con lo que hay AHORA en Fabrik y se corrige lo automático (nunca lo que lleva candado):
+ *   1. Día que pasa a descanso → sus extras quedan «SIN HUECO» (tú decides si los recolocas).
+ *   2. Día que ya no es duro con un extra exigente → ese extra se mueve al siguiente día duro con sitio (uno exigente
+ *      por día, dentro del tope); si no hay, «SIN HUECO».
+ *   3. Día que pasa de su tope (35′ duro · 40′ resto) → sale lo de menos prioridad (A → S → SS) hasta caber.
+ */
+function flujoRango_(r) { var t = String(r['TÍTULO'] || ''); return /DOSIS SS/.test(t) ? 3 : /DOSIS S\b/.test(t) || /^MB\d/.test(t) ? 2 : 1; }
+function flujoCandado_(r) { return /CANDADO|MANUAL|EDITADO/i.test(String(r.GENERADO || '') + ' ' + String(r.REESTRUCTURA || '')); }
+function flujoReajuste_(desdeIso, sim) {
+  var hoy = desdeIso || hoyIso_(), lunes = lunesDe_(hoy), cambios = [];
+  FLUJO_MEMO_ = {}; MEMO = null;
+  var FL = flujoSemana_(lunes), tipo = {}; FL.dias.forEach(function (d) { tipo[d.iso] = d.flujo; });
+  var semana = listar_(HOJAS.PLAN).filter(function (r) { var iso = celdaIso_(r.FECHA); return iso >= lunes && iso <= sumarDias(lunes, 6) && !dsEsFab_(r); });
+  var vivo = function (r) { return /^(PROGRAMADO|BORRADOR|)$/.test(norm(r.ESTADO)); };
+  var tocable = function (r) { return vivo(r) && celdaIso_(r.FECHA) >= hoy && !flujoCandado_(r) && !/WARM/.test(norm(r.ORIGEN)) && !infEsWarmup_(r); };
+  var alto = function (r) { return codigosDe_(r['CÓDIGOS']).some(function (c) { return FLUJO_ALTO_.test(c); }); };
+  var minDia = function (iso) { var m = 0; semana.forEach(function (r) { if (celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && !infEsClase_(r) && !infFueraComputo_(r)) m += dsNum_(r.MIN, 0) + 2; }); return m; };
+  var altoEn = function (iso) { return semana.some(function (r) { return celdaIso_(r.FECHA) === iso && vivo(r) && !infEsMotor_(r) && alto(r); }); };
+  var sinHueco = function (r, por) { cambios.push('«' + r['TÍTULO'] + '» ' + diaDe_(celdaIso_(r.FECHA)).slice(0, 3).toLowerCase() + ' → SIN HUECO (' + por + ')'); r.ESTADO = 'SIN HUECO'; if (!sim) actualizarFila_(HOJAS.PLAN, r._fila, { ESTADO: 'SIN HUECO', ACTUALIZADO: ahora_() }); };
+  var mover = function (r, iso) { cambios.push('«' + r['TÍTULO'] + '» ' + diaDe_(celdaIso_(r.FECHA)).slice(0, 3).toLowerCase() + ' → ' + diaDe_(iso).slice(0, 3).toLowerCase() + ' (día duro de Fabrik)'); r.FECHA = isoAFecha(iso); if (!sim) actualizarFila_(HOJAS.PLAN, r._fila, { FECHA: r.FECHA, 'DÍA': diaDe_(iso), ACTUALIZADO: ahora_() }); };
+  FL.dias.filter(function (d) { return d.iso >= hoy; }).forEach(function (d) {
+    var deHoy = semana.filter(function (r) { return celdaIso_(r.FECHA) === d.iso && tocable(r); });
+    if (d.flujo === 'descanso') { deHoy.forEach(function (r) { sinHueco(r, d.soloFab ? 'día solo Fabrik' : 'día de descanso'); }); return; }
+    if (d.flujo !== 'duro') deHoy.filter(alto).forEach(function (r) {
+      var mn = dsNum_(r.MIN, 0) + 2, des = FL.dias.filter(function (x) { return x.iso >= hoy && x.iso !== d.iso && x.flujo === 'duro' && (infEsMotor_(r) || (!altoEn(x.iso) && minDia(x.iso) + mn <= flujoTope_('duro'))); })[0];
+      if (des) mover(r, des.iso); else sinHueco(r, 'día tranquilo de Fabrik y ningún día duro con sitio');
+    });
+    var tope = flujoTope_(d.flujo);
+    semana.filter(function (r) { return celdaIso_(r.FECHA) === d.iso && tocable(r) && !infEsMotor_(r) && !infEsClase_(r); })
+      .sort(function (a, b) { return flujoRango_(a) - flujoRango_(b); })
+      .forEach(function (r) { if (minDia(d.iso) > tope) sinHueco(r, 'pasa de ' + tope + '′ ese día'); });
+  });
+  if (!sim && cambios.length) MEMO = null;
+  return cambios.length ? 'Reajuste a Fabrik: ' + cambios.join(' · ') : 'Reajuste a Fabrik: todo encaja (' + flujoTexto_(FL) + ')';
+}
+function reajustarAFabrik() { return conSalud_('reajustarAFabrik', function () { return flujoReajuste_(); }); }
+var motorDiarioSinV057_ = motorDiario_sin_;
+motorDiario_sin_ = function () {
+  var r; try { r = flujoReajuste_(); Logger.log(r); } catch (e) { r = 'Reajuste FALLO ' + e; }
+  var m = motorDiarioSinV057_.apply(this, arguments);
+  return (m ? m + ' · ' : '') + r;
+};
+function menuReajustarFabrik() { var r = reajustarAFabrik(); try { SpreadsheetApp.getUi().alert(String(r).slice(0, 1500)); } catch (e) {} return r; }
+// ===================== v0.58.0 · PENDIENTES SIN DUPLICAR Y PROGRESIONES QUE SE PROLONGAN (Pablo 19/12/2026, 12:41) =====================
+/**
+ * «Estímulos/bloques que por lo que sea no se pueden completar en la semana se marcan como pendiente para la siguiente. Es importante
+ *  que no se duplique el estímulo y, si es una progresión, que se prolongue una semana más en el tiempo.»
+ *
+ * Qué cuenta como «no completado» (extras de la semana; Fabrik no, porque la semana siguiente Gabi ya programa la suya):
+ *   · quedó «SIN HUECO» (no cupo o el reajuste diario lo sacó), · lo marcaste «No hecho» en el registro, · lo mandaste a pendientes.
+ *   Un bloque pasado sin marcar sigue contando como hecho (regla del 07/12).
+ * Qué se hace al cerrar la semana (domingo 22:15 y, por seguridad, al «Cargar extras» de la siguiente; es idempotente):
+ *   1. PROGRESIÓN (ciclo S, fuerza base, progresión dirigida, calidad/potencia del plan de carrera): no va al banco. La progresión se
+ *      corre una semana (INICIO y «SE COMPLETA» +7 días; en carrera, APP · CONFIG › carrera_retrasos), así la semana siguiente repite
+ *      el mismo paso y el resto se desplaza. Nunca se hace el paso viejo y el nuevo a la vez.
+ *   2. RESTO: al banco con «Semana que viene» = Sí (si ya estaba, se marca Sí; con molestia se queda en No).
+ *      Un solo pendiente por estímulo: si ya hay uno abierto del mismo estímulo, no se añade otro.
+ *   3. Al generar la semana siguiente, el pendiente SUSTITUYE al bloque nuevo del mismo estímulo (no se suman los dos).
+ */
+var PEND_PROG_RUN_ = /^(W04|R0[1-3])$/;
+
+function flujoExigentePermitido_(iso) {
+  try {
+    var FL = flujoSemana_(lunesDe_(iso)), d = FL.dias.filter(function (x) { return x.iso === iso; })[0];
+    if (!d) return true;
+    if (d.flujo === 'duro') return true;
+    if (d.flujo === 'descanso' || d.flujo === 'transicion') return false;
+    return !FL.dias.some(function (x) { return x.flujo === 'duro'; });   // semana sin Fabrik cargado: no bloquea
+  } catch (e) { return true; }
+}
+
+/** Código principal de un bloque (el que define el estímulo): el primero que no es Z2, calentamiento ni genérico. */
+function pendPrincipal_(r) {
+  var cs = codigosDe_(r['CÓDIGOS']).filter(function (c) { return !/^(W0[123]|WU\d*)$/.test(c); });
+  return cs[0] || '';
+}
+function pendMb_(r) { return (String(r['TÍTULO'] || r.BLOQUE || '').match(/^(?:Pendiente · )?(MB\d)\b/) || [])[1] || ''; }
+/** ¿Mismo estímulo? mismo microbloque o el código principal de uno está en el otro. */
+function pendMismo_(a, b) {
+  var ma = pendMb_(a), mb = pendMb_(b); if (ma && ma === mb) return true;
+  var pa = pendPrincipal_(a), pb = pendPrincipal_(b), ca = codigosDe_(a['CÓDIGOS']), cb = codigosDe_(b['CÓDIGOS']);
+  return !!((pa && cb.indexOf(pa) >= 0) || (pb && ca.indexOf(pb) >= 0));
+}
+/** ¿Ya hay un pendiente abierto del mismo estímulo (o de este mismo bloque)? */
+function pendYaEnBanco_(r) {
+  try {
+    return listar_(HOJAS.PENDIENTES).some(function (p) {
+      if (!BANCO_ABIERTO_.test(String(p.ESTADO || ''))) return false;
+      if (p.ID_PLAN && p.ID_PLAN === r.ID) return true;
+      return pendMismo_({ 'TÍTULO': p.BLOQUE, 'CÓDIGOS': p['CÓDIGOS'] }, r);
+    });
+  } catch (e) { return false; }
+}
+
+/** Retraso acumulado del plan de carrera en la semana `lunes` (nº de semanas repetidas hasta esa fecha). */
+function carreraRetraso_(lunes) {
+  var v = ''; try { v = String(leerConfig_().carrera_retrasos || ''); } catch (e) {}
+  return v.split(/[,;\s]+/).map(function (x) { return celdaIso_(x); }).filter(function (x) { return x && x <= lunes; }).length;
+}
+
+/** Progresión a la que pertenece un bloque del plan: { tipo, hoja, row } o null. */
+function pendProgresionDe_(r, lunes) {
+  var id = String(r.ID || ''), tiene = function (row, n) { for (var k = 1; k <= 3; k++) if (String(row['S' + k] || '').indexOf('ID ' + id) >= 0) return true; return false; };
+  if (id) {
+    try { var cs = csFilas_(true).filter(function (row) { return row.ESTADO === 'Activa' && tiene(row); })[0]; if (cs) return { tipo: 'ciclo S', hoja: HOJAS.CICLOS_S, row: cs, nombre: cs['ESTÍMULO'] }; } catch (e) {}
+    try { var fb = fbFilas_(true).filter(function (row) { return row.ESTADO === 'Activa' && tiene(row); })[0]; if (fb) return { tipo: 'fuerza base', hoja: HOJAS.FUERZA_BASE, row: fb, nombre: fb.EJERCICIO }; } catch (e) {}
+  }
+  if (/^PROGRESI[OÓ]N · /.test(String(r['TÍTULO'] || ''))) {
+    var cods = codigosDe_(r['CÓDIGOS']);
+    try { var pd = progLeer_().filter(function (row) { return norm(row.ESTADO) === 'ACTIVA' && cods.indexOf(String(row['CÓDIGO'] || '').trim()) >= 0 && progSemana_(row, lunes) > 0; })[0]; if (pd) return { tipo: 'progresión dirigida', hoja: HOJAS.PROGRESIONES, row: pd, nombre: pd['ESTÍMULO'] }; } catch (e) {}
+  }
+  if (/Plan de carrera/.test(String(r['POR QUÉ (cursiva)'] || '')) && codigosDe_(r['CÓDIGOS']).some(function (c) { return PEND_PROG_RUN_.test(c); })) return { tipo: 'carrera', nombre: r['TÍTULO'] };
+  return null;
+}
+function pendProlongar_(P, lunes, sim) {
+  var sig = sumarDias(lunes, 7);
+  if (P.tipo === 'carrera') {
+    var v = String(leerConfig_().carrera_retrasos || '').trim(), ya = v.split(/[,;\s]+/).some(function (x) { return celdaIso_(x) === sig; });
+    if (!ya && !sim) ponerConfig_('carrera_retrasos', (v ? v + ', ' : '') + isoAFecha(sig), 'v0.58 · Lunes en los que el plan de carrera repite la semana anterior (calidad o potencia no hecha): la progresión se prolonga una semana');
+    return !ya;
+  }
+  var row = P.row, u = { INICIO: isoAFecha(sumarDias(celdaIso_(row.INICIO), 7)) };
+  if (row['SE COMPLETA'] !== undefined && celdaIso_(row['SE COMPLETA'])) u['SE COMPLETA'] = isoAFecha(sumarDias(celdaIso_(row['SE COMPLETA']), 7));
+  if (row.ACTUALIZADO !== undefined) u.ACTUALIZADO = ahora_();
+  if (!sim) actualizarFila_(P.hoja, row._fila, u);
+  return true;
+}
+
+/** Cierra la semana `lunes`: lo no completado pasa a la siguiente sin duplicar; las progresiones se prolongan. Devuelve el resumen. */
+function pendCerrarSemana_(lunes, sim) {
+  lunes = lunesDe_(lunes); var fin = sumarDias(lunes, 6), hechos = [], cfg = {};
+  try { cfg = leerConfig_(); } catch (e) {}
+  var cerrados = {}; try { cerrados = JSON.parse(cfg.pend_cerrados || '{}'); } catch (e) { cerrados = {}; }
+  var reg = {}; try { listar_(HOJAS.REGISTRO).forEach(function (x) { if (x.ID_PLAN) reg[x.ID_PLAN] = x; }); } catch (e) {}
+  var banco = []; try { banco = listar_(HOJAS.PENDIENTES); } catch (e) {}
+  var bancoDe = function (id) { return banco.filter(function (p) { return p.ID_PLAN === id; })[0]; };
+  var nuevas = [];
+  listar_(HOJAS.PLAN).forEach(function (r) {
+    var d = celdaIso_(r.FECHA); if (d < lunes || d > fin || !r.ID || cerrados[r.ID]) return;
+    if (dsEsFab_(r) || /WARM|CLASE/.test(norm(r.ORIGEN)) || infEsClase_(r)) return;
+    var p = bancoDe(r.ID), est = norm(r.ESTADO), rg = reg[r.ID];
+    var falto = est === 'SIN HUECO' || (rg && rg.HECHO === 'No') || (p && BANCO_ABIERTO_.test(String(p.ESTADO || '')));
+    if (!falto) return;
+    if (p && /^Descartado/i.test(String(p.ESTADO || ''))) return;
+    var P = pendProgresionDe_(r, lunes);
+    if (P) {
+      var ok = pendProlongar_(P, lunes, sim);
+      if (p && !sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { ESTADO: 'Reprogramado · progresión +1 semana', 'SEMANA QUE VIENE': 'No', NOTAS: String(p.NOTAS || '') + ' · v0.58: la ' + P.tipo + ' se prolonga una semana (repite este paso)' });
+      hechos.push('«' + (r['TÍTULO'] || '') + '» → ' + P.tipo + (P.nombre ? ' «' + String(P.nombre).slice(0, 40) + '»' : '') + (ok ? ' +1 semana' : ' (ya prolongada)'));
+    } else if (p) {
+      if (!/MOLESTIA/i.test(String(p.MOTIVO || '') + String(p.NOTAS || '')) && !bancoSi_(p)) { if (!sim) actualizarFila_(HOJAS.PENDIENTES, p._fila, { 'SEMANA QUE VIENE': 'Sí' }); hechos.push('«' + (r['TÍTULO'] || '') + '» → semana que viene'); }
+    } else {
+      var dup = banco.concat(nuevas).some(function (q) { return BANCO_ABIERTO_.test(String(q.ESTADO || '')) && pendMismo_({ 'TÍTULO': q.BLOQUE, 'CÓDIGOS': q['CÓDIGOS'] }, r); });
+      if (dup) hechos.push('«' + (r['TÍTULO'] || '') + '» ya tenía un pendiente del mismo estímulo (no se duplica)');
+      else { var f = bancoFilaDe_(r, est === 'SIN HUECO' ? 'Sin hueco en la semana' : 'No completado en la semana', { 'SEMANA QUE VIENE': 'Sí' }); nuevas.push(f); hechos.push('«' + (r['TÍTULO'] || '') + '» → pendiente para la semana que viene'); }
+    }
+    cerrados[r.ID] = lunes;
+  });
+  if (!sim) {
+    if (nuevas.length) { filasEnHoja_(HOJAS.PENDIENTES, nuevas); BANCO_SUCIO_ = true; }
+    var lim = sumarDias(lunes, -42); Object.keys(cerrados).forEach(function (k) { if (cerrados[k] < lim) delete cerrados[k]; });
+    ponerConfig_('pend_cerrados', JSON.stringify(cerrados), 'v0.58 · Bloques ya revisados al cerrar su semana (para no duplicar pendientes ni prolongar dos veces)');
+    MEMO = null;
+  }
+  return hechos.length ? 'Cierre de la semana del ' + isoAFecha(lunes).slice(0, 5) + ': ' + hechos.join(' · ') : 'Cierre de la semana del ' + isoAFecha(lunes).slice(0, 5) + ': todo completado';
+}
+
+/** Al generar: el pendiente SUSTITUYE al bloque nuevo del mismo estímulo; y nunca dos pendientes del mismo estímulo. */
+function pendSinDuplicar_(E) {
+  var nv = E.nuevos || [], fuera = [];
+  var pend = nv.filter(function (o) { return o.PENDIENTE_ID && o.ESTADO !== 'SIN HUECO'; });
+  pend.forEach(function (p, i) {
+    pend.slice(0, i).forEach(function (q) { if (nv.indexOf(p) >= 0 && nv.indexOf(q) >= 0 && pendMismo_(p, q)) { nv.splice(nv.indexOf(p), 1); fuera.push(p['TÍTULO'] + ' (pendiente repetido)'); } });
+  });
+  nv.filter(function (o) { return o.PENDIENTE_ID && nv.indexOf(o) >= 0; }).forEach(function (p) {
+    nv.slice().forEach(function (o) {
+      if (o === p || o.PENDIENTE_ID || dsEsFab_(o) || o._prog || /^(CICLO S|PROGRESI)/.test(String(o['TÍTULO'] || '')) || /WARM/.test(norm(o.ORIGEN))) return;
+      if (/CANDADO|MANUAL/i.test(String(o.GENERADO || ''))) return;
+      if (infEsMotor_(o) && !PEND_PROG_RUN_.test(pendPrincipal_(o))) return;
+      if (!pendMismo_(p, o)) return;
+      nv.splice(nv.indexOf(o), 1); fuera.push(o['TÍTULO'] + ' (lo cubre el pendiente «' + String(p['TÍTULO'] || '').replace(/^Pendiente · /, '') + '»)');
+    });
+  });
+  if (fuera.length) (E.log = E.log || []).push('Sin duplicar: fuera ' + fuera.join(', '));
+  return fuera;
+}
+var infRellenarV058_ = infRellenar_;
+infRellenar_ = function (E, out) {
+  var r = infRellenarV058_(E, out);
+  try { var q = pendSinDuplicar_(E); if (r && typeof r === 'object') r.sinDuplicar = q; } catch (e) { Logger.log('Pendientes sin duplicar: ' + e); }
+  return r;
+};
+
+// --- cuándo se cierra la semana ---
+var generarExtrasV058_ = generarExtras_;
+generarExtras_ = function (lunes, opts) {
+  if (!(opts && opts.simular)) { try { Logger.log(pendCerrarSemana_(sumarDias(lunesDe_(lunes), -7))); } catch (e) { Logger.log('Cierre de semana: ' + e); } }
+  return generarExtrasV058_.apply(this, arguments);
+};
+var domingoNocheSinV058_ = domingoNoche_sin_;
+domingoNoche_sin_ = function () {
+  var r = ''; try { r = pendCerrarSemana_(lunesDe_(hoyIso_())); Logger.log(r); } catch (e) { r = 'Cierre de semana FALLO ' + e; }
+  var m = domingoNocheSinV058_.apply(this, arguments);
+  return (m ? m + ' · ' : '') + r;
+};
+function prepararPendientesV058_() {
+  try { var c = leerConfig_(); if (c.carrera_retrasos == null) ponerConfig_('carrera_retrasos', '', 'v0.58 · Lunes en los que el plan de carrera repite la semana anterior (calidad o potencia no hecha): la progresión se prolonga una semana'); } catch (e) { Logger.log('v0.58: ' + e); }
+  return 'v0.58 · lo no completado pasa a la semana siguiente sin duplicar · progresiones +1 semana';
+}
+// ===================== v0.59.0 · WARM-UP POR LESIONES Y CADENAS (Pablo 19/12/2026, 15:18) =====================
+/**
+ * «Todas las lesiones o molestias que te indique, apúntalas y recuérdalas. Busca la mejor forma de tratarlas y prevenirlas: normalmente no
+ *  las provoca la zona afectada sino varios grupos articulares-musculares asociados (rodilla → movilidad de pie y tobillo + cadera). Con
+ *  eso, refuerza la zona y mejora su movilidad usando el bloque de warm-up según lo que se trabaje en la sesión. Máximo 8–12′. Pistols
+ *  y sus adaptaciones + TGU, importantes como refuerzo.»
+ *
+ * · Registro: libro Motor › «LESIONES · REGISTRO» (ZONA, LADO, DESDE, ESTADO Activa/Vigilancia/Resuelta, DOLOR 0–10, CADENA, NOTAS).
+ *   Si la pestaña aún no existe, se usa la semilla de abajo. La acción «molestia» de la app añade o reactiva la zona.
+ *   Documento de referencia: proyecto › claude/rendimiento/lesiones-y-cadenas.md.
+ * · Un warm-up por día con sesión (no en días «solo Fabrik» ni de descanso), antes de la primera sesión de fuerza/CrossFit del día
+ *   (si solo hay motor, antes de esa). Sustituye al warm-up diario de 6 zonas y al warm-up OH/snatch.
+ * · Contenido (8–12′), según lo que carga la sesión de ese día y el estado de cada zona:
+ *   1) Movilidad de la CADENA de la zona prioritaria (la lesión activa que hoy se carga; si no, la vigilada más cargada).
+ *   2) Fuerza/control de la zona (fase activa: isométrico analgésico y control; vigilancia: fuerza sin dolor).
+ *   3) Refuerzo fijo: pistol (adaptación según rodilla/isquios) + TGU (adaptación según hombro/cuello).
+ *   4) Específico del patrón principal de hoy (OH, pino/HSPU, tirón, bisagra, sentadilla o impacto).
+ *   Regla de dolor: >3/10 corta el ejercicio y pasa a la versión anterior de la escalera.
+ */
+HOJAS.LES_REG = 'LESIONES · REGISTRO';
+ESQ_BD_[HOJAS.LES_REG] = { cab: ['ZONA', 'LADO', 'DESDE', 'ESTADO', 'DOLOR (0-10)', 'QUÉ ES', 'CADENA (de dónde suele venir)', 'NOTAS', 'ACTUALIZADO'],
+  anchos: [140, 60, 95, 100, 80, 260, 320, 320, 130], negrita: 'ZONA', color: '#dc2626', fechas: ['DESDE'],
+  colores: [['ESTADO', 'Activa', '#fee2e2'], ['ESTADO', 'Vigilancia', '#fef9c3'], ['ESTADO', 'Resuelta', '#f3f4f6', '#9ca3af']],
+  listas: { ESTADO: ['Activa', 'Vigilancia', 'Resuelta'], LADO: ['Izq', 'Der', 'Ambos', '—'], ZONA: ['HOMBRO', 'CODO / MUÑECA', 'LUMBAR', 'RODILLA', 'CADERA / ISQUIOS', 'TOBILLO / AQUILES', 'CUELLO / TRAPECIO'] } };
+
+var LES_SEMILLA_ = [
+  { ZONA: 'CADERA / ISQUIOS', LADO: 'Izq', DESDE: '17/12/2026', ESTADO: 'Activa', 'QUÉ ES': 'Semitendinoso izquierdo, hueco poplíteo irritado',
+    'CADENA (de dónde suele venir)': 'Control lumbopélvico (core, glúteo mayor) + flexores de cadera; la recaída baja con agilidad y estabilización del tronco',
+    NOTAS: 'Nada desde el suelo (haltero desde colgado). Sin nórdico ni deslizamiento neural hasta 0–2/10. >3/10 corta.' },
+  { ZONA: 'RODILLA', LADO: 'Izq', DESDE: '', ESTADO: 'Vigilancia', 'QUÉ ES': 'Cintilla iliotibial (dolor lateral), recurrente',
+    'CADENA (de dónde suele venir)': 'Abductores y rotadores de cadera (glúteo medio) + pie-tobillo (dorsiflexión, dedo gordo)',
+    NOTAS: 'Se entrena con dolor ≤3/10 que vuelve a la base en 24 h. Si molesta: pistols, búlgara y step-down a cajón.' },
+  { ZONA: 'CUELLO / TRAPECIO', LADO: '—', DESDE: '19/11/2026', ESTADO: 'Vigilancia', 'QUÉ ES': 'Tirón de cuello y trapecio con pérdida de fuerza (19/11), recurrente',
+    'CADENA (de dónde suele venir)': 'Columna torácica + escápula (trapecio inferior, serrato) + flexores cervicales profundos',
+    NOTAS: 'AbMat siempre en HSPU. Ejercicios de cuello solo en rango sin dolor.' },
+  { ZONA: 'HOMBRO', LADO: 'Der', DESDE: '', ESTADO: 'Vigilancia', 'QUÉ ES': 'Bursitis subacromial previa',
+    'CADENA (de dónde suele venir)': 'Torácica (cifosis, extensión) + control escapular (serrato, trapecio inferior) + manguito; pectoral menor corto',
+    NOTAS: '≥48 h entre días de HSPU; tope 70 HSPU extra/semana.' },
+  { ZONA: 'LUMBAR', LADO: '—', DESDE: '', ESTADO: 'Vigilancia', 'QUÉ ES': 'Recupera lento tras peso muerto, sandbag y trineo',
+    'CADENA (de dónde suele venir)': 'Cadera (rotación interna, extensión, abductores y extensores débiles) + control del tronco',
+    NOTAS: 'Respuesta a 24–48 h ≤3/10; nunca DL, trineo y sandbag pesados en 48 h.' }];
+
+/** Lesiones vigentes en `iso` (no resueltas, con DESDE ≤ iso o sin fecha). */
+function lesionesVigentes_(iso) {
+  var filas = null; try { filas = listar_(HOJAS.LES_REG); } catch (e) { filas = null; }
+  if (!filas || !filas.length) filas = LES_SEMILLA_;
+  return filas.filter(function (r) {
+    var e = norm(r.ESTADO || ''); if (/RESUELTA/.test(e) || !r.ZONA) return false;
+    var d = celdaIso_(r.DESDE); return !d || !iso || d <= iso;
+  }).map(function (r) { return { zona: String(r.ZONA).toUpperCase().trim(), lado: r.LADO || '', activa: /ACTIVA/.test(norm(r.ESTADO || '')), dolor: parseFloat(r['DOLOR (0-10)']) || 0, que: r['QUÉ ES'] || '' }; });
+}
+
+// --- biblioteca por zona: movilidad de la cadena (mob) y fuerza/control (fza: [activa, vigilancia]) ---
+var WUL_ = {
+  'RODILLA': { cadena: 'pie-tobillo + cadera',
+    mob: ['Rodilla a la pared (dorsiflexión) con pausa 2″ · 10+10', 'Movilización de tobillo con goma (astrágalo hacia atrás) · 10+10', 'Short foot 5 × 5″ + elevación de talones cargando el dedo gordo · 8', '90/90 de cadera con transiciones · 6+6', 'Couch stretch (flexor de cadera y recto femoral) · 30″ por lado'],
+    fza: [['Plancha lateral con abducción, pierna de arriba · 2 × 6+6', 'Abducción isométrica contra la pared en apoyo unipodal · 3 × 15″ por lado', 'Clamshell con banda fuerte · 2 × 12+12'],
+          ['Monster walk lateral con banda · 2 × 10 pasos por lado', 'Hip hike en escalón · 2 × 10+10', 'Step-down lateral con bajada de 3″ · 2 × 6+6', 'Plancha lateral con abducción · 2 × 8+8']] },
+  'CADERA / ISQUIOS': { cadena: 'control lumbopélvico + glúteo mayor + flexores de cadera',
+    mob: ['Couch stretch suave (flexor de cadera) · 30″ por lado', '90/90 de cadera con transiciones · 6+6', 'Cat-camel · 8', 'Hip flexor march con banda (psoas) · 8+8'],
+    fza: [['Isométrico de isquios: puente a 2 piernas, rodillas a 90°, al 50 % · 3 × 20″ (el dolor no debe subir)', 'Dead bug · 2 × 6+6', 'Pallof press · 2 × 8+8', 'TKE (extensión terminal de rodilla) con banda · 12 por lado'],
+          ['Puente de glúteo a una pierna con pausa 2″ · 2 × 8+8', 'Single-leg RDL sin peso con pausa 2″ · 2 × 6+6', 'Bird dog con pausa 5″ · 6+6', 'Pallof press · 2 × 8+8']] },
+  'HOMBRO': { cadena: 'torácica + escápula + manguito',
+    mob: ['Open book tumbado de lado · 8+8', 'Extensiones torácicas sobre foam roller · 10 respiraciones', 'Thread the needle en cuadrupedia · 8+8', 'Estiramiento de pectoral menor en la pared · 30″ por lado'],
+    fza: [['Rotación externa con banda, codo pegado · 2 × 15', 'Wall slides de serrato con antebrazos · 8', 'Isometría de rotación externa a 90° con banda · 3 × 15″'],
+          ['Y-raise boca abajo (trapecio inferior) · 2 × 10', 'Face pull con banda ligera · 12', 'Rotación externa a 90° con banda, bajada de 3″ · 2 × 10', 'Band pull-apart · 15']] },
+  'CUELLO / TRAPECIO': { cadena: 'torácica + escápula + flexores cervicales profundos',
+    mob: ['Extensiones torácicas sobre foam roller · 10 respiraciones', 'Rotación torácica en cuadrupedia con mano en la nuca · 8+8', 'Open book tumbado de lado · 8+8'],
+    fza: [['Chin tuck tumbado, cabeza a 2 cm del suelo · 5 × 10″', 'Retracción + depresión escapular · 10 × 3″', 'Wall slides de serrato · 8'],
+          ['Y-T boca abajo (trapecio inferior y medio) · 2 × 8 de cada', 'Chin tuck de pie contra la pared · 10 × 3″', 'Face pull con banda ligera · 12']] },
+  'LUMBAR': { cadena: 'cadera (rotación interna y extensión) + glúteo + tronco',
+    mob: ['90/90 de cadera con rotación interna activa · 6+6', 'Couch stretch · 30″ por lado', 'Cat-camel · 8', 'Rock-back en cuadrupedia · 10'],
+    fza: [['McGill curl-up · 3 × 10″', 'Bird dog con pausa 5″ · 6+6', 'Plancha lateral · 20″ por lado'],
+          ['Puente de glúteo con pausa 2″ · 2 × 10', 'Plancha lateral · 2 × 25″ por lado', 'Bird dog con pausa 5″ · 6+6', 'Good morning con banda · 2 × 10']] },
+  'TOBILLO / AQUILES': { cadena: 'pie + sóleo/gemelo + cadera',
+    mob: ['Rodilla a la pared (dorsiflexión) con pausa 2″ · 10+10', 'Short foot · 5 × 5″'],
+    fza: [['Isometría de sóleo en la pared (rodilla flexionada) · 3 × 30″', 'Tibialis raise contra la pared · 15'], ['Elevación de talones a una pierna, bajada 3″ · 2 × 10', 'Tibialis raise · 2 × 15']] },
+  'CODO / MUÑECA': { cadena: 'muñeca + antebrazo + hombro',
+    mob: ['Movilidad de muñecas en cuadrupedia (palmas y dorsos) · 10 cada', 'Estiramiento de flexores y extensores de muñeca · 20″ cada'],
+    fza: [['Isometría de extensores de muñeca con banda · 3 × 20″'], ['Excéntricos de muñeca con mancuerna ligera · 2 × 12']] }
+};
+// patrones del día → específico (en orden de prioridad)
+var WUL_PATRON_ = [
+  { k: 'oh', re: /SNATCH|JERK|\bSTOH\b|OVERHEAD|\bOHS\b|PUSH PRESS|THRUSTER|WALL BALL/, txt: 'Lu raises con discos de 1–2,5 kg · 8 + Sots press con PVC · 5 · 2 series', cod: 'W10' },
+  { k: 'pino', re: /HSPU|HANDSTAND|PINO|\bHSW\b|WALL WALK/, txt: 'Pino de cara a la pared con empuje escapular (shrug) · 2 × 20″', cod: 'W10' },
+  { k: 'tiron', re: /MUSCLE.?UP|\bBMU\b|\bRMU\b|PULL.?UP|CHEST TO BAR|\bC2B\b|T2B|TOES TO BAR|ROPE|CUERDA|LEGLESS/, txt: 'Scap pull-ups · 2 × 6 + colgado con falso agarre · 2 × 10″', cod: '' },
+  { k: 'bisagra', re: /DEADLIFT|PESO MUERTO|\bRDL\b|CLEAN|SWING|GOOD MORNING|\bGHD\b|SANDBAG/, txt: 'Good morning con banda · 2 × 10 + hip hinge con PVC en la espalda · 8', cod: '' },
+  { k: 'pierna', re: /SQUAT|SENTADILLA|LUNGE|ZANCADA|PISTOL|STEP/, txt: 'Goblet squat ligero con pausa 3″ abajo · 2 × 5', cod: '' },
+  { k: 'impacto', re: /\bRUN\b|CARRERA|SPRINT|JUMP|SALTO|DOUBLE UNDER|\bDU\b|BURPEE|BOX/, txt: 'Pogos suaves · 2 × 15 + skip A · 2 × 10 m', cod: '' }];
+
+function wulPick_(L, n) { return L[((n % L.length) + L.length) % L.length]; }
+/** Escalera de pistol según rodilla e isquios. */
+function wulPistol_(les) {
+  var r = les.filter(function (l) { return l.zona === 'RODILLA' || l.zona === 'CADERA / ISQUIOS'; });
+  var act = r.some(function (l) { return l.activa; }), vig = r.length > 0, isq = r.some(function (l) { return l.zona === 'CADERA / ISQUIOS' && l.activa; });
+  if (act) return 'Pistol al banco alto, bajada 3″ · 3+3 (RIR 3)' + (isq ? ' · solo si no tira detrás de la rodilla; si tira → wall sit 2 × 30″' : '');
+  if (vig) return 'Pistol a cajón bajo, bajada 3″ · 3+3 (o con contrapeso de 5 kg al frente)';
+  return 'Pistol libre con tempo 3″ abajo · 3+3 (avanzado: disco de 5 kg al frente)';
+}
+/** Escalera de TGU según hombro y cuello. */
+function wulTgu_(les) {
+  var h = les.filter(function (l) { return l.zona === 'HOMBRO' || l.zona === 'CUELLO / TRAPECIO'; });
+  if (h.some(function (l) { return l.activa; })) return 'Half TGU (hasta la mano) con KB 8 kg o sin peso · 2+2, mirada a la KB';
+  if (h.length) return 'TGU completo lento con KB 12 kg · 1+1 (hombro empaquetado, mirada a la KB)';
+  return 'TGU completo con KB 16 kg · 1+1';
+}
+
+/** Warm-up del día `iso` a partir de lo que carga la sesión. Devuelve { texto, min, codigos, titulo, prioridad }. */
+function contenidoWarmupLesion_(iso, ses) {
+  var txt = norm(ses.map(function (r) { return (r['TÍTULO'] || '') + ' ' + (r.BLOQUE || '') + ' ' + (r.CONTENIDO || ''); }).join(' \n '));
+  var carga = {}; Object.keys(MOLESTIA_CLAVES_).forEach(function (z) { var m = txt.match(new RegExp(MOLESTIA_CLAVES_[z], 'g')); carga[z] = m ? m.length : 0; });
+  var les = lesionesVigentes_(iso), d = Math.round(new Date(iso + 'T12:00:00Z').getTime() / 864e5);
+  // prioridad: activa cargada hoy > activa > vigilada más cargada hoy
+  var orden = les.slice().sort(function (a, b) { return (b.activa ? 100 : 0) + (carga[b.zona] || 0) * 3 - ((a.activa ? 100 : 0) + (carga[a.zona] || 0) * 3); });
+  var p1 = orden[0], p2 = orden.filter(function (l) { return l !== p1 && (carga[l.zona] || 0) > 0; })[0] || orden[1];
+  var L = function (l) { return WUL_[l.zona] || WUL_['RODILLA']; };
+  var lineas = [], min = 0;
+  // 1) movilidad de la cadena
+  if (p1) { lineas.push('1) Movilidad · cadena ' + L(p1).cadena + ' (' + p1.zona.toLowerCase() + (p1.lado && p1.lado !== '—' ? ' ' + p1.lado.toLowerCase() : '') + '): ' + wulPick_(L(p1).mob, d) + ' · ' + wulPick_(L(p1).mob, d + 1)); min += 2.5; }
+  if (p2) { lineas.push('   + ' + L(p2).cadena + ': ' + wulPick_(L(p2).mob, d + 2)); min += 1; }
+  // 2) fuerza / control de la zona
+  if (p1) { var f = L(p1).fza[p1.activa ? 0 : 1]; lineas.push('2) ' + (p1.activa ? 'Zona activa (control y analgesia, ≤3/10): ' + f[0] + ' · ' + wulPick_(f.slice(1), d) : 'Refuerzo de la zona: ' + wulPick_(f, d) + ' · ' + wulPick_(f, d + 1))); min += 3; }   // activa: el isométrico/analgésico va siempre
+  if (p2 && min < 6.5) { lineas.push('   + ' + wulPick_(L(p2).fza[p2.activa ? 0 : 1], d + 3)); min += 1; }
+  // 3) refuerzo fijo: pistol + TGU
+  lineas.push('3) Refuerzo: ' + wulPistol_(les) + '\n   ' + wulTgu_(les)); min += 3.5;
+  // 4) específico del patrón principal
+  var pat = WUL_PATRON_.filter(function (p) { return p.re.test(txt); })[0];
+  var kneeAct = les.some(function (l) { return (l.zona === 'RODILLA' || l.zona === 'CADERA / ISQUIOS') && l.activa; });
+  if (pat && pat.k === 'impacto' && kneeAct) pat = { k: 'impacto', txt: 'Skip A suave · 2 × 10 m (sin pogos mientras la pierna esté activa)', cod: '' };
+  if (pat && min <= 10.5) { lineas.push('4) Específico de hoy (' + pat.k + '): ' + pat.txt); min += 1.5; }
+  if (min < 8 && p1) { lineas.push('   + ' + wulPick_(L(p1).mob, d + 3)); min += 1; }
+  min = Math.max(8, Math.min(12, Math.round(min)));
+  var cods = ['W41', 'W42', 'M19'].concat(pat && pat.cod ? [pat.cod] : []);
+  var cab = 'Antes de la sesión, ' + min + '′ · 1 vuelta, sin prisa (tu calentamiento general lo haces tú).\nHoy cargas: ' +
+    (Object.keys(carga).filter(function (z) { return carga[z] > 0; }).sort(function (a, b) { return carga[b] - carga[a]; }).slice(0, 3).map(function (z) { return z.toLowerCase(); }).join(' · ') || 'poca carga') +
+    (p1 ? '\nPrioridad: ' + p1.zona.toLowerCase() + (p1.lado && p1.lado !== '—' ? ' ' + p1.lado.toLowerCase() : '') + (p1.activa ? ' (ACTIVA)' : ' (vigilancia)') + (p1.que ? ' · ' + p1.que : '') : '');
+  return { texto: cab + '\n\n' + lineas.join('\n') + '\n\nDolor >3/10 en cualquier ejercicio: para y usa la versión anterior.\nRegistra: zona más cargada (0–10) y si el pistol/TGU salió limpio',
+    min: min, codigos: cods.join('|'), titulo: 'Warm-up · ' + (p1 ? L(p1).cadena : 'movilidad') + ' + pistol + TGU', prioridad: p1 ? p1.zona : '' };
+}
+
+// --- sustituye al generador de warm-up (6 zonas + OH/snatch) ---
+warmupLunes_ = function (lunes, nuevos, sello, permitidos, log) {
+  if (permitidos && !permitidos[lunes]) return;
+  var act = function (r) { return !/NO HACER|CANCELADO|SUSTITUIDO|SIN HUECO|OCULTO/.test(norm(r.ESTADO)); };
+  var todo = listar_(HOJAS.PLAN).concat(nuevos), DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  var FL = null; try { FL = flujoSemana_(lunes); } catch (e) {}
+  for (var i = 0; i < 7; i++) {
+    var iso = sumarDias(lunes, i);
+    if (FL && FL.dias[i] && FL.dias[i].flujo === 'descanso') continue;   // descanso o «solo Fabrik»: nada extra
+    var ses = todo.filter(function (r) { return celdaIso_(r.FECHA) === iso && act(r) && !/CLASE/.test(norm(r.ORIGEN)); });
+    if (!ses.length || ses.some(function (r) { return codigosDe_(r['CÓDIGOS']).indexOf('W41') >= 0; })) continue;
+    var fuerza = ses.filter(function (r) { return !infEsMotor_(r); });
+    var tu = (function () { var base = fuerza.length ? fuerza : ses; return base.some(function (r) { return r.TURNO === 'AM'; }) ? 'AM' : 'PM'; })();
+    var del = ses.filter(function (r) { return (r.TURNO === 'AM' ? 'AM' : 'PM') === tu; });
+    var delF = del.filter(function (r) { return !infEsMotor_(r); });
+    var orden = Math.min.apply(null, (delF.length ? delF : del).map(function (r) { return ordenNum_(r.ORDEN) || 50; })) - 1;
+    var c = contenidoWarmupLesion_(iso, ses);
+    nuevos.push({ ID: nuevoId_(), FECHA: isoAFecha(iso), 'DÍA': DIAS[i], TURNO: tu, ORDEN: orden, ORIGEN: 'MOVILIDAD', BLOQUE: c.titulo, 'TÍTULO': c.titulo,
+      CONTENIDO: c.texto, INTENSIDAD: '🟢 Movilidad + refuerzo', MIN: c.min, 'CÓDIGOS': c.codigos,
+      'POR QUÉ (cursiva)': 'Pablo 19/12/2026: el warm-up refuerza las lesiones y molestias registradas trabajando su CADENA (la zona que duele no suele ser el origen: rodilla ← pie-tobillo + cadera; isquio ← control lumbopélvico; hombro y cuello ← torácica + escápula; lumbar ← cadera). Se elige según lo que carga la sesión de hoy. Pistol y TGU como refuerzo fijo. 8–12′.',
+      'CIENCIA (técnica · fisiología · biología)': 'Calentamientos neuromusculares estructurados reducen ~30 % las lesiones de miembro inferior (FIFA 11+). Isquios: agilidad + estabilización del tronco reduce la recaída frente a estiramiento y fuerza aislada (Sherry y Best 2004). Cintilla: fuerza de abductores de cadera como base del tratamiento conservador (revisión 2024). Dorsiflexión limitada se asocia a más valgo de rodilla. Dolor de hombro y cuello: ejercicio escapular y torácico (revisiones 2016–2024).',
+      ESTADO: 'BORRADOR', GENERADO: sello, ACTUALIZADO: ahora_() });
+    if (log) log.push('Warm-up ' + iso + ' · ' + (c.prioridad || 'general') + ' · ' + c.min + '′');
+  }
+};
+
+// --- la acción «molestia» de la app apunta la zona en el registro (o la reactiva) ---
+var molestiaV059_ = molestia_;
+molestia_ = function (b) {
+  var r = molestiaV059_(b);
+  try { if (!(b && b.simular)) lesionRegistrar_(String(b.zona || ''), celdaIso_(b.desde) || hoyIso_(), b.lado || '', b.notas || 'Desde la app (molestia)'); } catch (e) { Logger.log('Registro de lesión: ' + e); }
+  return r;
+};
+function lesionRegistrar_(zona, desde, lado, notas) {
+  if (!zona) return false;
+  var filas = []; try { filas = listar_(HOJAS.LES_REG); } catch (e) { return false; }
+  var Z = zona.toUpperCase(), ya = filas.filter(function (r) { return String(r.ZONA).toUpperCase() === Z && (!lado || !r.LADO || r.LADO === lado || r.LADO === '—'); })[0];
+  if (ya) { actualizarFila_(HOJAS.LES_REG, ya._fila, { ESTADO: 'Activa', DESDE: isoAFecha(desde), NOTAS: String(ya.NOTAS || '') + ' · ' + isoAFecha(desde) + ': ' + notas, ACTUALIZADO: ahora_() }); }
+  else filasEnHoja_(HOJAS.LES_REG, [{ ZONA: Z, LADO: lado || '—', DESDE: isoAFecha(desde), ESTADO: 'Activa', 'DOLOR (0-10)': '', 'QUÉ ES': notas, 'CADENA (de dónde suele venir)': (WUL_[Z] || {}).cadena || '', NOTAS: '', ACTUALIZADO: ahora_() }]);
+  MEMO = null; return true;
+}
+function prepararLesionesV059_() {
+  try {
+    var filas = listar_(HOJAS.LES_REG);
+    if (!filas.length) filasEnHoja_(HOJAS.LES_REG, LES_SEMILLA_.map(function (x) { return Object.assign({ 'DOLOR (0-10)': '', ACTUALIZADO: ahora_() }, x); }));
+    return 'v0.59 · LESIONES · REGISTRO (' + (filas.length || LES_SEMILLA_.length) + ' zonas) · warm-up por lesión y cadena 8–12′ con pistol + TGU';
+  } catch (e) { return 'v0.59 · LESIONES · REGISTRO pendiente (' + e.message + ')'; }
+}
+// ===================== v0.60 · Alimentación e hidratación según el volumen del día + recetario semanal (Pablo 19/12/2026) =====================
+/**
+ * 1) La carga del día para comer y beber (cargaDia_, que usan nutriCalcular_ y combustibleDia_) se alinea con el perfil de
+ *    esfuerzo de Fabrik (flujoSemana_, v0.57) y deja de contar el warm-up (v0.59.1):
+ *    - día DURO de Fabrik → mínimo «duro» (6–8 g/kg de hidratos) aunque haya pocos minutos;
+ *    - día SUAVE o de TRANSICIÓN sin Z6–Z8, calidad ni test → como mucho «normal» (5–6 g/kg);
+ *    - la doble sesión manda siempre (7–8 g/kg). Los días «solo Fabrik» o sin Fabrik no se tocan.
+ *    El agua ya sale del volumen real (35 ml/kg + lo que se bebe y se repone por sesión): con esto se mueve con el mismo perfil.
+ * 2) Recetario semanal: cada semana Claude sube a Drive › APP/Nutrición/Recetas 2–3 recetas completas y contrastadas del
+ *    manual. Cada .md lleva arriba «Semana: dd/mm/aaaa» (lunes), «Comidas: …» y una línea de macros por ración.
+ *    - nutriRecetaComidas_ respeta la línea «Comidas:».
+ *    - nutriEntrada_ da prioridad en el menú a las recetas de la semana en curso (y solo esas en «receta del día»).
+ * Las recetas viven en Drive y en APP · PLATOS (Sheet), no en el repo.
+ */
+
+// ---------- 1 · carga del día alineada con Fabrik ----------
+var cargaDiaV060_ = cargaDia_;
+cargaDia_ = function (filas) {
+  var todas = filas || [], f = todas.filter(function (r) { return !infEsWarmup_(r); });
+  var c = cargaDiaV060_(f);
+  try {
+    var iso = todas.length ? celdaIso_(todas[0].FECHA) : '';
+    if (!iso || typeof flujoSemana_ !== 'function' || c.tipo === 'doble' || c.tipo === 'descanso') return c;
+    var d = flujoSemana_(lunesDe_(iso)).dias.filter(function (x) { return x.iso === iso; })[0];
+    if (!d || d.soloFab || !d.fab) return c;
+    c.flujo = d.flujo;
+    if (d.flujo === 'duro' && c.tipo !== 'duro') { c.tipo = 'duro'; c.porFlujo = 'día duro de Fabrik'; }
+    else if ((d.flujo === 'suave' || d.flujo === 'transicion') && c.tipo === 'duro' && !c.z68 && !c.calidad && !c.test) { c.tipo = 'normal'; c.porFlujo = 'día tranquilo de Fabrik'; }
+  } catch (e) { Logger.log('cargaDia_ v0.60: ' + e); }
+  return c;
+};
+
+/** El resumen semanal (Inicio y presentación de la semana) lleva también el agua del día. */
+var nutriResumenV060_ = nutriResumen_;
+nutriResumen_ = function (d) { var r = nutriResumenV060_(d); r.L = d && d.hidratacion ? d.hidratacion.litros : null; r.electrolitos = !!(d && d.hidratacion && d.hidratacion.electrolitos); return r; };
+
+// ---------- 2 · recetario semanal ----------
+var RECETA_COMIDAS_OK_ = ['desayuno', 'media', 'comida', 'merienda', 'cena', 'pre', 'post'];
+/** «Semana: 21/12/2026» → '2026-12-21' (lunes de esa semana). */
+function recetaSemana_(txt) { var m = String(txt || '').match(/Semana:\s*(\d{1,2}\/\d{1,2}\/\d{4})/i); return m ? lunesDe_(celdaIso_(m[1])) : ''; }
+/** «Comidas: comida, cena» → ['comida','cena'] (vacío si no hay línea). */
+function recetaComidasLinea_(txt) {
+  var m = String(txt || '').match(/Comidas:\s*([^\n·|]+)/i); if (!m) return [];
+  return m[1].toLowerCase().split(/\s*[,;\/]\s*/).map(function (x) { return x.replace('media mañana', 'media').replace(/pre-?entreno/, 'pre').replace(/post-?entreno/, 'post').trim(); })
+    .filter(function (x, i, a) { return RECETA_COMIDAS_OK_.indexOf(x) >= 0 && a.indexOf(x) === i; });
+}
+var nutriRecetaComidasV060_ = nutriRecetaComidas_;
+nutriRecetaComidas_ = function (t) { var c = recetaComidasLinea_(t); return c.length ? c : nutriRecetaComidasV060_(t); };
+
+/** IDs de APP · PLATOS cuyas NOTAS dicen «Semana: dd/mm/aaaa» = la semana de iso. */
+function recetasDeLaSemana_(iso) {
+  var lun = lunesDe_(iso), out = {};
+  try { if (!nutHojaOk_(HOJAS.PLATOS)) return out; listar_(HOJAS.PLATOS).forEach(function (r) { if (r.ID && recetaSemana_(r.NOTAS) === lun && !/^NO$/i.test(String(r.ACTIVO || ''))) out[String(r.ID)] = 1; }); } catch (e) {}
+  return out;
+}
+var nutriEntradaV060_ = nutriEntrada_;
+nutriEntrada_ = function (iso) {
+  var inp = nutriEntradaV060_(iso), sem = recetasDeLaSemana_(iso), ids = Object.keys(sem);
+  if (!ids.length) return inp;
+  var fb = {}; Object.keys(inp.fb || {}).forEach(function (k) { fb[k] = inp.fb[k]; });
+  ids.forEach(function (id) { fb[id] = (fb[id] || 0) + 4; });   // +2,4 puntos en el elegidor: entran en el menú de la semana salvo 👎 repetidos
+  inp.fb = fb;
+  var nuevas = (inp.recetas || []).filter(function (r) { return sem[r.id]; });
+  if (nuevas.length) inp.recetas = nuevas;
+  inp.recetasSemana = ids;
+  return inp;
+};
+// ===================== v0.62 · MÉTODO NUEVO (Pablo 30/12/2026) =====================
+/**
+ * Desde CONFIG `metodo_desde` (por defecto 04/01/2027), «Cargar extras» programa la semana así (el generador antiguo queda
+ * para las semanas anteriores):
+ *  1. Fabrik manda. El JUEVES lo sustituye la sesión propia (Gabi lo permite): sus bloques pasan a OCULTO.
+ *  2. Lunes–sábado (menos jueves) con Fabrik: warm-up ≤8′ (dedo gordo → tobillo → rodilla → cadera → glúteo medio → escápula)
+ *     + 1 SOLO bloque de UNO de: HSPU · HSPU estrictas · HSW con pirueta / flexión libre · RMU · estabilidad OH (split o snatch).
+ *     Evolución de 3 semanas (sin fatiga → fatiga ligera → tipo competición). Warm-up + bloque (+ plio) ≤30′.
+ *  3. Pliometría: 2 bloques/semana, ≥48 h entre ellos, en los días con menos pierna en Fabrik. Progresión de 4 semanas desde
+ *     CONFIG `plio_inicio` (se reinicia cambiando la fecha tras un parón u operación).
+ *  4. Jueves: warm-up + práctica (8′) → técnico (1 carencia) → fatiga → WOD P1–P4 de interferencia. Al mes, un P de cada.
+ *  5. Endurance: Z2 de carrera objetivo 120′ (CONFIG `metodo_z2_obj`; mínimo 90′) · ergo 40′ con progresión de 4 semanas desde
+ *     CONFIG `ergo_inicio` · 1 calidad (series / tempo / comprometida; del 01/02 al 20/03 siempre comprometida).
+ *     Hasta el 24/02 Fabrik por la mañana y endurance por la tarde; desde el 24/02, al revés.
+ *  6. Domingo: descanso (nada automático).
+ * Lo que lleva candado (manual) no se toca. El reajuste de las 04:00 y el warm-up de v0.59 no actúan en estas semanas.
+ */
+var METODO_DESDE_DEF_ = '2027-01-04', METODO_CAMBIO_TURNO_ = '2027-02-24', METODO_COMP_ = ['2027-02-01', '2027-03-20'];
+var METODO_EST_ = ['HSPU', 'HSPUE', 'HSW', 'RMU', 'OH'];
+var METODO_NOMBRE_ = { HSPU: 'HSPU', HSPUE: 'HSPU estrictas', HSW: 'HSW con pirueta / flexión libre', RMU: 'RMU', OH: 'Estabilidad OH' };
+var METODO_FASE_ = ['sin fatiga', 'fatiga ligera', 'fatiga tipo competición'];
+var METODO_RE_ = {   // qué trae Fabrik ese día (para no repetir el estímulo y para la pierna)
+  HSPU: /HSPU|HANDSTAND PUSH/, HSPUE: /STRICT HSPU|HSPU ESTRICT|DEFICIT HSPU/, HSW: /HANDSTAND WALK|HSW|HS WALK|WALL WALK|HANDSTAND HOLD/,
+  RMU: /MUSCLE[- ]?UP|\bRMU\b/, OH: /SNATCH|JERK|OVERHEAD SQUAT|\bOHS\b/
+};
+var METODO_PIERNA_RE_ = /SQUAT|LUNGE|BOX JUMP|DEADLIFT|PISTOL|DOUBLE UNDER|\bDU\b|JUMP|CLEAN|RUN\b/;
+
+function metodoCfg_() {
+  var c = {}; try { c = leerConfig_(); } catch (e) {}
+  var d = function (k, def) { return celdaIso_(c[k]) || def; };
+  var desde = d('metodo_desde', METODO_DESDE_DEF_);
+  return { desde: desde, ergo: d('ergo_inicio', desde), plio: d('plio_inicio', desde), op: d('op_fecha', ''),
+    z2: Math.max(90, +String(c.metodo_z2_obj || '').replace(',', '.') || 120) };
+}
+function metodoActivo_(lunes) { var c = metodoCfg_(); return lunesDe_(lunes) >= c.desde && (!c.op || lunesDe_(lunes) < lunesDe_(c.op)); }
+function metodoSemanaN_(lunes, inicio) { return Math.floor((new Date(lunes + 'T12:00:00Z') - new Date(lunesDe_(inicio) + 'T12:00:00Z')) / 864e5 / 7); }
+function metodoTurnos_(iso) { return iso < METODO_CAMBIO_TURNO_ ? { fab: 'AM', end: 'PM' } : { fab: 'PM', end: 'AM' }; }
+
+// ---------- plantillas ----------
+function metodoWarmup_() {
+  return 'WARM-UP ≤8′ · 1 vuelta, sin prisa:\n' +
+    '1) Dedo gordo y pie: 10 elevaciones de talones cargando el dedo gordo · 20″ short foot\n' +
+    '2) Tobillo: 8+8 rodilla a la pared con pausa 2″\n' +
+    '3) Rodilla (cruzado, cintilla, semitendinoso): 2 × 20″ Spanish squat isométrico con banda · 6+6 step-down lento a cajón bajo\n' +
+    '4) Cadera y glúteo medio: 10+10 abducción con banda · 2 × 8 m monster walk\n' +
+    '5) Transferencia y escápula: 8 face pull con banda · 8 wall slides · 2 × 15″ plancha con toque de hombro\n\n' +
+    'Dolor >3/10: para y usa la versión anterior.';
+}
+/** Bloque del día: [título corto, contenido, min, códigos]. fase 0/1/2 · v = variante (OH: 0 split, 1 snatch). */
+function metodoBloque_(est, fase, v) {
+  var T = {
+    HSPU: [
+      ['técnica de kipping', 'EVERY 90″ × 6 SETS:\n3 kipping HSPU con pausa de 1″ arriba (bloqueo completo)\n+ 1 negativa de 3″\n\nSin fatiga: si una rep sale sin bloquear, corta el set.\nRegistra: reps limpias por set', 12, 'W17'],
+      ['EMOM con bike', 'EMOM 10′:\nmin impar: 10 cal bike Z4 + kipping HSPU al 40 % de tu UB en fresco\nmin par: 20″ hollow hold\n\nRegistra: HSPU por ronda (no debe caer más de 1)', 12, 'W17|M76'],
+      ['tipo competición', '3 RONDAS POR TIEMPO (cap 10′):\n12 cal assault\n9 kipping HSPU\n6 dual DB thruster (2 × 22,5)\n\nTandas antes del fallo: parte el 9 en 5+4 si hace falta.\nRegistra: tiempo y tandas de HSPU', 12, 'W17|M76|M59']],
+    HSPUE: [
+      ['estrictas con déficit', '5 SETS × 3 HSPU estrictas con déficit de 5 cm (RIR 2) · 2′ de descanso\n+ 2 × 2 negativas de 4″\n\nAbMat siempre. Registra: déficit en cm y reps limpias', 13, 'W15'],
+      ['EMOM con remo', 'EMOM 10′:\nmin impar: 4–5 HSPU estrictas\nmin par: 12 cal remo Z3\n\nRegistra: estrictas por minuto', 12, 'W15|M76'],
+      ['tipo competición', '4 RONDAS · 1′ de descanso entre rondas:\n10 cal ski\nmáx. HSPU estrictas en 30″ (para 1 antes del fallo)\n\nRegistra: estrictas por ronda', 12, 'W15|M76']],
+    HSW: [
+      ['pirueta y flexión libre', '6 × (5 m de HSW + pirueta de 180°, alternando lado) · 60″\n+ 4 intentos de flexión libre (free HSPU)\n\nSin fatiga: calidad. Registra: piruetas limpias y free HSPU', 13, 'W32|W33'],
+      ['con bike', '5 RONDAS · 1′ de descanso:\n10 cal bike Z4\n10 m de HSW con pirueta en la mitad\n\nRegistra: tramos sin caída', 12, 'W32|W33'],
+      ['tipo competición', 'POR TIEMPO (cap 10′) · 4 rondas:\n12 cal assault\n15 m de HSW (pirueta cada 5 m)\n6 burpees over DB\n\nRegistra: tiempo y caídas', 12, 'W32|W33|M59']],
+    RMU: [
+      ['fuerza y transición', '5 SETS × 2 RMU estrictos (kip mínimo) · 2′\n+ 3 × 5 ring rows con falso agarre\n\nRegistra: RMU limpios', 12, 'W13'],
+      ['EMOM con remo', 'EMOM 10′:\nmin impar: 2–3 RMU\nmin par: 10 cal remo\n\nRegistra: RMU por minuto (sin perder el falso agarre)', 12, 'W13'],
+      ['tipo competición', '4 RONDAS (cap 12′) · 1′ de descanso:\n30 DU\n3 RMU sin romper\n10 cal ski\n\nRegistra: rondas con los 3 RMU sin romper', 12, 'W13|M05']],
+    OH: [
+      [v ? 'snatch · recepción' : 'split · recepción', v ? 'EVERY 90″ × 6 SETS:\n1 snatch balance + 2 OHS con pausa de 3″ abajo (60 % del snatch)\n\nCorte: si la barra se va adelante, baja 5 kg.\nRegistra: carga y sets limpios' : 'EVERY 90″ × 6 SETS:\n2 split jerk desde rack al 60–65 % + pausa de 3″ en la recepción\n+ 5″ de split OH hold al acabar\n\nCorte: si la recepción no queda quieta 3″, baja 5 kg.\nRegistra: carga y sets limpios', 10, 'W20'],
+      ['con ski', 'EMOM 8′:\nmin impar: 10 cal ski + ' + (v ? '3 OHS al 50 % con pausa 2″' : '3 split jerk T&G al 60 % con recepción quieta 2″') + '\nmin par: 20 m de OH carry a un brazo (DB 22,5) · 10 m por brazo\n\nRegistra: reps con recepción limpia', 10, 'W20|M59'],
+      ['tipo competición', '3 RONDAS POR TIEMPO (cap 10′):\n12 cal assault\n6 STOH 60 kg\n20 m de OH walking lunge con DB (22,5)\n\nRegistra: tiempo y STOH sin romper', 12, 'W20|M59']]
+  };
+  var x = T[est][fase]; return { titulo: METODO_NOMBRE_[est] + ' · ' + x[0], cont: x[1], min: x[2], cod: x[3] };
+}
+function metodoPlio_(p) {
+  var P = [
+    ['S1 · aterrizaje', '2 × 10 pogo jumps\n3 × 3 countermovement jump con aterrizaje quieto 2″\n2 × 3+3 saltos laterales cortos\n≈40 contactos'],
+    ['S2 · altura', '2 × 12 pogo jumps\n3 × 3 box jump (subir, bajar andando)\n3 × 2 broad jump con aterrizaje quieto\n≈50 contactos'],
+    ['S3 · reactiva', '2 × 15 pogo jumps\n3 × 3 drop + salto (cajón 30 cm)\n2 × 3+3 bounds laterales\n≈60 contactos'],
+    ['S4 · unilateral', '2 × 15 pogo jumps\n3 × 3 depth jump (cajón 30–40 cm)\n2 × 4+4 saltos a una pierna hacia delante\n≈70 contactos']];
+  var x = P[Math.min(3, Math.max(0, p))];
+  return { titulo: 'Pliometría · ' + x[0], cont: 'Tras el warm-up, en fresco, 5′:\n' + x[1] + '\n\nCalidad: cada salto explosivo y cada aterrizaje en silencio. Rodilla >3/10 → fuera.\nRegistra: contactos y rodilla (0–10)' };
+}
+function metodoErgo_(n) {   // sesiones de la semana n (0 = semana 1)
+  var s = function (t, c) { return { t: t, c: c }; };
+  if (n <= 1) return [0, 1, 2, 3].map(function () { return s('Ergo Z2 · 2 × (5′ + 1′)', '2 SETS: 5′ Z2 + 1′ de descanso\n(ski, remo o assault; cambia de máquina en cada set)'); });
+  if (n === 2) return [s('Ergo Z2 · 3 × (5′ + 1′)', '3 SETS: 5′ Z2 + 1′ de descanso'), s('Ergo Z2 · 3 × (5′ + 1′)', '3 SETS: 5′ Z2 + 1′ de descanso'), s('Ergo Z2 · 5′ + 1′ + 5′', '5′ Z2 · 1′ descanso · 5′ Z2')];
+  if (n === 3) return [s('Ergo Z2 · 10′ + 1′ + 5′', '10′ Z2 · 1′ descanso · 5′ Z2'), s('Ergo Z2 · 10′ + 1′ + 5′', '10′ Z2 · 1′ descanso · 5′ Z2'), s('Ergo · 10′ ondulante Z2↔Z5', '10′ ondulante: 1′ Z2 / 1′ Z4–5 alternando\n1′ de descanso tras el minuto 6')];
+  return [s('Ergo Z2 · 20′ seguidos', '20′ Z2 continuos (meta de la progresión)'), s('Ergo Z2 · 20′ seguidos', '20′ Z2 continuos (o 15′ Z2 + 10′ ondulante Z2↔Z5)')];
+}
+function metodoCalidad_(iso, n) {
+  var tipo = (iso >= METODO_COMP_[0] && iso <= METODO_COMP_[1]) ? 'comprometida' : ['series', 'tempo', 'comprometida'][((n % 3) + 3) % 3];
+  var C = {
+    series: ['CALIDAD · series', '12′ Z2 + 3 progresivos\n6 × 500 m a ritmo objetivo de 2 km (≤3:52/km) · 1′30″ trotando\n10′ Z2 de vuelta\n\nRegistra: tiempo de cada 500 m'],
+    tempo: ['CALIDAD · tempo', '10′ Z2\n3 × 8′ a ritmo umbral (≈4:15/km, RPE 7) · 2′ trotando\n8′ Z2 de vuelta\n\nRegistra: ritmo medio de cada bloque'],
+    comprometida: ['CALIDAD · carrera comprometida (HYROX)', '10′ Z2\n6 RONDAS: 1 km a ritmo HYROX objetivo + 1 estación corta (alterna: 20 wall balls · 15 cal ski · 20 m sandbag lunges · 12 burpee broad jumps · 15 cal remo · 25 m farmer)\nSin descanso entre carrera y estación; 1′ al acabar cada ronda\n8′ Z2 de vuelta\n\nRegistra: parcial de cada km y de cada estación']
+  };
+  var x = C[tipo]; return { titulo: x[0], cont: x[1], tipo: tipo };
+}
+/** WOD P del jueves con movimientos de interferencia. */
+function metodoP_(p, n) {
+  var thr = n % 2 ? '8 dual DB thruster (2 × 22,5)' : '8 thruster 50 kg';
+  var W = {
+    P1: ['P1 · potencia con fatiga local (Z6)', 'EVERY 4′ × 4 SETS (16′):\n12 cal assault · ' + thr + ' · 30 DU\nCada set a tope: objetivo 45–60″; descansa el resto.\nCorte: un set >55″ o técnica rota.\nRegistra: tiempo de cada set', 18, 'M59|M05'],
+    P2: ['P2 · sprints repetidos (Z7–Z8)', '8 × 20″ ALL-OUT (alterna assault y ski) · 1′40″ suave entre sprints\n+ al acabar: 3 × (10 wall balls + 5 slamballs) sin parar\nCorte: si 2 sprints caen un 10 % de calorías.\nRegistra: calorías de cada sprint', 20, 'M59'],
+    P3: ['P3 · contraste potencia-velocidad (Z8)', '5 × (3 slamballs explosivos → 15 m de empuje de trineo a tope) · 2′30″\n+ 3 × (2 rope climb + 20 m yugo) a ritmo fuerte · 2′\nCorte: si baja la velocidad del trineo.\nRegistra: tiempo de cada empuje', 20, 'M59|M36'],
+    P4: ['P4 · modelado en metcon (VT2↔Z6)', 'EMOM 15′ (5 vueltas):\nmin 1: 12 wall balls + 6 T2B\nmin 2: 3 sandbag al hombro + 15 m de yugo\nmin 3: 8 C2B + 10 cal ski\nObjetivo: el último minuto igual que el primero.\nRegistra: reps que se caen en la última vuelta', 17, 'M59|M57']
+  };
+  var x = W[p]; return { titulo: x[0], cont: x[1], min: x[2], cod: x[3] };
+}
+
+// ---------- la semana ----------
+function metodoPlanSemana_(lunes) {
+  var c = metodoCfg_(), plan = listar_(HOJAS.PLAN), fin = sumarDias(lunes, 6);
+  var w = Math.max(0, metodoSemanaN_(lunes, c.desde)), fase = w % 3, varOH = Math.floor(w / 3) % 2;
+  var vivo = function (r) { return !/^(CANCELADO|NO HACER|OCULTO)$/.test(norm(r.ESTADO)); };
+  var dias = [0, 1, 2, 3, 4, 5, 6].map(function (k) {
+    var iso = sumarDias(lunes, k), fab = plan.filter(function (r) { return celdaIso_(r.FECHA) === iso && norm(r.ORIGEN) === 'FABRIK' && vivo(r); });
+    var txt = norm(fab.map(function (r) { return (r['TÍTULO'] || '') + ' ' + (r.CONTENIDO || ''); }).join(' '));
+    return { k: k, iso: iso, fab: fab, txt: txt, tiene: fab.length > 0 && !/^REST\b/.test(txt.trim()), pierna: (txt.match(new RegExp(METODO_PIERNA_RE_.source, 'g')) || []).length };
+  });
+  var B = [], push = function (d, o) { var t = metodoTurnos_(d.iso); o.FECHA = isoAFecha(d.iso); o['DÍA'] = diaDe_(d.iso); o.TURNO = o.TURNO || t.fab; B.push(o); return o; };
+  var cubre = {}; METODO_EST_.forEach(function (e) { cubre[e] = dias.filter(function (d) { return d.tiene && d.k !== 3 && METODO_RE_[e].test(d.txt); }).length; });
+  // 1 · bloque del día (lun–sáb menos jueves, con Fabrik): rota por semana, sin repetir lo que trae Fabrik ese día, HSPU ≥48 h
+  var slots = dias.filter(function (d) { return d.tiene && d.k !== 3 && d.k !== 6; });
+  var orden = METODO_EST_.slice(w % 5).concat(METODO_EST_.slice(0, w % 5)), usados = {}, hspuDias = dias.filter(function (d) { return METODO_RE_.HSPU.test(d.txt); }).map(function (d) { return d.k; });
+  var asign = {};
+  slots.forEach(function (d) {
+    var ok = orden.filter(function (e) { return !usados[e] && !METODO_RE_[e].test(d.txt) && (!/^HSPU/.test(e) || hspuDias.every(function (k) { return Math.abs(k - d.k) >= 2; })); });
+    var e = ok[0] || orden.filter(function (x) { return !usados[x]; })[0]; if (!e) return;
+    usados[e] = 1; asign[d.k] = e; if (/^HSPU/.test(e)) hspuDias.push(d.k);
+  });
+  // 2 · pliometría: 2 días con menos pierna, ≥48 h
+  var pw = metodoSemanaN_(lunes, c.plio), plioDias = [];
+  if (pw >= 0) { slots.slice().sort(function (a, b) { return a.pierna - b.pierna || a.k - b.k; }).forEach(function (d) { if (plioDias.length < 2 && plioDias.every(function (k) { return Math.abs(k - d.k) >= 2; })) plioDias.push(d.k); }); }
+  slots.forEach(function (d) {
+    var e = asign[d.k];
+    push(d, { ORIGEN: 'MOVILIDAD', ORDEN: 47, 'TÍTULO': 'Warm-up · cadena pie → cadera + escápula', CONTENIDO: metodoWarmup_(), INTENSIDAD: '🟢 Movilidad + refuerzo', MIN: 8, 'CÓDIGOS': 'W41|W42',
+      'POR QUÉ (cursiva)': 'Método 30/12: warm-up ≤8′ de la cadena dedo gordo → tobillo → rodilla → cadera → glúteo medio → escápula.' });
+    var plio = plioDias.indexOf(d.k) >= 0;
+    if (plio) { var pl = metodoPlio_(pw); push(d, { ORIGEN: 'EXTRA', ORDEN: 48, 'TÍTULO': pl.titulo, CONTENIDO: pl.cont, INTENSIDAD: '🟠 Potencia', MIN: 5, 'CÓDIGOS': 'M05',
+      'POR QUÉ (cursiva)': 'Pliometría 2/semana, semana ' + (Math.min(pw, 3) + 1) + ' de 4. Va en el día con menos pierna en Fabrik.' }); }
+    if (!e) return;
+    var b = metodoBloque_(e, fase, varOH), tope = 30 - 8 - (plio ? 5 : 0);
+    push(d, { ORIGEN: 'EXTRA', ORDEN: fase === 2 ? 60 : 49, 'TÍTULO': b.titulo, CONTENIDO: (fase === 2 ? 'Después de la sesión de Fabrik.\n' : 'Antes de la sesión de Fabrik.\n') + b.cont,
+      INTENSIDAD: fase === 0 ? '🟢 Sin fatiga' : fase === 1 ? '🟠 Fatiga ligera' : '🔴 Tipo competición', MIN: Math.min(b.min, tope), 'CÓDIGOS': b.cod,
+      'POR QUÉ (cursiva)': METODO_NOMBRE_[e] + ' · semana ' + (fase + 1) + ' de 3 (' + METODO_FASE_[fase] + ').' + (cubre[e] ? ' Fabrik ya lo toca otro día esta semana.' : '') });
+  });
+  // 3 · jueves: sesión propia (sustituye a Fabrik)
+  var J = dias[3], mes = J.iso.slice(0, 7);
+  var pUsados = plan.filter(function (r) { var i = celdaIso_(r.FECHA); return i.slice(0, 7) === mes && i < lunes && /^auto metodo/.test(r.GENERADO || '') && vivo(r); })
+    .map(function (r) { var m = String(r['TÍTULO'] || '').match(/\bP([1-4]) ·/); return m ? 'P' + m[1] : ''; }).filter(Boolean);
+  var pSel = ['P2', 'P1', 'P4', 'P3'].filter(function (p) { return pUsados.indexOf(p) < 0; })[0] || ['P2', 'P1', 'P4', 'P3'][w % 4];
+  var vecinos = [dias[2], dias[4]], asignados = Object.keys(asign).map(function (k) { return asign[k]; });
+  var limpio = function (e) { return vecinos.every(function (d) { return asign[d.k] !== e && !METODO_RE_[e].test(d.txt) && !(/^HSPU/.test(e) && (METODO_RE_.HSPU.test(d.txt) || /^HSPU/.test(asign[d.k] || ''))); }); };
+  var eJ = orden.filter(function (e) { return asignados.indexOf(e) < 0 && limpio(e); })[0] || orden.filter(limpio)[0] || asign[0] || METODO_EST_[w % 5], bt = metodoBloque_(eJ, 0, varOH), bf = metodoBloque_(eJ, Math.max(1, fase), varOH), P = metodoP_(pSel, w);
+  push(J, { ORIGEN: 'MOVILIDAD', ORDEN: 50, 'TÍTULO': 'JUEVES · 1 · Warm-up + práctica', CONTENIDO: metodoWarmup_().replace('WARM-UP ≤8′', 'WARM-UP 4′') + '\n\nPRÁCTICA 4′ (sin fatiga):\n3 × 20″ dobles crossover (o intentos de triples)\n2 × 3 pullovers\n2 intentos de rampa de pino\n2 × 6 toques de hombro en pino', INTENSIDAD: '🟢 Movilidad + skill', MIN: 8, 'CÓDIGOS': 'W41|W42|M05',
+    'POR QUÉ (cursiva)': 'Sesión propia del jueves (método 30/12; Gabi permite confeccionarla).' });
+  push(J, { ORIGEN: 'TÉCNICA', ORDEN: 51, 'TÍTULO': 'JUEVES · 2 · Técnico · ' + bt.titulo, CONTENIDO: bt.cont, INTENSIDAD: '🟢 Técnico', MIN: bt.min, 'CÓDIGOS': bt.cod, 'POR QUÉ (cursiva)': 'Carencia del jueves: ' + METODO_NOMBRE_[eJ] + ' (2.ª exposición de la semana, ≥72 h de la 1.ª).' });
+  push(J, { ORIGEN: 'EXTRA', ORDEN: 52, 'TÍTULO': 'JUEVES · 3 · En fatiga · ' + bf.titulo, CONTENIDO: bf.cont, INTENSIDAD: '🟠 Fatiga', MIN: bf.min, 'CÓDIGOS': bf.cod, 'POR QUÉ (cursiva)': 'La misma carencia en fatiga.' });
+  push(J, { ORIGEN: 'EXTRA', ORDEN: 53, 'TÍTULO': 'JUEVES · 4 · 🔴 ' + P.titulo, CONTENIDO: P.cont, INTENSIDAD: '🔴 Z6–Z8 · ' + pSel, MIN: P.min, 'CÓDIGOS': P.cod,
+    'POR QUÉ (cursiva)': 'WOD P de interferencia. Al mes, un P1, un P2, un P3 y un P4: este mes ya van ' + (pUsados.join(', ') || 'ninguno') + '.' });
+  // 4 · endurance
+  var calD = dias[0].tiene ? dias[0] : dias[1], cal = metodoCalidad_(calD.iso, w);
+  push(calD, { ORIGEN: 'CARRERA', ORDEN: 60, TURNO: metodoTurnos_(calD.iso).end, 'TÍTULO': cal.titulo, CONTENIDO: cal.cont, INTENSIDAD: '🔴 Calidad', MIN: 45, 'CÓDIGOS': 'W04',
+    'POR QUÉ (cursiva)': 'Calidad de la semana (' + cal.tipo + '), a ≥48 h del WOD P del jueves.' });
+  var z2D = dias.filter(function (d) { return d.k !== 6 && d.k !== calD.k; }).sort(function (a, b) { return (a.tiene ? 1 : 0) - (b.tiene ? 1 : 0) || (a.k === 3 ? 1 : 0) - (b.k === 3 ? 1 : 0) || a.k - b.k; }).slice(0, 4);
+  var libres = z2D.filter(function (d) { return !d.tiene; }).length, largo = libres ? 40 : 30, nF = Math.max(1, z2D.length - libres);
+  var resto = Math.max(20, Math.floor((c.z2 - largo * libres) / nF / 5) * 5), extra = Math.max(0, c.z2 - largo * libres - resto * nF), extraN = Math.round(extra / 5);
+  var ses = metodoErgo_(Math.max(0, metodoSemanaN_(lunes, c.ergo))), z2Tot = 0;
+  z2D.sort(function (a, b) { return a.k - b.k; }).forEach(function (d, i) {
+    var m = d.tiene ? resto + (extraN-- > 0 ? 5 : 0) : largo; z2Tot += m;
+    push(d, { ORIGEN: 'CARRERA', ORDEN: 61, TURNO: metodoTurnos_(d.iso).end, 'TÍTULO': 'Z2 · carrera ' + m + '′', CONTENIDO: 'Carrera Z2 ' + m + '′ conversacional (60–70 % FCmáx, llano).\nRodilla >3/10: corta.', INTENSIDAD: '🟢 Z2', MIN: m, 'CÓDIGOS': 'W02',
+      'POR QUÉ (cursiva)': 'Z2 de carrera: objetivo ' + c.z2 + '′/semana (mínimo 90′).' });
+    var e = ses[i]; if (e) push(d, { ORIGEN: 'CARRERA', ORDEN: 62, TURNO: metodoTurnos_(d.iso).end, 'TÍTULO': e.t, CONTENIDO: e.c, INTENSIDAD: '🟢 Z2', MIN: /20′/.test(e.t) ? 20 : /10′ \+/.test(e.t) ? 16 : /3 ×/.test(e.t) ? 18 : /ondulante/.test(e.t) ? 11 : 12, 'CÓDIGOS': 'W01',
+      'POR QUÉ (cursiva)': 'Ergo 40′/semana · progresión de 4 semanas (semana ' + Math.min(5, metodoSemanaN_(lunes, c.ergo) + 1) + ').' });
+  });
+  return { bloques: B, w: w, fase: fase, asign: asign, plioDias: plioDias, pSel: pSel, eJ: eJ, z2: z2Tot, calidad: cal.tipo + ' · ' + diaDe_(calD.iso), jueves: J };
+}
+
+function metodoGenerar_(lunes, opts) {
+  opts = opts || {}; var sim = !!opts.simular; lunes = lunesDe_(lunes);
+  var conf = filaSemana_(lunes);
+  if (!conf || !/Confirmada|Programada/.test(conf.ESTADO)) throw new Error('semana_sin_confirmar');
+  if (!sim && !listar_(HOJAS.PLAN).some(function (r) { var d = celdaIso_(r.FECHA); return norm(r.ORIGEN) === 'FABRIK' && d >= lunes && d <= sumarDias(lunes, 6); })) cargarFabrikSemana_(lunes);
+  MEMO = null;
+  var fin = sumarDias(lunes, 6), sello = 'auto metodo ' + ahora_();
+  var esAuto = function (r) { var d = celdaIso_(r.FECHA); return d >= lunes && d <= fin && /^auto/.test(r.GENERADO || '') && /^(BORRADOR|SIN HUECO)$/.test(r.ESTADO); };
+  if (!sim) bloqueo_(function () {
+    var sh = hojaMia_(HOJAS.PLAN), f = []; listar_(HOJAS.PLAN).forEach(function (r) { if (esAuto(r)) f.push(r._fila); });
+    f.sort(function (a, b) { return b - a; }).forEach(function (x) { sh.deleteRow(x); }); MEMO = null;
+  });
+  var R = metodoPlanSemana_(lunes), resumen = 'Método 30/12 · semana ' + (R.fase + 1) + '/3 · ' + R.bloques.length + ' bloques · Z2 ' + R.z2 + '′ · calidad ' + R.calidad + ' · jueves ' + R.pSel + ' + ' + METODO_NOMBRE_[R.eJ];
+  var nuevos = R.bloques.map(function (o) { o.ID = nuevoId_(); o.BLOQUE = o['TÍTULO']; o.ESTADO = 'BORRADOR'; o.ACTUALIZADO = ahora_(); o.GENERADO = sello; return o; });
+  var previa = { metodo: true, resumen: resumen, sinHueco: [], endurance: nuevos.filter(function (o) { return o.ORIGEN === 'CARRERA'; }).map(function (o) { return o['TÍTULO'] + ' → ' + o['DÍA'] + ' ' + o.TURNO; }),
+    refuerzos: [], pendientes: [], mananas: [], bloques: nuevos.map(function (o) { return { titulo: o['TÍTULO'], dia: o['DÍA'], turno: o.TURNO, min: o.MIN, codigos: o['CÓDIGOS'], prio: 'metodo' }; }) };
+  if (sim) return previa;
+  bloqueo_(function () {
+    var sh = hojaMia_(HOJAS.PLAN), cab = cabeceras_(sh);
+    if (nuevos.length) sh.getRange(Math.max(1, sh.getLastRow()) + 1, 1, nuevos.length, cab.length).setValues(nuevos.map(function (o) { return filaDe_(cab, o); }));
+    // Fabrik: el jueves lo sustituye la sesión propia · el turno de Fabrik sigue el calendario (AM hasta el 24/02)
+    MEMO = null;
+    listar_(HOJAS.PLAN).forEach(function (r) {
+      var d = celdaIso_(r.FECHA); if (d < lunes || d > fin || norm(r.ORIGEN) !== 'FABRIK') return;
+      var cam = {}, t = metodoTurnos_(d).fab;
+      if (d === R.jueves.iso && !/^(OCULTO|CANCELADO)$/.test(r.ESTADO)) { cam.ESTADO = 'OCULTO'; }
+      if (String(r.TURNO) !== t) cam.TURNO = t;
+      if (Object.keys(cam).length) { cam.ACTUALIZADO = ahora_(); actualizarFila_(HOJAS.PLAN, r._fila, cam); }
+    });
+  });
+  MEMO = null;
+  ponerConfig_('extras_' + lunes, ahora_() + ' · ' + resumen, 'Último «Cargar extras» de esa semana');
+  return { creados: nuevos.length, sinHueco: [], pctMes: null, resumen: resumen };
+}
+
+// ---------- enganches ----------
+var generarExtrasV062_ = generarExtras_;
+generarExtras_ = function (lunes, opts) { lunes = lunesDe_(lunes || hoyIso_()); return metodoActivo_(lunes) ? metodoGenerar_(lunes, opts) : generarExtrasV062_(lunes, opts); };
+if (typeof flujoReajuste_ === 'function') {
+  var flujoReajusteV062_ = flujoReajuste_;
+  flujoReajuste_ = function (desdeIso, sim) { var l = lunesDe_(desdeIso || hoyIso_()); return metodoActivo_(l) ? { omitido: 'método 30/12: sin reajuste automático', cambios: [] } : flujoReajusteV062_(desdeIso, sim); };
+}
+if (typeof asegurarWarmupLunes_ === 'function') {
+  var asegurarWarmupLunesV062_ = asegurarWarmupLunes_;
+  asegurarWarmupLunes_ = function (lunes) { return metodoActivo_(lunesDe_(lunes)) ? 0 : asegurarWarmupLunesV062_(lunes); };
+}
