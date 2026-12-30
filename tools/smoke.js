@@ -903,6 +903,33 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       chk(/^=ARRAYFORMULA\(LET\(d,TEXT\(\$B\$5\+3,/.test(VF) && VF.indexOf("'APP · PLAN'!$B$2:$B") > 0 && VF.indexOf('"CANCELADO"') > 0 && VF.indexOf(';') < 0,
         'v0.61: INICIO tiene la semana en horizontal (fórmula viva por día sobre APP · PLAN, sintaxis inglesa)', VF.slice(0, 80));
     } catch (e) { fallo('v0.61 · vistazo lanzó: ' + e.message); }
+    // v0.62 · método nuevo (Pablo 30/12)
+    try {
+      const MT = JSON.parse(vm.runInContext('JSON.stringify(' + `(function () {
+        var g = { l: listar_, c: leerConfig_ };
+        try {
+          var F = function (iso, t, c) { return { FECHA: iso, ORIGEN: 'FABRIK', 'TÍTULO': t, CONTENIDO: c || '', ESTADO: 'PROGRAMADO', TURNO: 'PM' }; };
+          var fab = [F('04/01/2027', 'CLEAN AND JERK', 'SKILLS HSPU HANDSTAND HOLD'), F('05/01/2027', 'BACK SQUAT', 'METCON THRUSTER'), F('06/01/2027', 'RING MUSCLE UP', 'DEADLIFT'),
+            F('07/01/2027', 'SQUAT CLEAN', 'ENDURANCE MACHINE'), F('08/01/2027', 'REST', ''), F('09/01/2027', 'SQUAT SNATCH', 'BENCH PRESS EMOM')];
+          listar_ = function (n) { return n === HOJAS.PLAN ? fab : []; };
+          leerConfig_ = function () { return { metodo_desde: '04/01/2027', plio_inicio: '04/01/2027', ergo_inicio: '04/01/2027', op_fecha: '31/03/2027' }; };
+          var R = metodoPlanSemana_('2027-01-04'), B = R.bloques, porDia = {};
+          B.forEach(function (b) { (porDia[b['DÍA']] = porDia[b['DÍA']] || []).push(b); });
+          var extrasMin = Object.keys(porDia).filter(function (d) { return d !== 'Jueves'; }).map(function (d) { return porDia[d].filter(function (b) { return b.ORIGEN !== 'CARRERA'; }).reduce(function (a, b) { return a + b.MIN; }, 0); });
+          var bloquesDia = Object.keys(porDia).filter(function (d) { return d !== 'Jueves'; }).map(function (d) { return porDia[d].filter(function (b) { return b.ORIGEN === 'EXTRA' || b.ORIGEN === 'TÉCNICA'; }).filter(function (b) { return !/Pliometr/.test(b['TÍTULO']); }).length; });
+          var jue = (porDia['Jueves'] || []).filter(function (b) { return /^JUEVES/.test(b['TÍTULO']); });
+          var ergo = B.filter(function (b) { return /^Ergo/.test(b['TÍTULO']); }).length, cal = B.filter(function (b) { return /^CALIDAD/.test(b['TÍTULO']); }).length;
+          return { maxExtras: Math.max.apply(null, extrasMin), bloquesDia: bloquesDia, plio: R.plioDias, jue: jue.length, jueMin: jue.reduce(function (a, b) { return a + b.MIN; }, 0), p: R.pSel, z2: R.z2, ergo: ergo, cal: cal,
+            turnoEnd: B.filter(function (b) { return b.ORIGEN === 'CARRERA'; }).every(function (b) { return b.TURNO === 'PM'; }), dom: (porDia['Domingo'] || []).length,
+            activo: [metodoActivo_('2026-12-28'), metodoActivo_('2027-01-04'), metodoActivo_('2027-03-29')] };
+        } finally { listar_ = g.l; leerConfig_ = g.c; }
+      })()` + ')', ctx));
+      chk(MT.maxExtras <= 30 && MT.bloquesDia.every(function (n) { return n <= 1; }) && MT.plio.length === 2 && Math.abs(MT.plio[0] - MT.plio[1]) >= 2,
+        'v0.62: warm-up + 1 solo bloque (+ plio) ≤30′ por día; pliometría 2 días a ≥48 h', JSON.stringify(MT));
+      chk(MT.jue === 4 && MT.jueMin <= 70 && MT.p === 'P2' && MT.z2 >= 90 && MT.z2 <= 130 && MT.ergo === 4 && MT.cal === 1 && MT.turnoEnd && MT.dom === 0,
+        'v0.62: jueves de 4 bloques con P (≤70′), Z2 ≈120′, 4 ergos en la semana 1, 1 calidad, endurance por la tarde y domingo libre', JSON.stringify(MT));
+      chk(MT.activo.join() === 'false,true,false', 'v0.62: el método entra el 04/01 y se para en la semana de la operación', JSON.stringify(MT.activo));
+    } catch (e) { fallo('v0.62 · método lanzó: ' + e.message); }
   }
 
   // 7. Minificación con terser (en memoria, sin escribir)
