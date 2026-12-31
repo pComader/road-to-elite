@@ -8,7 +8,7 @@
  *     Evolución de 3 semanas (sin fatiga → fatiga ligera → tipo competición). Warm-up + bloque (+ plio) ≤30′.
  *  3. Pliometría: 2 bloques/semana, ≥48 h entre ellos, en los días con menos pierna en Fabrik. Progresión de 4 semanas desde
  *     CONFIG `plio_inicio` (se reinicia cambiando la fecha tras un parón u operación).
- *  4. Jueves: warm-up + práctica (8′) → técnico (1 carencia) → fatiga → WOD P1–P4 de interferencia. Al mes, un P de cada.
+ *  4. Jueves (≤45′, 50′ con transiciones; el endurance aparte): warm-up + práctica (8′) → técnico ≤10′ → fatiga ≤10′ → WOD P1–P4 ≤16′. Al mes, un P de cada.
  *  5. Endurance: Z2 de carrera objetivo 120′ (CONFIG `metodo_z2_obj`; mínimo 90′) · ergo 40′ con progresión de 4 semanas desde
  *     CONFIG `ergo_inicio` · 1 calidad (series / tempo / comprometida; del 01/02 al 20/03 siempre comprometida).
  *     Hasta el 24/02 Fabrik por la mañana y endurance por la tarde; desde el 24/02, al revés.
@@ -37,6 +37,7 @@ function metodoSemanaN_(lunes, inicio) { return Math.floor((new Date(lunes + 'T1
 function metodoTurnos_(iso) { return iso < METODO_CAMBIO_TURNO_ ? { fab: 'AM', end: 'PM' } : { fab: 'PM', end: 'AM' }; }
 
 // ---------- plantillas ----------
+var METODO_JUEVES_MAX_ = 45, METODO_JUEVES_BLOQUE_ = 10;   // v0.62.2 · clase del jueves ≤45′ (≤50′ con transiciones), sin contar el endurance
 function metodoWarmup_() {
   return 'WARM-UP ≤8′ · 1 vuelta, sin prisa:\n' +
     '1) Dedo gordo y pie: 10 elevaciones de talones cargando el dedo gordo · 20″ short foot\n' +
@@ -101,9 +102,9 @@ function metodoCalidad_(iso, n) {
 function metodoP_(p, n) {
   var thr = n % 2 ? '8 dual DB thruster (2 × 22,5)' : '8 thruster 50 kg';
   var W = {
-    P1: ['P1 · potencia con fatiga local (Z6)', 'EVERY 4′ × 4 SETS (16′):\n12 cal assault · ' + thr + ' · 30 DU\nCada set a tope: objetivo 45–60″; descansa el resto.\nCorte: un set >55″ o técnica rota.\nRegistra: tiempo de cada set', 18, 'M59|M05'],
-    P2: ['P2 · sprints repetidos (Z7–Z8)', '8 × 20″ ALL-OUT (alterna assault y ski) · 1′40″ suave entre sprints\n+ al acabar: 3 × (10 wall balls + 5 slamballs) sin parar\nCorte: si 2 sprints caen un 10 % de calorías.\nRegistra: calorías de cada sprint', 20, 'M59'],
-    P3: ['P3 · contraste potencia-velocidad (Z8)', '5 × (3 slamballs explosivos → 15 m de empuje de trineo a tope) · 2′30″\n+ 3 × (2 rope climb + 20 m yugo) a ritmo fuerte · 2′\nCorte: si baja la velocidad del trineo.\nRegistra: tiempo de cada empuje', 20, 'M59|M36'],
+    P1: ['P1 · potencia con fatiga local (Z6)', 'EVERY 4′ × 4 SETS (16′):\n12 cal assault · ' + thr + ' · 30 DU\nCada set a tope: objetivo 45–60″; descansa el resto.\nCorte: un set >55″ o técnica rota.\nRegistra: tiempo de cada set', 16, 'M59|M05'],
+    P2: ['P2 · sprints repetidos (Z7–Z8)', '7 × 20″ ALL-OUT (alterna assault y ski) · 1′40″ suave entre sprints (14′)\n+ al acabar: 2 × (10 wall balls + 5 slamballs) sin parar\nCorte: si 2 sprints caen un 10 % de calorías.\nRegistra: calorías de cada sprint', 16, 'M59'],
+    P3: ['P3 · contraste potencia-velocidad (Z8)', '4 × (3 slamballs explosivos → 15 m de empuje de trineo a tope) · cada 2′30″ (10′)\n+ 2 × (2 rope climb + 20 m yugo) a ritmo fuerte · cada 3′ (6′)\nCorte: si baja la velocidad del trineo.\nRegistra: tiempo de cada empuje', 16, 'M59|M36'],
     P4: ['P4 · modelado en metcon (VT2↔Z6)', 'EMOM 15′ (5 vueltas):\nmin 1: 12 wall balls + 6 T2B\nmin 2: 3 sandbag al hombro + 15 m de yugo\nmin 3: 8 C2B + 10 cal ski\nObjetivo: el último minuto igual que el primero.\nRegistra: reps que se caen en la última vuelta', 17, 'M59|M57']
   };
   var x = W[p]; return { titulo: x[0], cont: x[1], min: x[2], cod: x[3] };
@@ -154,6 +155,8 @@ function metodoPlanSemana_(lunes) {
   var vecinos = [dias[2], dias[4]], asignados = Object.keys(asign).map(function (k) { return asign[k]; });
   var limpio = function (e) { return vecinos.every(function (d) { return asign[d.k] !== e && !METODO_RE_[e].test(d.txt) && !(/^HSPU/.test(e) && (METODO_RE_.HSPU.test(d.txt) || /^HSPU/.test(asign[d.k] || ''))); }); };
   var eJ = orden.filter(function (e) { return asignados.indexOf(e) < 0 && limpio(e); })[0] || orden.filter(limpio)[0] || asign[0] || METODO_EST_[w % 5], bt = metodoBloque_(eJ, 0, varOH), bf = metodoBloque_(eJ, Math.max(1, fase), varOH), P = metodoP_(pSel, w);
+  // v0.62.2 · Pablo 31/12: la clase del jueves (sin endurance) ≤45′ (50′ con transiciones): 8′ + técnico ≤10′ + fatiga ≤10′ + P ≤16′.
+  [bt, bf].forEach(function (b) { if (b.min > METODO_JUEVES_BLOQUE_) { b.min = METODO_JUEVES_BLOQUE_; b.cont += '\n\nJueves · tope ' + METODO_JUEVES_BLOQUE_ + '′: corta al llegar, aunque falte un set.'; } });
   push(J, { ORIGEN: 'MOVILIDAD', ORDEN: 50, 'TÍTULO': 'JUEVES · 1 · Warm-up + práctica', CONTENIDO: metodoWarmup_().replace('WARM-UP ≤8′', 'WARM-UP 4′') + '\n\nPRÁCTICA 4′ (sin fatiga):\n3 × 20″ dobles crossover (o intentos de triples)\n2 × 3 pullovers\n2 intentos de rampa de pino\n2 × 6 toques de hombro en pino', INTENSIDAD: '🟢 Movilidad + skill', MIN: 8, 'CÓDIGOS': 'W41|W42|M05',
     'POR QUÉ (cursiva)': 'Sesión propia del jueves (método 30/12; Gabi permite confeccionarla).' });
   push(J, { ORIGEN: 'TÉCNICA', ORDEN: 51, 'TÍTULO': 'JUEVES · 2 · Técnico · ' + bt.titulo, CONTENIDO: bt.cont, INTENSIDAD: '🟢 Técnico', MIN: bt.min, 'CÓDIGOS': bt.cod, 'POR QUÉ (cursiva)': 'Carencia del jueves: ' + METODO_NOMBRE_[eJ] + ' (2.ª exposición de la semana, ≥72 h de la 1.ª).' });

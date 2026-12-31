@@ -926,8 +926,8 @@ const leer = f => fs.readFileSync(path.join(R, f), 'utf8');
       })()` + ')', ctx));
       chk(MT.maxExtras <= 30 && MT.bloquesDia.every(function (n) { return n <= 1; }) && MT.plio.length === 2 && Math.abs(MT.plio[0] - MT.plio[1]) >= 2,
         'v0.62: warm-up + 1 solo bloque (+ plio) ≤30′ por día; pliometría 2 días a ≥48 h', JSON.stringify(MT));
-      chk(MT.jue === 4 && MT.jueMin <= 70 && MT.p === 'P2' && MT.z2 >= 90 && MT.z2 <= 130 && MT.ergo === 4 && MT.cal === 1 && MT.turnoEnd && MT.dom === 0,
-        'v0.62: jueves de 4 bloques con P (≤70′), Z2 ≈120′, 4 ergos en la semana 1, 1 calidad, endurance por la tarde y domingo libre', JSON.stringify(MT));
+      chk(MT.jue === 4 && MT.jueMin <= 45 && MT.p === 'P2' && MT.z2 >= 90 && MT.z2 <= 130 && MT.ergo === 4 && MT.cal === 1 && MT.turnoEnd && MT.dom === 0,
+        'v0.62: jueves de 4 bloques con P (≤45′), Z2 ≈120′, 4 ergos en la semana 1, 1 calidad, endurance por la tarde y domingo libre', JSON.stringify(MT));
       chk(MT.activo.join() === 'false,true,false', 'v0.62: el método entra el 04/01 y se para en la semana de la operación', JSON.stringify(MT.activo));
     } catch (e) { fallo('v0.62 · método lanzó: ' + e.message); }
   }
