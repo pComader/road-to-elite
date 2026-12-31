@@ -490,6 +490,9 @@
     });
     var clave = sem.clave || {};
     dias.forEach(function (dd) {
+      // v0.62.1 · Pablo 31/12: lo que no se va a hacer (cancelado, pasado a pendientes o a otra semana, oculto) no se pinta: app limpia.
+      //   Siguen en APP · PLAN (y en el banco de pendientes): se reactivan desde el Sheet.
+      dd.bloques = dd.bloques.filter(function (b) { return !/^(CANCELADO|NO HACER|OCULTO|A PENDIENTES)$/.test(norm(b.estado || '').trim()); });
       dd.bloques.forEach(function (b) { var idc = b.extra ? b.id : b.idPlan; if (idc && clave[idc]) b.clave = clave[idc]; });
       dd.combustible = (sem.combustible || {})[dd.iso] || null;
       dd.bloques.sort(function (a, b) { return (a.turno === 'AM' ? 0 : 1) - (b.turno === 'AM' ? 0 : 1) || a.orden - b.orden; });
