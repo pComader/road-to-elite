@@ -19,7 +19,7 @@
 // ===================== CONFIGURACIÓN =====================
 var CONFIG = {
   NOMBRE_APP: 'Road To Elite',
-  VERSION: '0.62.2',
+  VERSION: '0.62.3',
   URL_APP: 'https://pcomader.github.io/road-to-elite/',   // la clave de Firebase solo acepta peticiones desde aquí
   EMAIL_PERMITIDO: 'pabloserranolopez@gmail.com',
   FIREBASE_API_KEY: 'AIzaSyArN_Bk25gA6TnHYxOg5vv-tHVohHIhnZM',
@@ -19582,14 +19582,21 @@ function metodoCalidad_(iso, n) {
   };
   var x = C[tipo]; return { titulo: x[0], cont: x[1], tipo: tipo };
 }
-/** WOD P del jueves con movimientos de interferencia. */
+/** WOD P del jueves con movimientos de interferencia.
+ *  v0.62.3 · Pablo 02/01: lo que más le drena es sostener tandas largas con carga exigente en fatiga → cada P lleva un tramo de carga
+ *  (rota por semana: thruster / wall balls · front squat / lunges en rack · DB snatch / devil press). Tandas planificadas antes del fallo. */
+var METODO_CARGA_ = [
+  { n: 'thruster / wall balls', p1: '10 thruster 50 kg', p2: '15 wall balls 9 kg', p3: '8 thruster 50 kg', p4: '10 thruster 43 kg' },
+  { n: 'front squat / lunges en rack', p1: '10 front squat 60 kg', p2: '10+10 front rack lunges 50 kg', p3: '8 front squat 60 kg', p4: '8 front squat 60 kg' },
+  { n: 'DB snatch / devil press', p1: '16 DB snatch alternos 22,5 kg', p2: '8 devil press 2 × 22,5 kg', p3: '12 DB snatch alternos 22,5 kg', p4: '8 devil press 2 × 22,5 kg' }
+];
 function metodoP_(p, n) {
-  var thr = n % 2 ? '8 dual DB thruster (2 × 22,5)' : '8 thruster 50 kg';
+  var c = METODO_CARGA_[((n % 3) + 3) % 3], ub = '\nCarga: tanda sin soltar si puedes; si no, 60 % + 40 % con 5″ de pausa. Nunca al fallo.';
   var W = {
-    P1: ['P1 · potencia con fatiga local (Z6)', 'EVERY 4′ × 4 SETS (16′):\n12 cal assault · ' + thr + ' · 30 DU\nCada set a tope: objetivo 45–60″; descansa el resto.\nCorte: un set >55″ o técnica rota.\nRegistra: tiempo de cada set', 16, 'M59|M05'],
-    P2: ['P2 · sprints repetidos (Z7–Z8)', '7 × 20″ ALL-OUT (alterna assault y ski) · 1′40″ suave entre sprints (14′)\n+ al acabar: 2 × (10 wall balls + 5 slamballs) sin parar\nCorte: si 2 sprints caen un 10 % de calorías.\nRegistra: calorías de cada sprint', 16, 'M59'],
-    P3: ['P3 · contraste potencia-velocidad (Z8)', '4 × (3 slamballs explosivos → 15 m de empuje de trineo a tope) · cada 2′30″ (10′)\n+ 2 × (2 rope climb + 20 m yugo) a ritmo fuerte · cada 3′ (6′)\nCorte: si baja la velocidad del trineo.\nRegistra: tiempo de cada empuje', 16, 'M59|M36'],
-    P4: ['P4 · modelado en metcon (VT2↔Z6)', 'EMOM 15′ (5 vueltas):\nmin 1: 12 wall balls + 6 T2B\nmin 2: 3 sandbag al hombro + 15 m de yugo\nmin 3: 8 C2B + 10 cal ski\nObjetivo: el último minuto igual que el primero.\nRegistra: reps que se caen en la última vuelta', 17, 'M59|M57']
+    P1: ['P1 · potencia con fatiga local (Z6) · carga: ' + c.n, 'EVERY 4′ × 4 SETS (16′):\n12 cal assault · ' + c.p1 + ' · 30 DU\nCada set a tope: objetivo 50–65″; descansa el resto.' + ub + '\nCorte: un set >70″ o técnica rota.\nRegistra: tiempo de cada set y reps de carga sin soltar', 16, 'M59|M05|M76'],
+    P2: ['P2 · sprints repetidos (Z7–Z8) · carga: ' + c.n, '7 × 20″ ALL-OUT (alterna assault y ski) · 1′40″ suave entre sprints (14′)\n+ al acabar, con el pulso arriba: 2 × ' + c.p2 + ' · 20″ entre rondas' + ub + '\nCorte: si 2 sprints caen un 10 % de calorías.\nRegistra: calorías de cada sprint y reps de carga sin soltar', 16, 'M59|M76'],
+    P3: ['P3 · contraste potencia-velocidad (Z8) · carga: ' + c.n, '4 × (3 slamballs explosivos → 15 m de empuje de trineo a tope) · cada 2′30″ (10′)\n+ 2 × (' + c.p3 + ' + 2 rope climb) a ritmo fuerte · cada 3′ (6′)' + ub + '\nCorte: si baja la velocidad del trineo.\nRegistra: tiempo de cada empuje y reps de carga sin soltar', 16, 'M59|M36|M76'],
+    P4: ['P4 · modelado en metcon (VT2↔Z6) · carga: ' + c.n, 'EMOM 15′ (5 vueltas):\nmin 1: 6 T2B + 3 sandbag al hombro\nmin 2: ' + c.p4 + '\nmin 3: 8 C2B + 10 cal ski\nObjetivo: el último minuto igual que el primero.' + ub + '\nRegistra: reps de carga sin soltar en cada vuelta', 15, 'M59|M57|M76']
   };
   var x = W[p]; return { titulo: x[0], cont: x[1], min: x[2], cod: x[3] };
 }
