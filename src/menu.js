@@ -613,17 +613,6 @@
         .then(function (r) { S.data.pendientes = r.pendientes; cerrarHoja(); S._abrir = 's-pend'; render(); toast('Pendiente actualizado'); }).catch(falloApi(b));
     };
   }
-  function htmlPendientes(lista) {
-    if (!lista.length) return '<div class="hint">No hay nada pendiente.</div>';
-    return '<div class="hint">Se te propondrán al programar la semana siguiente; nada entra sin tu aprobación.</div><div class="pr-list">' + lista.map(function (p) {
-      return '<div class="pend-i"><div class="pend-t"><b>' + esc(p.BLOQUE) + '</b><span class="tag">' + esc(p.TIPO) + '</span><span class="tag' + (p.ESTADO === 'Propuesto' ? ' ex' : '') + '">' + esc(p.ESTADO) + '</span></div>' +
-        '<div class="hint">' + esc(p['FECHA ORIGINAL']) + (p.MOTIVO ? ' · ' + esc(p.MOTIVO) : '') + '</div>' +
-        ((p._CONTENIDO || p.NOTAS) ? '<details class="ro-ver"><summary>Ver bloque</summary><div class="exp-body">' + (p._MIN ? '<div class="hint">' + esc(p._MIN) + '′' + (p._INTENSIDAD ? ' · ' + esc(p._INTENSIDAD) : '') + '</div>' : '') +
-          '<div class="prose-n pre">' + esc(p._CONTENIDO || '') + '</div>' + (p.NOTAS ? '<div class="hint">' + esc(p.NOTAS) + '</div>' : '') + '</div></details>' : '') +
-        (p._Z2 ? '<div class="hint">Z2: la semana siguiente se suma el 25 % de sus minutos a tu Z2 más larga.</div>' : '') +
-        '<div class="evc-acc"><button class="btn sm" type="button" data-pend-ed="' + esc(p.ID) + '">Editar</button><button class="btn-ghost sm" type="button" data-pend="' + esc(p.ID) + '" data-est="Descartado">Descartar</button></div></div>';
-    }).join('') + '</div>';
-  }
 
   // ---------- Descuentos (APP · DESCUENTOS) ----------
   

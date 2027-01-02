@@ -32,16 +32,6 @@ function materialTexto_(o, iso) {
 // ---------- pendientes: una semana y fuera ----------
 // v0.44 · ya no: el banco de pendientes guarda los bloques hasta que los programas o los descartas (Pablo 05/12).
 function caducarPendientes_() { return 0; }
-function caducarPendientesV043_() {
-  var lunes = lunesDe_(hoyIso_()), n = 0;
-  listar_(HOJAS.PENDIENTES).forEach(function (r) {
-    if (r.ESTADO !== 'Pendiente' && r.ESTADO !== 'Propuesto') return;
-    if (/EN PAUSA/.test(r.NOTAS || '')) return;   // v0.30 · pausados por ti: esperan a que los reanudes
-    var d = celdaIso_(r['FECHA ORIGINAL']) || celdaIso_(String(r.CREADO || '').slice(0, 10)); if (!d) return;
-    if (lunesDe_(d) < sumarDias(lunes, -7)) { actualizarFila_(HOJAS.PENDIENTES, r._fila, { ESTADO: 'Descartado', NOTAS: ((r.NOTAS || '') + ' · Caducado: no entró en la semana siguiente').trim() }); n++; }   // era de hace 2 semanas o más: no entró en la siguiente
-  });
-  if (n) MEMO = null; return n;
-}
 // ---------- batería muda + descarga automática ----------
 /** Media de cansancio de la semana anterior y si hubo un día de descanso real (nada, o solo Z2). */
 function estadoCarga_(lunes) {

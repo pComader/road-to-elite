@@ -384,8 +384,13 @@ function gabiTrasMarca_(m) { if (!m || !gabiCfg_().sync) return null; marcarSuci
 function syncGabiHora_() { var cf = gabiCfg_(); if (!cf.sync && !cf.avisos) return null; return syncGabi_({}); }
 /** Al abrir la app: avisos de Gabi (y una sincronización si la última fue hace más de 10 min). */
 function avisosGabiApi_() {
-  var cf = gabiCfg_(), r = null;
-  if ((cf.sync || cf.avisos) && !CacheService.getScriptCache().get('gabi_sync_reciente')) try { r = syncGabi_({}); } catch (e) { Logger.log('Sync Gabi al abrir: ' + e); }
+  var cf = gabiCfg_(), r = null, cc = CacheService.getScriptCache();
+  // Revisión 2026-12 · si otra petición ya está sincronizando (arranque + avisos_gabi a la vez), no se lanza una segunda: se leen los avisos que haya
+  if ((cf.sync || cf.avisos) && !cc.get('gabi_sync_reciente') && !cc.get('gabi_sync_en_curso')) {
+    try { cc.put('gabi_sync_en_curso', '1', 120); } catch (e0) {}
+    try { r = syncGabi_({}); } catch (e) { Logger.log('Sync Gabi al abrir: ' + e); }
+    try { cc.remove('gabi_sync_en_curso'); } catch (e1) {}
+  }
   var l = [];
   try { gabiHoja_(HOJAS.AVISOS_GABI); MEMO = null; l = listar_(HOJAS.AVISOS_GABI); } catch (e) {}
   return { activo: cf.avisos, sync: cf.sync, ultimo: (leerConfig_().sync_gabi_ultimo || ''), avisos: l.slice(-40).reverse().map(function (a) {
