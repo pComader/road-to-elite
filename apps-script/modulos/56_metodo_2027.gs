@@ -100,19 +100,26 @@ function metodoCalidad_(iso, n) {
 }
 /** WOD P del jueves con movimientos de interferencia.
  *  v0.62.3 · Pablo 02/01: lo que más le drena es sostener tandas largas con carga exigente en fatiga → cada P lleva un tramo de carga
- *  (rota por semana: thruster / wall balls · front squat / lunges en rack · DB snatch / devil press). Tandas planificadas antes del fallo. */
+ *  (rota por semana: thruster / wall balls · front squat / lunges en rack · DB snatch / devil press). Tandas planificadas antes del fallo.
+ *  v0.62.4 · Pablo 02/01: la carga va combinada con gimnásticos en fatiga (C2B · BMU · RMU, rotan con otro paso para no repetir la pareja). */
 var METODO_CARGA_ = [
   { n: 'thruster / wall balls', p1: '10 thruster 50 kg', p2: '15 wall balls 9 kg', p3: '8 thruster 50 kg', p4: '10 thruster 43 kg' },
   { n: 'front squat / lunges en rack', p1: '10 front squat 60 kg', p2: '10+10 front rack lunges 50 kg', p3: '8 front squat 60 kg', p4: '8 front squat 60 kg' },
   { n: 'DB snatch / devil press', p1: '16 DB snatch alternos 22,5 kg', p2: '8 devil press 2 × 22,5 kg', p3: '12 DB snatch alternos 22,5 kg', p4: '8 devil press 2 × 22,5 kg' }
 ];
+var METODO_GIM_ = [
+  { n: 'C2B', p1: '8 C2B', p2: '10 C2B', p3: '8 C2B', p4: '8 C2B' },
+  { n: 'BMU', p1: '4 BMU', p2: '5 BMU', p3: '4 BMU', p4: '4 BMU' },
+  { n: 'RMU', p1: '3 RMU', p2: '4 RMU', p3: '3 RMU', p4: '3 RMU' }
+];
 function metodoP_(p, n) {
-  var c = METODO_CARGA_[((n % 3) + 3) % 3], ub = '\nCarga: tanda sin soltar si puedes; si no, 60 % + 40 % con 5″ de pausa. Nunca al fallo.';
+  var k = ((n % 3) + 3) % 3, c = METODO_CARGA_[k], g = METODO_GIM_[(k + Math.floor(n / 3)) % 3];
+  var ub = '\nCarga y gimnástico: tanda sin soltar si puedes; si no, 60 % + 40 % con 5″ de pausa. Nunca al fallo.', tag = ' · ' + c.n + ' + ' + g.n;
   var W = {
-    P1: ['P1 · potencia con fatiga local (Z6) · carga: ' + c.n, 'EVERY 4′ × 4 SETS (16′):\n12 cal assault · ' + c.p1 + ' · 30 DU\nCada set a tope: objetivo 50–65″; descansa el resto.' + ub + '\nCorte: un set >70″ o técnica rota.\nRegistra: tiempo de cada set y reps de carga sin soltar', 16, 'M59|M05|M76'],
-    P2: ['P2 · sprints repetidos (Z7–Z8) · carga: ' + c.n, '7 × 20″ ALL-OUT (alterna assault y ski) · 1′40″ suave entre sprints (14′)\n+ al acabar, con el pulso arriba: 2 × ' + c.p2 + ' · 20″ entre rondas' + ub + '\nCorte: si 2 sprints caen un 10 % de calorías.\nRegistra: calorías de cada sprint y reps de carga sin soltar', 16, 'M59|M76'],
-    P3: ['P3 · contraste potencia-velocidad (Z8) · carga: ' + c.n, '4 × (3 slamballs explosivos → 15 m de empuje de trineo a tope) · cada 2′30″ (10′)\n+ 2 × (' + c.p3 + ' + 2 rope climb) a ritmo fuerte · cada 3′ (6′)' + ub + '\nCorte: si baja la velocidad del trineo.\nRegistra: tiempo de cada empuje y reps de carga sin soltar', 16, 'M59|M36|M76'],
-    P4: ['P4 · modelado en metcon (VT2↔Z6) · carga: ' + c.n, 'EMOM 15′ (5 vueltas):\nmin 1: 6 T2B + 3 sandbag al hombro\nmin 2: ' + c.p4 + '\nmin 3: 8 C2B + 10 cal ski\nObjetivo: el último minuto igual que el primero.' + ub + '\nRegistra: reps de carga sin soltar en cada vuelta', 15, 'M59|M57|M76']
+    P1: ['P1 · potencia con fatiga local (Z6)' + tag, 'EVERY 4′ × 4 SETS (16′):\n12 cal assault · ' + c.p1 + ' · ' + g.p1 + '\nCada set a tope: objetivo 60–75″; descansa el resto.' + ub + '\nCorte: un set >85″ o técnica rota.\nRegistra: tiempo de cada set y reps sin soltar de carga y de ' + g.n, 16, 'M59|M05|M76'],
+    P2: ['P2 · sprints repetidos (Z7–Z8)' + tag, '7 × 20″ ALL-OUT (alterna assault y ski) · 1′40″ suave entre sprints (14′)\n+ al acabar, con el pulso arriba: 2 × (' + c.p2 + ' + ' + g.p2 + ') · 20″ entre rondas' + ub + '\nCorte: si 2 sprints caen un 10 % de calorías.\nRegistra: calorías de cada sprint y reps sin soltar de carga y de ' + g.n, 16, 'M59|M76'],
+    P3: ['P3 · contraste potencia-velocidad (Z8)' + tag, '4 × (3 slamballs explosivos → 15 m de empuje de trineo a tope) · cada 2′30″ (10′)\n+ 2 × (' + c.p3 + ' + ' + g.p3 + ') a ritmo fuerte · cada 3′ (6′)' + ub + '\nCorte: si baja la velocidad del trineo.\nRegistra: tiempo de cada empuje y reps sin soltar de carga y de ' + g.n, 16, 'M59|M36|M76'],
+    P4: ['P4 · modelado en metcon (VT2↔Z6)' + tag, 'EMOM 15′ (5 vueltas):\nmin 1: 6 T2B + 3 sandbag al hombro\nmin 2: ' + c.p4 + '\nmin 3: ' + g.p4 + ' + 10 cal ski\nObjetivo: el último minuto igual que el primero.' + ub + '\nRegistra: reps sin soltar de carga y de ' + g.n + ' en cada vuelta', 15, 'M59|M57|M76']
   };
   var x = W[p]; return { titulo: x[0], cont: x[1], min: x[2], cod: x[3] };
 }
@@ -162,6 +169,7 @@ function metodoPlanSemana_(lunes) {
   var vecinos = [dias[2], dias[4]], asignados = Object.keys(asign).map(function (k) { return asign[k]; });
   var limpio = function (e) { return vecinos.every(function (d) { return asign[d.k] !== e && !METODO_RE_[e].test(d.txt) && !(/^HSPU/.test(e) && (METODO_RE_.HSPU.test(d.txt) || /^HSPU/.test(asign[d.k] || ''))); }); };
   var eJ = orden.filter(function (e) { return asignados.indexOf(e) < 0 && limpio(e); })[0] || orden.filter(limpio)[0] || asign[0] || METODO_EST_[w % 5], bt = metodoBloque_(eJ, 0, varOH), bf = metodoBloque_(eJ, Math.max(1, fase), varOH), P = metodoP_(pSel, w);
+  if (eJ === 'RMU' && /\+ RMU$/.test(P.titulo)) P = metodoP_(pSel, w + 3);   // v0.62.4 · sin triplicar RMU el mismo jueves: el WOD cambia de gimnástico
   // v0.62.2 · Pablo 31/12: la clase del jueves (sin endurance) ≤45′ (50′ con transiciones): 8′ + técnico ≤10′ + fatiga ≤10′ + P ≤16′.
   [bt, bf].forEach(function (b) { if (b.min > METODO_JUEVES_BLOQUE_) { b.min = METODO_JUEVES_BLOQUE_; b.cont += '\n\nJueves · tope ' + METODO_JUEVES_BLOQUE_ + '′: corta al llegar, aunque falte un set.'; } });
   push(J, { ORIGEN: 'MOVILIDAD', ORDEN: 50, 'TÍTULO': 'JUEVES · 1 · Warm-up + práctica', CONTENIDO: metodoWarmup_().replace('WARM-UP ≤8′', 'WARM-UP 4′') + '\n\nPRÁCTICA 4′ (sin fatiga):\n3 × 20″ dobles crossover (o intentos de triples)\n2 × 3 pullovers\n2 intentos de rampa de pino\n2 × 6 toques de hombro en pino', INTENSIDAD: '🟢 Movilidad + skill', MIN: 8, 'CÓDIGOS': 'W41|W42|M05',
